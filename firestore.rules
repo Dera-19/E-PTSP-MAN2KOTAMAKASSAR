@@ -1,0 +1,464 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ==================== PRIMITIVES ====================
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 2 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email_verified == true;
+    }
+
+    function emailToStaffId(email) {
+      return email.lower().replace('[^a-z0-9]', '_');
+    }
+
+    function staffDocPath(email) {
+      return /databases/$(database)/documents/staff/$(emailToStaffId(email));
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        request.auth.token.email.lower() == 'deeraa384@gmail.com' ||
+        (exists(staffDocPath(request.auth.token.email)) && get(staffDocPath(request.auth.token.email)).data.role == 'admin')
+      );
+    }
+
+    function isPejabat() {
+      return isVerified()
+        && exists(staffDocPath(request.auth.token.email))
+        && get(staffDocPath(request.auth.token.email)).data.role == 'pejabat';
+    }
+
+    function isStaff() {
+      return isAdmin() || isPejabat();
+    }
+
+    function isOptString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isReqString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidStaffCreate(data) {
+      return data.keys().hasAll(['id', 'email', 'name', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'name', 'role', 'createdAt', 'updatedAt'])
+        && isValidId(data.id)
+        && isReqString(data.email, 5, 120)
+        && isReqString(data.name, 2, 80)
+        && data.role in ['admin', 'pejabat']
+        && data.createdAt == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffUpdate(data) {
+      return isValidId(data.id)
+        && isReqString(data.email, 5, 120)
+        && isReqString(data.name, 2, 80)
+        && data.role in ['admin', 'pejabat']
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRiwayat(arr) {
+      return arr is list
+        && arr.size() <= 20
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasOnly(['oleh', 'aksi', 'ke', 'catatan', 'tanggal'])
+          && arr[0].oleh is string && arr[0].oleh.size() <= 100
+          && arr[0].aksi is string && arr[0].aksi.size() <= 100
+          && arr[0].ke is string && arr[0].ke.size() <= 100
+          && arr[0].catatan is string && arr[0].catatan.size() <= 500
+          && arr[0].tanggal is string && arr[0].tanggal.size() <= 40
+        ));
+    }
+
+    function isValidLetterBase(data) {
+      return isValidId(data.id)
+        && isReqString(data.noSurat, 1, 64)
+        && isReqString(data.noSuratAsli, 1, 120)
+        && isReqString(data.tanggal, 3, 40)
+        && data.timestamp is number
+        && isReqString(data.pengirim, 2, 120)
+        && isReqString(data.kontak, 6, 30)
+        && isReqString(data.perihal, 2, 600)
+        && isReqString(data.fileName, 1, 180)
+        && isReqString(data.fileType, 1, 100)
+        && isOptString(data.fileData, 750000)
+        && isReqString(data.tujuan, 2, 100)
+        && isReqString(data.status, 2, 140)
+        && data.keputusanStatus in ['NONE', 'DISETUJUI', 'DITOLAK']
+        && isOptString(data.keputusanOleh, 100)
+        && isOptString(data.keputusanTanggal, 40)
+        && isOptString(data.keputusanCatatan, 500)
+        && isOptString(data.balasanAdminOleh, 100)
+        && isOptString(data.balasanAdminPesan, 500)
+        && isOptString(data.balasanAdminTanggal, 40)
+        && isValidRiwayat(data.riwayat)
+        && (!('noUrut' in data) || isOptString(data.noUrut, 12))
+        && (!('kodeKlasifikasi' in data) || isOptString(data.kodeKlasifikasi, 30))
+        && (!('bulanTahun' in data) || isOptString(data.bulanTahun, 12))
+        && (!('nomorMadrasah' in data) || isOptString(data.nomorMadrasah, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLetterCreate(data) {
+      return data.keys().hasAll([
+          'id', 'noSurat', 'noSuratAsli', 'tanggal', 'timestamp',
+          'pengirim', 'kontak', 'perihal', 'fileName', 'fileType', 'fileData',
+          'tujuan', 'status', 'keputusanStatus', 'keputusanOleh', 'keputusanTanggal',
+          'keputusanCatatan', 'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
+          'riwayat', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'noSurat', 'noSuratAsli', 'tanggal', 'timestamp',
+          'pengirim', 'kontak', 'perihal', 'fileName', 'fileType', 'fileData',
+          'tujuan', 'status', 'keputusanStatus', 'keputusanOleh', 'keputusanTanggal',
+          'keputusanCatatan', 'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
+          'riwayat', 'createdAt', 'updatedAt'
+        ])
+        && isValidLetterBase(data)
+        && data.createdAt == request.time
+        && data.tujuan == 'Admin TU'
+        && data.status == 'Menunggu Verifikasi'
+        && data.keputusanStatus == 'NONE'
+        && data.keputusanOleh == ''
+        && data.keputusanTanggal == ''
+        && data.keputusanCatatan == ''
+        && data.balasanAdminOleh == ''
+        && data.balasanAdminPesan == ''
+        && data.balasanAdminTanggal == ''
+        && data.riwayat.size() <= 1
+        && (data.riwayat.size() == 0 || (
+          data.riwayat[0].oleh == 'Pemohon'
+          && data.riwayat[0].aksi == 'Surat Masuk Dikirim'
+          && data.riwayat[0].ke == 'Admin TU'
+        ));
+    }
+
+    function isValidRequestBase(data) {
+      return isValidId(data.id)
+        && isReqString(data.kodeReg, 3, 64)
+        && isReqString(data.noUrut, 1, 12)
+        && isReqString(data.kodeKlasifikasi, 1, 30)
+        && isReqString(data.bulanTahun, 4, 12)
+        && isReqString(data.jenis, 2, 120)
+        && isOptString(data.customTemplateId, 128)
+        && isReqString(data.nama, 2, 120)
+        && isOptString(data.identitas, 60)
+        && isOptString(data.namaOrtu, 120)
+        && isOptString(data.kelas, 60)
+        && isOptString(data.tahunAjaran, 20)
+        && isOptString(data.ttl, 100)
+        && isOptString(data.instansi, 160)
+        && isOptString(data.jenjang, 20)
+        && isOptString(data.jenisPpl, 30)
+        && isOptString(data.prodi, 100)
+        && isOptString(data.noKemenag, 100)
+        && isOptString(data.tglKemenag, 60)
+        && isOptString(data.siswaRekomendasi, 4000)
+        && isOptString(data.tglPenelitian, 160)
+        && isOptString(data.lombaHariTanggal, 160)
+        && isOptString(data.lombaJamMulai, 40)
+        && isOptString(data.lombaJamSelesai, 40)
+        && isOptString(data.izinHariTanggal, 100)
+        && isOptString(data.jamKeluar, 40)
+        && isOptString(data.jamKembali, 40)
+        && isOptString(data.alamat, 300)
+        && isOptString(data.keperluan, 1000)
+        && isReqString(data.kontak, 6, 30)
+        && isOptString(data.buktiName, 180)
+        && isOptString(data.buktiType, 100)
+        && isOptString(data.buktiData, 750000)
+        && isReqString(data.tanggalPengajuan, 3, 40)
+        && isReqString(data.tanggalCetak, 3, 40)
+        && data.timestamp is number
+        && data.status in ['Menunggu Diproses', 'Sedang Diproses', 'Selesai / Sudah Dicetak']
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRequestCreate(data) {
+      return data.keys().hasAll([
+          'id', 'kodeReg', 'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'jenis',
+          'customTemplateId', 'nama', 'identitas', 'namaOrtu', 'kelas', 'tahunAjaran',
+          'ttl', 'instansi', 'jenjang', 'jenisPpl', 'prodi', 'noKemenag', 'tglKemenag',
+          'siswaRekomendasi', 'tglPenelitian', 'lombaHariTanggal', 'lombaJamMulai',
+          'lombaJamSelesai', 'izinHariTanggal', 'jamKeluar', 'jamKembali', 'alamat',
+          'keperluan', 'kontak', 'buktiName', 'buktiType', 'buktiData',
+          'tanggalPengajuan', 'tanggalCetak', 'timestamp', 'status', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kodeReg', 'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'jenis',
+          'customTemplateId', 'nama', 'identitas', 'namaOrtu', 'kelas', 'tahunAjaran',
+          'ttl', 'instansi', 'jenjang', 'jenisPpl', 'prodi', 'noKemenag', 'tglKemenag',
+          'siswaRekomendasi', 'tglPenelitian', 'lombaHariTanggal', 'lombaJamMulai',
+          'lombaJamSelesai', 'izinHariTanggal', 'jamKeluar', 'jamKembali', 'alamat',
+          'keperluan', 'kontak', 'buktiName', 'buktiType', 'buktiData',
+          'tanggalPengajuan', 'tanggalCetak', 'timestamp', 'status', 'createdAt', 'updatedAt'
+        ])
+        && isValidRequestBase(data)
+        && data.createdAt == request.time
+        && data.status == 'Menunggu Diproses';
+    }
+
+    function isValidTemplateBase(data) {
+      return isValidId(data.id)
+        && isReqString(data.nama, 2, 120)
+        && isReqString(data.judul, 2, 140)
+        && isReqString(data.kode, 1, 30)
+        && isOptString(data.lblNama, 80)
+        && isOptString(data.lblIdentitas, 80)
+        && isOptString(data.lblKeperluan, 80)
+        && isOptString(data.lblWaktu, 80)
+        && data.useIdentitas is bool
+        && data.useKelas is bool
+        && data.useTahun is bool
+        && data.useTtl is bool
+        && data.useAlamat is bool
+        && data.useInstansi is bool
+        && data.useKeperluan is bool
+        && data.useWaktu is bool
+        && isReqString(data.isi, 10, 8000)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTemplateCreate(data) {
+      return data.keys().hasAll([
+          'id', 'nama', 'judul', 'kode', 'lblNama', 'lblIdentitas', 'lblKeperluan', 'lblWaktu',
+          'useIdentitas', 'useKelas', 'useTahun', 'useTtl', 'useAlamat', 'useInstansi',
+          'useKeperluan', 'useWaktu', 'isi', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'nama', 'judul', 'kode', 'lblNama', 'lblIdentitas', 'lblKeperluan', 'lblWaktu',
+          'useIdentitas', 'useKelas', 'useTahun', 'useTtl', 'useAlamat', 'useInstansi',
+          'useKeperluan', 'useWaktu', 'isi', 'createdAt', 'updatedAt'
+        ])
+        && isValidTemplateBase(data)
+        && data.createdAt == request.time;
+    }
+
+    function isValidTtdConfig(data) {
+      return data.keys().hasAll([
+          'kepalaNama', 'kepalaNip', 'kepalaPangkat', 'kepalaJabatan',
+          'ttdKepala', 'ttdHumas', 'ttdKesiswaan', 'ttdKurikulum', 'ttdSarpras', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'kepalaNama', 'kepalaNip', 'kepalaPangkat', 'kepalaJabatan',
+          'ttdKepala', 'ttdHumas', 'ttdKesiswaan', 'ttdKurikulum', 'ttdSarpras', 'updatedAt'
+        ])
+        && isReqString(data.kepalaNama, 2, 120)
+        && isReqString(data.kepalaNip, 4, 40)
+        && isReqString(data.kepalaPangkat, 2, 80)
+        && isReqString(data.kepalaJabatan, 2, 120)
+        && isReqString(data.ttdKepala, 2, 100)
+        && isReqString(data.ttdHumas, 2, 100)
+        && isReqString(data.ttdKesiswaan, 2, 100)
+        && isReqString(data.ttdKurikulum, 2, 100)
+        && isReqString(data.ttdSarpras, 2, 100)
+        && data.updatedAt == request.time;
+    }
+
+    function isValidWaLast4(val) {
+      return val is string && val.size() == 4 && val.matches('^[0-9]{4}$');
+    }
+
+    function isValidTrackingCode(id) {
+      return id is string && id.size() >= 3 && id.size() <= 64
+        && id.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function isValidTahapRiwayat(arr) {
+      return arr is list
+        && arr.size() <= 20
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['tahap', 'label', 'waktu'])
+          && arr[0].keys().hasOnly(['tahap', 'label', 'waktu'])
+          && arr[0].tahap in [1, 2, 3]
+          && arr[0].label is string && arr[0].label.size() >= 1 && arr[0].label.size() <= 140
+          && arr[0].waktu is string && arr[0].waktu.size() >= 3 && arr[0].waktu.size() <= 40
+        ));
+    }
+
+    function isValidTrackingBase(data) {
+      return isValidTrackingCode(data.id)
+        && isReqString(data.kodeReg, 3, 64)
+        && isValidWaLast4(data.waLast4)
+        && data.kategori in ['MASUK', 'KELUAR', 'LEGALISIR']
+        && isReqString(data.jenis, 2, 120)
+        && isReqString(data.namaInitial, 1, 60)
+        && isOptString(data.tujuan, 100)
+        && isReqString(data.status, 2, 140)
+        && isReqString(data.tanggalPengajuan, 3, 40)
+        && isReqString(data.updatedLabel, 3, 40)
+        && isOptString(data.catatanPublik, 500)
+        && data.timestamp is number
+        && (!('tahap1At' in data) || isOptString(data.tahap1At, 40))
+        && (!('tahap2At' in data) || isOptString(data.tahap2At, 40))
+        && (!('tahap3At' in data) || isOptString(data.tahap3At, 40))
+        && (!('tahapRiwayat' in data) || isValidTahapRiwayat(data.tahapRiwayat))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidTrackingCreate(data) {
+      return data.keys().hasAll([
+          'id', 'kodeReg', 'waLast4', 'kategori', 'jenis', 'namaInitial', 'tujuan',
+          'status', 'tanggalPengajuan', 'updatedLabel', 'catatanPublik', 'timestamp',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'kodeReg', 'waLast4', 'kategori', 'jenis', 'namaInitial', 'tujuan',
+          'status', 'tanggalPengajuan', 'updatedLabel', 'catatanPublik', 'timestamp',
+          'tahap1At', 'tahap2At', 'tahap3At', 'tahapRiwayat',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidTrackingBase(data)
+        && data.createdAt == request.time
+        && data.status in ['Menunggu Verifikasi', 'Menunggu Diproses']
+        && data.catatanPublik == ''
+        && (!('tahap2At' in data) || data.tahap2At == '')
+        && (!('tahap3At' in data) || data.tahap3At == '')
+        && (!('tahapRiwayat' in data) || (
+          data.tahapRiwayat.size() <= 1
+          && (data.tahapRiwayat.size() == 0 || data.tahapRiwayat[0].tahap == 1)
+        ));
+    }
+
+    // ==================== COLLECTIONS ====================
+
+    // Staff RBAC registry (keyed by sanitized lowercase email)
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId) && (
+        isAdmin() || (isVerified() && staffId == emailToStaffId(request.auth.token.email))
+      );
+      allow list: if isStaff();
+      allow create: if isValidId(staffId) && isAdmin() && isValidStaffCreate(incoming()) && incoming().id == staffId && staffId == emailToStaffId(incoming().email);
+      allow update: if isValidId(staffId) && isAdmin() && isValidStaffUpdate(incoming())
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'updatedAt']);
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
+    // Incoming letters (Surat Masuk)
+    match /letters/{letterId} {
+      allow get: if isValidId(letterId) && isStaff();
+      allow list: if isStaff();
+      allow create: if isValidId(letterId) && isValidLetterCreate(incoming()) && incoming().id == letterId;
+      allow update: if isValidId(letterId) && isValidLetterBase(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'noSurat', 'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'nomorMadrasah',
+            'tujuan', 'status',
+            'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
+            'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
+            'riwayat', 'updatedAt'
+          ])) ||
+          (isPejabat() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tujuan', 'status',
+            'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
+            'riwayat', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(letterId) && isAdmin();
+    }
+
+    // Outgoing letter requests (Permintaan Surat Keluar)
+    match /requests/{reqId} {
+      allow get: if isValidId(reqId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(reqId) && isValidRequestCreate(incoming()) && incoming().id == reqId;
+      allow update: if isValidId(reqId) && isAdmin() && isValidRequestBase(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'tanggalCetak', 'status', 'updatedAt'
+        ]);
+      allow delete: if isValidId(reqId) && isAdmin();
+    }
+
+    // Custom letter templates (no PII; public read for form dropdown)
+    match /templates/{templateId} {
+      allow get: if isValidId(templateId);
+      allow list: if true;
+      allow create: if isValidId(templateId) && isAdmin() && isValidTemplateCreate(incoming()) && incoming().id == templateId;
+      allow update: if isValidId(templateId) && isAdmin() && isValidTemplateBase(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'nama', 'judul', 'kode', 'lblNama', 'lblIdentitas', 'lblKeperluan', 'lblWaktu',
+          'useIdentitas', 'useKelas', 'useTahun', 'useTtl', 'useAlamat', 'useInstansi',
+          'useKeperluan', 'useWaktu', 'isi', 'updatedAt'
+        ]);
+      allow delete: if isValidId(templateId) && isAdmin();
+    }
+
+    // Global TTD / signatory config (no public access)
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'ttd_config' && isStaff();
+      allow list: if false;
+      allow create, update: if isValidId(settingId) && settingId == 'ttd_config' && isAdmin() && isValidTtdConfig(incoming());
+      allow delete: if false;
+    }
+
+    // Non-PII public tracking buckets keyed by 4-digit WA suffix (top-level list/read denied)
+    match /tracking_by_wa/{waLast4} {
+      allow read, write: if false;
+
+      match /items/{itemId} {
+        allow get: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId);
+        allow list: if isValidWaLast4(waLast4) && request.query.limit != null && request.query.limit <= 20;
+        allow create: if isValidWaLast4(waLast4)
+          && isValidTrackingCode(itemId)
+          && isValidTrackingCreate(incoming())
+          && incoming().id == itemId
+          && incoming().waLast4 == waLast4;
+        allow update: if isValidWaLast4(waLast4)
+          && isValidTrackingCode(itemId)
+          && isStaff()
+          && isValidTrackingBase(incoming())
+          && incoming().id == existing().id
+          && incoming().kodeReg == existing().kodeReg
+          && incoming().waLast4 == existing().waLast4
+          && incoming().kategori == existing().kategori
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
+            'tahap1At', 'tahap2At', 'tahap3At', 'tahapRiwayat', 'updatedAt'
+          ]);
+        allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && isAdmin();
+      }
+    }
+  }
+}

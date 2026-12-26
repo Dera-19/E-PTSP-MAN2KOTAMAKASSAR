@@ -1,0 +1,337 @@
+export enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+export type AppTab =
+  | 'home'
+  | 'user'
+  | 'req-user'
+  | 'legalisir'
+  | 'tracking'
+  | 'login'
+  | 'admin'
+  | 'req-admin'
+  | 'akun'
+  | 'template'
+  | 'ttd'
+  | 'pejabat';
+
+export type StaffRole = 'admin' | 'pejabat';
+
+export type KeputusanStatus = 'NONE' | 'DISETUJUI' | 'DITOLAK';
+
+export type RequestStatus =
+  | 'Menunggu Diproses'
+  | 'Sedang Diproses'
+  | 'Selesai / Sudah Dicetak';
+
+export type SignatoryKey = 'kepala' | 'humas' | 'kesiswaan' | 'kurikulum' | 'sarpras';
+
+export type RekapanFilter = 'ALL' | 'SELESAI' | 'PERLU_BALASAN' | 'BELUM' | 'DITOLAK';
+
+export interface RiwayatEntry {
+  oleh: string;
+  aksi: string;
+  ke: string;
+  catatan: string;
+  tanggal: string;
+}
+
+export interface StaffMember {
+  id: string;
+  email: string;
+  name: string;
+  role: StaffRole;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface IncomingLetter {
+  id: string;
+  noSurat: string;
+  noSuratAsli: string;
+  tanggal: string;
+  timestamp: number;
+  pengirim: string;
+  kontak: string;
+  perihal: string;
+  fileName: string;
+  fileType: string;
+  fileData: string;
+  tujuan: string;
+  status: string;
+  keputusanStatus: KeputusanStatus;
+  keputusanOleh: string;
+  keputusanTanggal: string;
+  keputusanCatatan: string;
+  balasanAdminOleh: string;
+  balasanAdminPesan: string;
+  balasanAdminTanggal: string;
+  riwayat: RiwayatEntry[];
+  noUrut?: string;
+  kodeKlasifikasi?: string;
+  bulanTahun?: string;
+  nomorMadrasah?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LetterRequest {
+  id: string;
+  kodeReg: string;
+  noUrut: string;
+  kodeKlasifikasi: string;
+  bulanTahun: string;
+  jenis: string;
+  customTemplateId: string;
+  nama: string;
+  identitas: string;
+  namaOrtu: string;
+  kelas: string;
+  tahunAjaran: string;
+  ttl: string;
+  instansi: string;
+  jenjang: string;
+  jenisPpl: string;
+  prodi: string;
+  noKemenag: string;
+  tglKemenag: string;
+  siswaRekomendasi: string;
+  tglPenelitian: string;
+  lombaHariTanggal: string;
+  lombaJamMulai: string;
+  lombaJamSelesai: string;
+  izinHariTanggal: string;
+  jamKeluar: string;
+  jamKembali: string;
+  alamat: string;
+  keperluan: string;
+  kontak: string;
+  buktiName: string;
+  buktiType: string;
+  buktiData: string;
+  tanggalPengajuan: string;
+  tanggalCetak: string;
+  timestamp: number;
+  status: RequestStatus;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface CustomTemplate {
+  id: string;
+  nama: string;
+  judul: string;
+  kode: string;
+  lblNama: string;
+  lblIdentitas: string;
+  lblKeperluan: string;
+  lblWaktu: string;
+  useIdentitas: boolean;
+  useKelas: boolean;
+  useTahun: boolean;
+  useTtl: boolean;
+  useAlamat: boolean;
+  useInstansi: boolean;
+  useKeperluan: boolean;
+  useWaktu: boolean;
+  isi: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface TtdConfig {
+  kepalaNama: string;
+  kepalaNip: string;
+  kepalaPangkat: string;
+  kepalaJabatan: string;
+  ttdKepala: string;
+  ttdHumas: string;
+  ttdKesiswaan: string;
+  ttdKurikulum: string;
+  ttdSarpras: string;
+  updatedAt?: unknown;
+}
+
+export type TrackingKategori = 'MASUK' | 'KELUAR' | 'LEGALISIR';
+
+export interface TrackingHistoryEntry {
+  tahap: 1 | 2 | 3;
+  label: string;
+  waktu: string;
+}
+
+export interface TrackingRecord {
+  id: string;
+  kodeReg: string;
+  waLast4: string;
+  kategori: TrackingKategori;
+  jenis: string;
+  namaInitial: string;
+  tujuan: string;
+  status: string;
+  tanggalPengajuan: string;
+  updatedLabel: string;
+  catatanPublik: string;
+  timestamp: number;
+  tahap1At?: string;
+  tahap2At?: string;
+  tahap3At?: string;
+  tahapRiwayat?: TrackingHistoryEntry[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface ToastItem {
+  id: string;
+  message: string;
+  type: 'success' | 'error' | 'warning' | 'info';
+}
+
+export interface AuthSession {
+  uid: string;
+  email: string;
+  emailVerified: boolean;
+  displayName: string;
+  photoURL: string | null;
+  role: StaffRole | 'unauthorized';
+  staffName: string;
+}
+
+export const BOOTSTRAPPED_ADMIN_EMAIL = 'deeraa384@gmail.com';
+export const NARAHUBUNG_WA = '085111032276';
+
+// Safe client upload limit so base64 data URL stays under 750,000 chars and Firestore 1 MiB document cap
+export const MAX_UPLOAD_BYTES = 500 * 1024;
+export const MAX_DATA_URL_CHARS = 750000;
+
+export const FIELD_LIMITS = {
+  id: 128,
+  email: 120,
+  staffName: 80,
+  noSurat: 64,
+  noSuratAsli: 120,
+  tanggal: 40,
+  pengirim: 120,
+  kontak: 30,
+  perihal: 600,
+  fileName: 180,
+  fileType: 100,
+  tujuan: 100,
+  status: 140,
+  catatan: 500,
+  kodeReg: 64,
+  noUrut: 12,
+  kodeKlasifikasi: 30,
+  bulanTahun: 12,
+  jenis: 120,
+  nama: 120,
+  identitas: 60,
+  kelas: 60,
+  tahunAjaran: 20,
+  ttl: 100,
+  instansi: 160,
+  jenjang: 20,
+  jenisPpl: 30,
+  prodi: 100,
+  noKemenag: 100,
+  tglKemenag: 60,
+  siswaRekomendasi: 4000,
+  tglPenelitian: 160,
+  lombaHariTanggal: 160,
+  jam: 40,
+  izinHariTanggal: 100,
+  alamat: 300,
+  keperluan: 1000,
+  templateJudul: 140,
+  templateLabel: 80,
+  templateIsi: 8000,
+  kepalaNip: 40,
+  kepalaPangkat: 80,
+  ttdNama: 100,
+} as const;
+
+export const BULAN_INDO = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+] as const;
+
+export const HARI_INDO = [
+  'Minggu',
+  'Senin',
+  'Selasa',
+  'Rabu',
+  'Kamis',
+  'Jumat',
+  'Sabtu',
+] as const;
+
+export const KODE_KATEGORI_DEFAULT: Record<string, string> = {
+  PP: 'PP.00.6',
+  HM: 'HM.00',
+  HK: 'HK.00',
+  Ka: 'Ka.00',
+  Ku: 'Ku.00',
+  TL: 'TL.00',
+  KP: 'KP.00',
+};
+
+export const BUILTIN_JENIS_SURAT = [
+  'Surat Keterangan Aktif Siswa',
+  'Surat Keterangan Kelas XII',
+  'Surat Keterangan Lulus',
+  'Surat Keterangan Tidak Terbit SKHU',
+  'Surat Keterangan Telah Melakukan Penelitian',
+  'Surat Keterangan Telah Melakukan PPL',
+  'Surat Rekomendasi',
+  'Surat Izin Mengikuti Lomba atau Kegiatan',
+  'Surat Izin Keluar Madrasah',
+  'Lainnya',
+] as const;
+
+export const DEFAULT_TUJUAN_DISPOSISI = [
+  'Kepala Madrasah',
+  'Kepala Tata Usaha',
+  'Wakil Kepala Madrasah Humas',
+  'Wakil Kepala Madrasah Kesiswaan',
+  'Wakil Kepala Madrasah Sarpras',
+  'Wakil Kepala Madrasah Kurikulum',
+] as const;
+
+export const DEFAULT_TTD_CONFIG: TtdConfig = {
+  kepalaNama: 'Dr. Hj. Darmawati, S.Ag. M.Pd.',
+  kepalaNip: '197202021998032001',
+  kepalaPangkat: 'Pembina Utama Muda, IV/c',
+  kepalaJabatan: 'Kepala MAN 2 Kota Makassar',
+  ttdKepala: 'Hj. Darmawati',
+  ttdHumas: 'Hasan Basri',
+  ttdKesiswaan: 'Muhammad Ilyas',
+  ttdKurikulum: 'Nurhayati',
+  ttdSarpras: 'Abdul Rahman',
+};
+
+export const SAMPLE_TEMPLATE_TEXT = `Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar menerangkan bahwa:
+
+    Nama Lengkap : {nama}
+    NISN : {identitas}
+    Kelas : {kelas}
+    Tahun Pelajaran : {tahun_ajaran}
+
+Selama menjadi peserta didik pada Madrasah Aliyah Negeri 2 Kota Makassar, yang bersangkutan berkelakuan baik dan tidak pernah terlibat pelanggaran tata tertib madrasah.
+
+Surat keterangan ini diberikan untuk keperluan {keperluan}. Demikian surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.`;

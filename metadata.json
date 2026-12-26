@@ -1,0 +1,8 @@
+{
+  "name": "Remix E-PTSP MAN 2 Kota Makassar",
+  "description": "Sistem Pelayanan Terpadu Satu Pintu digital untuk surat masuk, disposisi pimpinan, dan pengajuan surat keluar MAN 2 Kota Makassar.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

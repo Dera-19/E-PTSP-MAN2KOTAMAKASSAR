@@ -1,0 +1,132 @@
+@import "tailwindcss";
+
+:root {
+  --surface-bg: #f1f5f4;
+  --brand-dark: #022c22;
+  --brand-primary: #059669;
+  --brand-teal: #0d9488;
+}
+
+@layer base {
+  body {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    background-color: var(--surface-bg);
+    color: #1e293b;
+    overflow-x: hidden;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .font-mono {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Custom subtle scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(15, 118, 110, 0.25);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(15, 118, 110, 0.45);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Hero & Public Form Canvas: Emerald-Teal Aurora Mesh */
+.bg-beranda-custom {
+  background-color: #042f2e;
+  background-image:
+    radial-gradient(at 12% 18%, rgba(16, 185, 129, 0.42) 0px, transparent 52%),
+    radial-gradient(at 88% 14%, rgba(132, 204, 22, 0.25) 0px, transparent 48%),
+    radial-gradient(at 80% 85%, rgba(20, 184, 166, 0.35) 0px, transparent 55%),
+    radial-gradient(at 15% 88%, rgba(6, 95, 70, 0.55) 0px, transparent 55%),
+    linear-gradient(145deg, #022c22 0%, #064e3b 48%, #0f766e 100%);
+  position: relative;
+}
+.bg-beranda-custom::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(255, 255, 255, 0.13) 1px, transparent 1px);
+  background-size: 28px 28px;
+  opacity: 0.4;
+  pointer-events: none;
+  z-index: 0;
+}
+.bg-beranda-custom > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Dashboard Canvas */
+.bg-inner-canvas {
+  background-color: #f1f5f4;
+  background-image:
+    radial-gradient(at 0% 0%, rgba(16, 185, 129, 0.06) 0px, transparent 45%),
+    radial-gradient(at 100% 0%, rgba(20, 184, 166, 0.05) 0px, transparent 45%);
+}
+
+/* Glass Surface on Dark Hero */
+.glass-surface-dark {
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+
+/* Single-elevation Card & Input Surfaces */
+.surface-card {
+  background: #ffffff;
+  border: 1px solid rgba(226, 232, 240, 0.95);
+}
+
+.field-input {
+  background-color: #f8fafc;
+  border: 1px solid #cbd5e1;
+  transition: border-color 150ms ease, background-color 150ms ease, box-shadow 150ms ease;
+}
+.field-input:focus {
+  background-color: #ffffff;
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.14);
+  outline: none;
+}
+
+/* View Transition */
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+.view-enter {
+  animation: fadeSlideUp 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .view-enter {
+    animation: none;
+  }
+}

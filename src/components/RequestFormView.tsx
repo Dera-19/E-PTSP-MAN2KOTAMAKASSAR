@@ -1,0 +1,1083 @@
+import React, { useMemo, useRef, useState } from 'react';
+import { Loader2, Paperclip, Send } from 'lucide-react';
+import {
+  BUILTIN_JENIS_SURAT,
+  CustomTemplate,
+  FIELD_LIMITS,
+  MAX_UPLOAD_BYTES,
+} from '../types';
+import { createLetterRequest } from '../lib/dataService';
+import { readFileAsDataURL } from '../lib/documentExport';
+import {
+  composeHariTanggalRange,
+  composeTtl,
+  generatePublicRegCode,
+  getDefaultKodeForJenis,
+  getKodeBulanTahunSekarang,
+  getTanggalHariIniIndo,
+} from '../lib/letterLogic';
+
+interface Props {
+  customTemplates: CustomTemplate[];
+  onBack: () => void;
+  onSuccess: (title: string, kode: string, wa: string, subtitle: string) => void;
+  onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
+}
+
+const HARI_OPTIONS = ['AUTO', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
+
+export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }: Props) {
+  const [jenisRaw, setJenisRaw] = useState('');
+  const [nama, setNama] = useState('');
+  const [identitas, setIdentitas] = useState('');
+  const [namaOrtu, setNamaOrtu] = useState('');
+  const [kelas, setKelas] = useState('');
+  const [tahunAjaran, setTahunAjaran] = useState('2025/2026');
+  const [tempatLahir, setTempatLahir] = useState('');
+  const [tanggalLahir, setTanggalLahir] = useState('');
+  const [instansi, setInstansi] = useState('');
+  const [jenjang, setJenjang] = useState('S1');
+  const [jenisPpl, setJenisPpl] = useState('PPL I');
+  const [prodi, setProdi] = useState('');
+  const [noKemenag, setNoKemenag] = useState('');
+  const [tglKemenag, setTglKemenag] = useState('');
+  const [siswaRekomendasi, setSiswaRekomendasi] = useState('');
+
+  const [penHariMulai, setPenHariMulai] = useState('AUTO');
+  const [penTglMulai, setPenTglMulai] = useState('');
+  const [penHariSelesai, setPenHariSelesai] = useState('AUTO');
+  const [penTglSelesai, setPenTglSelesai] = useState('');
+  const [tglPenelitian, setTglPenelitian] = useState('');
+
+  const [lombaHariMulai, setLombaHariMulai] = useState('AUTO');
+  const [lombaTglMulai, setLombaTglMulai] = useState('');
+  const [lombaHariSelesai, setLombaHariSelesai] = useState('AUTO');
+  const [lombaTglSelesai, setLombaTglSelesai] = useState('');
+  const [lombaJamMulai, setLombaJamMulai] = useState('');
+  const [lombaJamSelesai, setLombaJamSelesai] = useState('');
+
+  const [izinHari, setIzinHari] = useState('AUTO');
+  const [izinTgl, setIzinTgl] = useState('');
+  const [jamKeluar, setJamKeluar] = useState('');
+  const [jamKembali, setJamKembali] = useState('');
+
+  const [alamat, setAlamat] = useState('');
+  const [keperluan, setKeperluan] = useState('');
+  const [kontak, setKontak] = useState('');
+  const [buktiFile, setBuktiFile] = useState<File | null>(null);
+  const [fileError, setFileError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const selectedCustomTpl = useMemo(() => {
+    if (!jenisRaw.startsWith('CUSTOM:')) return null;
+    const tplId = jenisRaw.replace('CUSTOM:', '');
+    return customTemplates.find((t) => t.id === tplId) || null;
+  }, [jenisRaw, customTemplates]);
+
+  const lombaPreview = useMemo(
+    () => composeHariTanggalRange(lombaTglMulai, lombaHariMulai, lombaTglSelesai, lombaHariSelesai),
+    [lombaTglMulai, lombaHariMulai, lombaTglSelesai, lombaHariSelesai]
+  );
+
+  const izinPreview = useMemo(
+    () => composeHariTanggalRange(izinTgl, izinHari, '', 'AUTO'),
+    [izinTgl, izinHari]
+  );
+
+  const updatePenelitianRange = (
+    hm: string,
+    tm: string,
+    hs: string,
+    ts: string
+  ) => {
+    setPenHariMulai(hm);
+    setPenTglMulai(tm);
+    setPenHariSelesai(hs);
+    setPenTglSelesai(ts);
+    const composed = composeHariTanggalRange(tm, hm, ts, hs);
+    if (composed) setTglPenelitian(composed);
+  };
+
+  // Field visibility rules matching all built-in and custom types
+  const f = useMemo(() => {
+    const cfg = {
+      identitas: true,
+      lblNama: 'Nama Lengkap',
+      lblIdentitas: 'NISN / NIM / NIP',
+      reqIdentitas: false,
+      namaOrtu: false,
+      kelas: false,
+      reqKelas: false,
+      tahunAjaran: false,
+      ttl: false,
+      reqTtl: false,
+      instansi: false,
+      reqInstansi: false,
+      jenjang: false,
+      jenisPpl: false,
+      prodi: false,
+      kemenag: false,
+      siswaRekomendasi: false,
+      lblSiswa: 'Daftar Peserta',
+      placeholderSiswa: 'Ketik daftar nama peserta...',
+      hintSiswa: '',
+      tglPenelitian: false,
+      lblTglPenelitian: 'Hari & Tanggal Pelaksanaan',
+      waktuLomba: false,
+      tglIzin: false,
+      jamIzin: false,
+      alamat: false,
+      lblAlamat: 'Alamat Lengkap',
+      reqAlamat: false,
+      keperluan: false,
+      lblKeperluan: 'Keperluan Surat',
+      reqKeperluan: false,
+      bukti: false,
+    };
+
+    if (!jenisRaw) return cfg;
+
+    if (selectedCustomTpl) {
+      cfg.lblNama = selectedCustomTpl.lblNama || 'Nama Lengkap';
+      cfg.lblIdentitas = selectedCustomTpl.lblIdentitas || 'NISN / NIM / NIP';
+      cfg.identitas = Boolean(selectedCustomTpl.useIdentitas);
+      cfg.reqIdentitas = Boolean(selectedCustomTpl.useIdentitas);
+      cfg.kelas = Boolean(selectedCustomTpl.useKelas);
+      cfg.reqKelas = Boolean(selectedCustomTpl.useKelas);
+      cfg.tahunAjaran = Boolean(selectedCustomTpl.useTahun);
+      cfg.ttl = Boolean(selectedCustomTpl.useTtl);
+      cfg.reqTtl = Boolean(selectedCustomTpl.useTtl);
+      cfg.alamat = Boolean(selectedCustomTpl.useAlamat);
+      cfg.reqAlamat = Boolean(selectedCustomTpl.useAlamat);
+      cfg.instansi = Boolean(selectedCustomTpl.useInstansi);
+      cfg.reqInstansi = Boolean(selectedCustomTpl.useInstansi);
+      cfg.keperluan = Boolean(selectedCustomTpl.useKeperluan);
+      cfg.reqKeperluan = Boolean(selectedCustomTpl.useKeperluan);
+      cfg.lblKeperluan = selectedCustomTpl.lblKeperluan || 'Keperluan / Keterangan';
+      cfg.tglPenelitian = Boolean(selectedCustomTpl.useWaktu);
+      cfg.lblTglPenelitian = selectedCustomTpl.lblWaktu || 'Hari / Tanggal Pelaksanaan';
+      return cfg;
+    }
+
+    switch (jenisRaw) {
+      case 'Surat Keterangan Aktif Siswa':
+        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblIdentitas = 'NISN';
+        cfg.reqIdentitas = true;
+        cfg.namaOrtu = true;
+        cfg.kelas = true;
+        cfg.reqKelas = true;
+        cfg.tahunAjaran = true;
+        cfg.ttl = true;
+        cfg.reqTtl = true;
+        cfg.alamat = true;
+        cfg.reqAlamat = true;
+        cfg.keperluan = true;
+        cfg.reqKeperluan = true;
+        break;
+      case 'Surat Keterangan Kelas XII':
+        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblIdentitas = 'NISN';
+        cfg.reqIdentitas = true;
+        cfg.kelas = true;
+        cfg.reqKelas = true;
+        cfg.tahunAjaran = true;
+        cfg.ttl = true;
+        cfg.reqTtl = true;
+        cfg.alamat = true;
+        cfg.reqAlamat = true;
+        break;
+      case 'Surat Keterangan Lulus':
+        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblIdentitas = 'NISN / No. Peserta';
+        cfg.reqIdentitas = true;
+        cfg.ttl = true;
+        cfg.reqTtl = true;
+        cfg.namaOrtu = true;
+        cfg.tahunAjaran = true;
+        cfg.keperluan = true;
+        cfg.reqKeperluan = true;
+        break;
+      case 'Surat Keterangan Tidak Terbit SKHU':
+        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblIdentitas = 'NISN';
+        cfg.reqIdentitas = true;
+        cfg.ttl = true;
+        cfg.reqTtl = true;
+        cfg.namaOrtu = true;
+        cfg.tahunAjaran = true;
+        break;
+      case 'Surat Keterangan Telah Melakukan Penelitian':
+        cfg.lblNama = 'Nama Lengkap Peneliti';
+        cfg.lblIdentitas = 'NIM';
+        cfg.reqIdentitas = true;
+        cfg.ttl = true;
+        cfg.reqTtl = true;
+        cfg.alamat = true;
+        cfg.reqAlamat = true;
+        cfg.instansi = true;
+        cfg.reqInstansi = true;
+        cfg.jenjang = true;
+        cfg.prodi = true;
+        cfg.kemenag = true;
+        cfg.tglPenelitian = true;
+        cfg.keperluan = true;
+        cfg.lblKeperluan = 'Judul Penelitian / Skripsi / Tesis';
+        cfg.reqKeperluan = true;
+        cfg.bukti = true;
+        break;
+      case 'Surat Keterangan Telah Melakukan PPL':
+        cfg.lblNama = 'Nama Koordinator / Mahasiswa';
+        cfg.lblIdentitas = 'NIM Koordinator';
+        cfg.reqIdentitas = true;
+        cfg.instansi = true;
+        cfg.reqInstansi = true;
+        cfg.jenisPpl = true;
+        cfg.prodi = true;
+        cfg.siswaRekomendasi = true;
+        cfg.lblSiswa = 'Daftar Mahasiswa PPL (Nama & NIM)';
+        cfg.placeholderSiswa = 'Contoh (1 baris per orang):\n1. Ahmad Fauzan - 25903849501\n2. Siti Aisyah - 25903849502';
+        cfg.hintSiswa = 'Bisa langsung copy-paste dari tabel Excel/Word (No, Nama, NIM).';
+        cfg.tglPenelitian = true;
+        cfg.bukti = true;
+        break;
+      case 'Surat Rekomendasi':
+        cfg.lblNama = 'Nama Perwakilan / Pemohon';
+        cfg.identitas = false;
+        cfg.siswaRekomendasi = true;
+        cfg.lblSiswa = 'Daftar Murid yang Direkomendasikan (Nama & Kelas)';
+        cfg.placeholderSiswa = 'Contoh (1 baris per murid):\n1. Raditya Ananta - XI-C\n2. Zahra Amalia - X-A';
+        cfg.hintSiswa = 'Bisa copy-paste langsung dari tabel Word/Excel (No, Nama, Kelas).';
+        cfg.waktuLomba = true;
+        cfg.alamat = true;
+        cfg.lblAlamat = 'Tempat Pelaksanaan Kegiatan';
+        cfg.reqAlamat = true;
+        cfg.keperluan = true;
+        cfg.lblKeperluan = 'Nama Kegiatan / Lomba';
+        cfg.reqKeperluan = true;
+        break;
+      case 'Surat Izin Mengikuti Lomba atau Kegiatan':
+        cfg.lblNama = 'Nama Guru / Pembina Pendamping';
+        cfg.identitas = false;
+        cfg.siswaRekomendasi = true;
+        cfg.lblSiswa = 'Daftar Peserta Didik (Nama & Kelas)';
+        cfg.placeholderSiswa = 'Contoh (1 baris per murid):\n1. Budi Santoso - XII-IPA 1\n2. Ani Rahma - XI-B';
+        cfg.hintSiswa = 'Bisa copy-paste langsung dari tabel Word/Excel (No, Nama, Kelas).';
+        cfg.waktuLomba = true;
+        cfg.alamat = true;
+        cfg.lblAlamat = 'Tempat Pelaksanaan Kegiatan';
+        cfg.reqAlamat = true;
+        cfg.keperluan = true;
+        cfg.lblKeperluan = 'Nama Kegiatan / Lomba';
+        cfg.reqKeperluan = true;
+        break;
+      case 'Surat Izin Keluar Madrasah':
+        cfg.lblIdentitas = 'NISN / NIP';
+        cfg.reqIdentitas = true;
+        cfg.kelas = true;
+        cfg.reqKelas = true;
+        cfg.tglIzin = true;
+        cfg.jamIzin = true;
+        cfg.keperluan = true;
+        cfg.reqKeperluan = true;
+        break;
+      default:
+        cfg.kelas = true;
+        cfg.keperluan = true;
+        cfg.reqKeperluan = true;
+        cfg.bukti = true;
+        break;
+    }
+    return cfg;
+  }, [jenisRaw, selectedCustomTpl]);
+
+  const handleBuktiChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const selected = e.target.files?.[0] || null;
+    if (!selected) {
+      setBuktiFile(null);
+      setFileError('');
+      return;
+    }
+    if (selected.size > MAX_UPLOAD_BYTES) {
+      setBuktiFile(null);
+      setFileError('Ukuran file melebihi batas maksimal 500 KB.');
+      onToast('Ukuran file bukti melebihi batas maksimal 500 KB!', 'error');
+      e.target.value = '';
+      return;
+    }
+    setBuktiFile(selected);
+    setFileError('');
+  };
+
+  const resetForm = () => {
+    setJenisRaw('');
+    setNama('');
+    setIdentitas('');
+    setNamaOrtu('');
+    setKelas('');
+    setTahunAjaran('2025/2026');
+    setTempatLahir('');
+    setTanggalLahir('');
+    setInstansi('');
+    setJenjang('S1');
+    setJenisPpl('PPL I');
+    setProdi('');
+    setNoKemenag('');
+    setTglKemenag('');
+    setSiswaRekomendasi('');
+    setPenHariMulai('AUTO');
+    setPenTglMulai('');
+    setPenHariSelesai('AUTO');
+    setPenTglSelesai('');
+    setTglPenelitian('');
+    setLombaHariMulai('AUTO');
+    setLombaTglMulai('');
+    setLombaHariSelesai('AUTO');
+    setLombaTglSelesai('');
+    setLombaJamMulai('');
+    setLombaJamSelesai('');
+    setIzinHari('AUTO');
+    setIzinTgl('');
+    setJamKeluar('');
+    setJamKembali('');
+    setAlamat('');
+    setKeperluan('');
+    setKontak('');
+    setBuktiFile(null);
+    setFileError('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!jenisRaw) {
+      onToast('Silakan pilih jenis surat terlebih dahulu.', 'warning');
+      return;
+    }
+    if (!nama.trim() || !kontak.trim()) {
+      onToast('Nama lengkap dan nomor WhatsApp pemohon wajib diisi.', 'warning');
+      return;
+    }
+    if (kontak.trim().length < 6) {
+      onToast('Nomor WhatsApp tidak valid (minimal 6 karakter).', 'warning');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      let buktiData = '';
+      let buktiName = '';
+      let buktiType = '';
+      if (buktiFile) {
+        buktiData = await readFileAsDataURL(buktiFile);
+        buktiName = buktiFile.name;
+        buktiType = buktiFile.type || 'application/octet-stream';
+      }
+
+      const now = new Date();
+      const jenisLabel = selectedCustomTpl ? selectedCustomTpl.nama : jenisRaw;
+      const kodeReg = generatePublicRegCode('REQ', now);
+      const tglNow = getTanggalHariIniIndo(now);
+      const id = `RQ-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
+
+      await createLetterRequest({
+        id,
+        kodeReg,
+        noUrut: '001',
+        kodeKlasifikasi: getDefaultKodeForJenis(jenisLabel, selectedCustomTpl),
+        bulanTahun: getKodeBulanTahunSekarang(now),
+        jenis: jenisLabel,
+        customTemplateId: selectedCustomTpl?.id || '',
+        nama: nama.trim(),
+        identitas: identitas.trim(),
+        namaOrtu: namaOrtu.trim(),
+        kelas: kelas.trim(),
+        tahunAjaran: tahunAjaran.trim() || '2025/2026',
+        ttl: composeTtl(tempatLahir, tanggalLahir),
+        instansi: instansi.trim(),
+        jenjang,
+        jenisPpl,
+        prodi: prodi.trim(),
+        noKemenag: noKemenag.trim(),
+        tglKemenag: tglKemenag.trim(),
+        siswaRekomendasi: siswaRekomendasi.trim(),
+        tglPenelitian: tglPenelitian.trim(),
+        lombaHariTanggal: lombaPreview,
+        lombaJamMulai: lombaJamMulai.trim(),
+        lombaJamSelesai: lombaJamSelesai.trim(),
+        izinHariTanggal: izinPreview,
+        jamKeluar: jamKeluar.trim(),
+        jamKembali: jamKembali.trim(),
+        alamat: alamat.trim(),
+        keperluan: keperluan.trim(),
+        kontak: kontak.trim(),
+        buktiName,
+        buktiType,
+        buktiData,
+        tanggalPengajuan: tglNow,
+        tanggalCetak: tglNow,
+        timestamp: now.getTime(),
+        status: 'Menunggu Diproses',
+      });
+
+      const savedWa = kontak.trim();
+      resetForm();
+      onSuccess(
+        'Permohonan Surat Berhasil Diajukan',
+        kodeReg,
+        savedWa,
+        'Pengajuan surat keluar Anda menunggu verifikasi Admin'
+      );
+    } catch (err) {
+      console.error(err);
+      onToast('Gagal mengajukan permohonan surat. Periksa isian Anda dan coba lagi.', 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="min-h-full bg-beranda-custom py-8 px-4 sm:px-6 view-enter">
+      <div className="max-w-4xl mx-auto rounded-3xl shadow-xl border border-white/15 overflow-hidden">
+        <div className="bg-gradient-to-br from-teal-950 via-emerald-900 to-teal-800 p-6 sm:p-8 text-white">
+          <p className="text-xs font-medium text-lime-200 mb-1.5">
+            Layanan Pengajuan Surat Keluar · MAN 2 Kota Makassar
+          </p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+            Formulir Permohonan Surat
+          </h1>
+          <p className="text-xs sm:text-sm text-teal-100/85 mt-1.5">
+            Pilih jenis surat yang dibutuhkan, lengkapi data sesuai kolom, lalu kirim pengajuan.
+          </p>
+        </div>
+
+        <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 space-y-5">
+          <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
+            <label htmlFor="req-jenis" className="block text-xs font-bold text-emerald-950 mb-2">
+              Pilih Jenis Surat <span className="text-rose-600">*</span>
+            </label>
+            <select
+              id="req-jenis"
+              required
+              value={jenisRaw}
+              onChange={(e) => setJenisRaw(e.target.value)}
+              className="w-full px-4 py-2.5 border border-emerald-300 rounded-xl text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            >
+              <option value="">-- Pilih Jenis Surat --</option>
+              {BUILTIN_JENIS_SURAT.slice(0, -1).map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+              {customTemplates.map((tpl) => (
+                <option key={tpl.id} value={`CUSTOM:${tpl.id}`}>
+                  {tpl.nama}
+                </option>
+              ))}
+              <option value="Lainnya">Lainnya</option>
+            </select>
+          </div>
+
+          {!jenisRaw && (
+            <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-slate-500">
+                Kolom isian akan tampil otomatis sesuai jenis surat yang Anda pilih di atas.
+              </p>
+              <button
+                type="button"
+                onClick={onBack}
+                className="px-5 py-2.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition-colors text-xs cursor-pointer shrink-0 self-start sm:self-auto"
+              >
+                Kembali ke Beranda
+              </button>
+            </div>
+          )}
+
+          {jenisRaw && (
+            <div className="space-y-4 pt-4 border-t border-slate-100">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div className={f.identitas ? '' : 'sm:col-span-2'}>
+                  <label htmlFor="req-nama" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {f.lblNama} <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="req-nama"
+                    type="text"
+                    required
+                    maxLength={FIELD_LIMITS.nama}
+                    value={nama}
+                    onChange={(e) => setNama(e.target.value)}
+                    placeholder="Masukkan nama lengkap"
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                  />
+                </div>
+                {f.identitas && (
+                  <div>
+                    <label htmlFor="req-identitas" className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {f.lblIdentitas} {f.reqIdentitas && <span className="text-rose-600">*</span>}
+                    </label>
+                    <input
+                      id="req-identitas"
+                      type="text"
+                      required={f.reqIdentitas}
+                      maxLength={FIELD_LIMITS.identitas}
+                      value={identitas}
+                      onChange={(e) => setIdentitas(e.target.value)}
+                      placeholder="Masukkan nomor identitas"
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+                    />
+                  </div>
+                )}
+              </div>
+
+              {f.namaOrtu && (
+                <div>
+                  <label htmlFor="req-ortu" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Nama Orang Tua <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="req-ortu"
+                    type="text"
+                    required
+                    maxLength={FIELD_LIMITS.nama}
+                    value={namaOrtu}
+                    onChange={(e) => setNamaOrtu(e.target.value)}
+                    placeholder="Masukkan nama orang tua"
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                  />
+                </div>
+              )}
+
+              {(f.kelas || f.tahunAjaran) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {f.kelas && (
+                    <div>
+                      <label htmlFor="req-kelas" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Kelas {f.reqKelas && <span className="text-rose-600">*</span>}
+                      </label>
+                      <input
+                        id="req-kelas"
+                        type="text"
+                        required={f.reqKelas}
+                        maxLength={FIELD_LIMITS.kelas}
+                        value={kelas}
+                        onChange={(e) => setKelas(e.target.value)}
+                        placeholder="Cth: XII-IPA 1"
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                      />
+                    </div>
+                  )}
+                  {f.tahunAjaran && (
+                    <div>
+                      <label htmlFor="req-tahun" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Tahun Pelajaran
+                      </label>
+                      <input
+                        id="req-tahun"
+                        type="text"
+                        maxLength={FIELD_LIMITS.tahunAjaran}
+                        value={tahunAjaran}
+                        onChange={(e) => setTahunAjaran(e.target.value)}
+                        placeholder="Cth: 2025/2026"
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {f.ttl && (
+                <div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label htmlFor="req-tempat-lahir" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Tempat Lahir {f.reqTtl && <span className="text-rose-600">*</span>}
+                      </label>
+                      <input
+                        id="req-tempat-lahir"
+                        type="text"
+                        required={f.reqTtl}
+                        maxLength={65}
+                        value={tempatLahir}
+                        onChange={(e) => setTempatLahir(e.target.value)}
+                        placeholder="Cth: Makassar"
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="req-tanggal-lahir" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Tanggal Lahir {f.reqTtl && <span className="text-rose-600">*</span>}
+                      </label>
+                      <input
+                        id="req-tanggal-lahir"
+                        type="date"
+                        required={f.reqTtl}
+                        max={new Date().toISOString().split('T')[0]}
+                        value={tanggalLahir}
+                        onChange={(e) => setTanggalLahir(e.target.value)}
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
+                      />
+                    </div>
+                  </div>
+                  {(tempatLahir.trim() || tanggalLahir) && (
+                    <p className="text-[11px] text-emerald-700 mt-1.5">
+                      Format di surat: <strong className="font-semibold">{composeTtl(tempatLahir, tanggalLahir)}</strong>
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {f.instansi && (
+                <div>
+                  <label htmlFor="req-instansi" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Asal Perguruan Tinggi / Instansi {f.reqInstansi && <span className="text-rose-600">*</span>}
+                  </label>
+                  <input
+                    id="req-instansi"
+                    type="text"
+                    required={f.reqInstansi}
+                    maxLength={FIELD_LIMITS.instansi}
+                    value={instansi}
+                    onChange={(e) => setInstansi(e.target.value)}
+                    placeholder="Cth: Universitas Negeri Makassar"
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                  />
+                </div>
+              )}
+
+              {(f.jenjang || f.jenisPpl || f.prodi) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {f.jenjang && (
+                    <div>
+                      <label htmlFor="req-jenjang" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Jenjang Pendidikan
+                      </label>
+                      <select
+                        id="req-jenjang"
+                        value={jenjang}
+                        onChange={(e) => setJenjang(e.target.value)}
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
+                      >
+                        <option value="S1">S1 (Skripsi)</option>
+                        <option value="S2">S2 (Tesis)</option>
+                        <option value="S3">S3 (Disertasi)</option>
+                        <option value="D3">D3 (Tugas Akhir)</option>
+                      </select>
+                    </div>
+                  )}
+                  {f.jenisPpl && (
+                    <div>
+                      <label htmlFor="req-ppl" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Tahap / Jenis PPL
+                      </label>
+                      <select
+                        id="req-ppl"
+                        value={jenisPpl}
+                        onChange={(e) => setJenisPpl(e.target.value)}
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
+                      >
+                        <option value="PPL I">Praktik Pengalaman Lapangan (PPL) I</option>
+                        <option value="PPL II">Praktik Pengalaman Lapangan (PPL) II</option>
+                        <option value="PPL III">Praktik Pengalaman Lapangan (PPL) III</option>
+                        <option value="PPL">Praktik Pengalaman Lapangan (PPL)</option>
+                      </select>
+                    </div>
+                  )}
+                  {f.prodi && (
+                    <div>
+                      <label htmlFor="req-prodi" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Program Studi / Jurusan
+                      </label>
+                      <input
+                        id="req-prodi"
+                        type="text"
+                        maxLength={FIELD_LIMITS.prodi}
+                        value={prodi}
+                        onChange={(e) => setProdi(e.target.value)}
+                        placeholder="Cth: Pendidikan Biologi"
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {f.kemenag && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200/80">
+                  <div>
+                    <label htmlFor="req-no-kemenag" className="block text-xs font-bold text-emerald-950 mb-1">
+                      Nomor Surat Izin Kemenag (Opsional)
+                    </label>
+                    <input
+                      id="req-no-kemenag"
+                      type="text"
+                      maxLength={FIELD_LIMITS.noKemenag}
+                      value={noKemenag}
+                      onChange={(e) => setNoKemenag(e.target.value)}
+                      placeholder="Cth: B-456/Kk.21.12/..."
+                      className="w-full px-3.5 py-2 border border-emerald-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="req-tgl-kemenag" className="block text-xs font-bold text-emerald-950 mb-1">
+                      Tanggal Surat Izin Kemenag
+                    </label>
+                    <input
+                      id="req-tgl-kemenag"
+                      type="text"
+                      maxLength={FIELD_LIMITS.tglKemenag}
+                      value={tglKemenag}
+                      onChange={(e) => setTglKemenag(e.target.value)}
+                      placeholder="Cth: 10 November 2026"
+                      className="w-full px-3.5 py-2 border border-emerald-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {f.siswaRekomendasi && (
+                <div>
+                  <label htmlFor="req-daftar" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {f.lblSiswa} <span className="text-rose-600">*</span>
+                  </label>
+                  <textarea
+                    id="req-daftar"
+                    rows={4}
+                    required
+                    maxLength={FIELD_LIMITS.siswaRekomendasi}
+                    value={siswaRekomendasi}
+                    onChange={(e) => setSiswaRekomendasi(e.target.value)}
+                    placeholder={f.placeholderSiswa}
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+                  />
+                  {f.hintSiswa && <p className="text-[11px] text-slate-500 mt-1">{f.hintSiswa}</p>}
+                </div>
+              )}
+
+              {f.tglPenelitian && (
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+                  <div className="text-xs font-bold text-slate-800">
+                    {f.lblTglPenelitian} <span className="text-rose-600">*</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <span className="block text-[11px] font-medium text-slate-600 mb-1">Tanggal Mulai</span>
+                      <div className="flex gap-1.5">
+                        <select
+                          aria-label="Hari mulai"
+                          value={penHariMulai}
+                          onChange={(e) =>
+                            updatePenelitianRange(e.target.value, penTglMulai, penHariSelesai, penTglSelesai)
+                          }
+                          className="px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        >
+                          {HARI_OPTIONS.map((h) => (
+                            <option key={h} value={h}>{h === 'AUTO' ? 'Otomatis' : h}</option>
+                          ))}
+                        </select>
+                        <input
+                          aria-label="Tanggal mulai"
+                          type="date"
+                          value={penTglMulai}
+                          onChange={(e) =>
+                            updatePenelitianRange(penHariMulai, e.target.value, penHariSelesai, penTglSelesai)
+                          }
+                          className="flex-1 px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <span className="block text-[11px] font-medium text-slate-600 mb-1">Tanggal Selesai (Opsional)</span>
+                      <div className="flex gap-1.5">
+                        <select
+                          aria-label="Hari selesai"
+                          value={penHariSelesai}
+                          onChange={(e) =>
+                            updatePenelitianRange(penHariMulai, penTglMulai, e.target.value, penTglSelesai)
+                          }
+                          className="px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        >
+                          {HARI_OPTIONS.map((h) => (
+                            <option key={h} value={h}>{h === 'AUTO' ? 'Otomatis' : h}</option>
+                          ))}
+                        </select>
+                        <input
+                          aria-label="Tanggal selesai"
+                          type="date"
+                          value={penTglSelesai}
+                          onChange={(e) =>
+                            updatePenelitianRange(penHariMulai, penTglMulai, penHariSelesai, e.target.value)
+                          }
+                          className="flex-1 px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <input
+                    id="req-tgl-penelitian"
+                    type="text"
+                    required
+                    maxLength={FIELD_LIMITS.tglPenelitian}
+                    value={tglPenelitian}
+                    onChange={(e) => setTglPenelitian(e.target.value)}
+                    placeholder="Hasil format hari & tanggal (bisa diedit manual)"
+                    className="w-full px-3.5 py-2 border border-emerald-300 rounded-xl text-xs font-semibold bg-white"
+                  />
+                </div>
+              )}
+
+              {f.waktuLomba && (
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+                  <div className="text-xs font-bold text-slate-800">
+                    Hari, Tanggal &amp; Waktu Kegiatan <span className="text-rose-600">*</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <span className="block text-[11px] font-medium text-slate-600 mb-1">Tanggal Mulai</span>
+                      <div className="flex gap-1.5">
+                        <select
+                          aria-label="Hari mulai kegiatan"
+                          value={lombaHariMulai}
+                          onChange={(e) => setLombaHariMulai(e.target.value)}
+                          className="px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        >
+                          {HARI_OPTIONS.map((h) => (
+                            <option key={h} value={h}>{h === 'AUTO' ? 'Otomatis' : h}</option>
+                          ))}
+                        </select>
+                        <input
+                          aria-label="Tanggal mulai kegiatan"
+                          type="date"
+                          value={lombaTglMulai}
+                          onChange={(e) => setLombaTglMulai(e.target.value)}
+                          className="flex-1 px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        />
+                      </div>
+                    </div>
+                    <div>
+                      <span className="block text-[11px] font-medium text-slate-600 mb-1">Tanggal Selesai (Opsional)</span>
+                      <div className="flex gap-1.5">
+                        <select
+                          aria-label="Hari selesai kegiatan"
+                          value={lombaHariSelesai}
+                          onChange={(e) => setLombaHariSelesai(e.target.value)}
+                          className="px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        >
+                          {HARI_OPTIONS.map((h) => (
+                            <option key={h} value={h}>{h === 'AUTO' ? 'Otomatis' : h}</option>
+                          ))}
+                        </select>
+                        <input
+                          aria-label="Tanggal selesai kegiatan"
+                          type="date"
+                          value={lombaTglSelesai}
+                          onChange={(e) => setLombaTglSelesai(e.target.value)}
+                          className="flex-1 px-2.5 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-xs text-emerald-900 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
+                    Pratinjau: <strong>{lombaPreview || '-'}</strong>
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="req-jam-mulai" className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Jam Mulai
+                      </label>
+                      <input
+                        id="req-jam-mulai"
+                        type="text"
+                        maxLength={FIELD_LIMITS.jam}
+                        value={lombaJamMulai}
+                        onChange={(e) => setLombaJamMulai(e.target.value)}
+                        placeholder="Cth: 08.00 Wita"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="req-jam-selesai" className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Jam Selesai
+                      </label>
+                      <input
+                        id="req-jam-selesai"
+                        type="text"
+                        maxLength={FIELD_LIMITS.jam}
+                        value={lombaJamSelesai}
+                        onChange={(e) => setLombaJamSelesai(e.target.value)}
+                        placeholder="Kosong = Selesai"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {f.tglIzin && (
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                  <div className="text-xs font-bold text-slate-800">
+                    Hari &amp; Tanggal Izin Keluar <span className="text-rose-600">*</span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <select
+                      aria-label="Hari izin keluar"
+                      value={izinHari}
+                      onChange={(e) => setIzinHari(e.target.value)}
+                      className="px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                    >
+                      {HARI_OPTIONS.map((h) => (
+                        <option key={h} value={h}>{h === 'AUTO' ? 'Hari Otomatis' : h}</option>
+                      ))}
+                    </select>
+                    <input
+                      aria-label="Tanggal izin keluar"
+                      type="date"
+                      required
+                      value={izinTgl}
+                      onChange={(e) => setIzinTgl(e.target.value)}
+                      className="flex-1 px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                    />
+                  </div>
+                  <div className="text-xs text-emerald-900 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
+                    Tercetak di Surat: <strong>{izinPreview || '-'}</strong>
+                  </div>
+                </div>
+              )}
+
+              {f.jamIzin && (
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="req-jam-keluar" className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Jam Keluar
+                    </label>
+                    <input
+                      id="req-jam-keluar"
+                      type="text"
+                      maxLength={FIELD_LIMITS.jam}
+                      value={jamKeluar}
+                      onChange={(e) => setJamKeluar(e.target.value)}
+                      placeholder="Cth: 10.00 Wita"
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="req-jam-kembali" className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Jam Kembali
+                    </label>
+                    <input
+                      id="req-jam-kembali"
+                      type="text"
+                      maxLength={FIELD_LIMITS.jam}
+                      value={jamKembali}
+                      onChange={(e) => setJamKembali(e.target.value)}
+                      placeholder="Cth: 12.00 Wita"
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                    />
+                  </div>
+                </div>
+              )}
+
+              {f.alamat && (
+                <div>
+                  <label htmlFor="req-alamat" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {f.lblAlamat} {f.reqAlamat && <span className="text-rose-600">*</span>}
+                  </label>
+                  <input
+                    id="req-alamat"
+                    type="text"
+                    required={f.reqAlamat}
+                    maxLength={FIELD_LIMITS.alamat}
+                    value={alamat}
+                    onChange={(e) => setAlamat(e.target.value)}
+                    placeholder="Masukkan alamat / lokasi"
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                  />
+                </div>
+              )}
+
+              {f.keperluan && (
+                <div>
+                  <label htmlFor="req-keperluan" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {f.lblKeperluan} {f.reqKeperluan && <span className="text-rose-600">*</span>}
+                  </label>
+                  <textarea
+                    id="req-keperluan"
+                    rows={2}
+                    required={f.reqKeperluan}
+                    maxLength={FIELD_LIMITS.keperluan}
+                    value={keperluan}
+                    onChange={(e) => setKeperluan(e.target.value)}
+                    placeholder="Tuliskan keperluan atau rincian..."
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                  />
+                </div>
+              )}
+
+              {f.bukti && (
+                <div>
+                  <label htmlFor="req-bukti" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Dokumen Pendukung / Surat Pengantar (Opsional, maks 500 KB)
+                  </label>
+                  <label
+                    htmlFor="req-bukti"
+                    className="flex flex-col items-center justify-center w-full p-5 border-2 border-dashed border-teal-300 rounded-2xl bg-teal-50/40 hover:bg-teal-50 cursor-pointer transition-colors"
+                  >
+                    <Paperclip className="w-5 h-5 text-teal-700 mb-1.5" />
+                    <span className={`text-xs font-bold text-center ${fileError ? 'text-rose-700' : 'text-slate-800'}`}>
+                      {buktiFile
+                        ? `${buktiFile.name} (${Math.max(1, Math.round(buktiFile.size / 1024))} KB)`
+                        : fileError || 'Klik untuk memilih file bukti (PDF / JPG / PNG)'}
+                    </span>
+                    <input
+                      ref={fileInputRef}
+                      id="req-bukti"
+                      type="file"
+                      accept=".pdf,image/*"
+                      onChange={handleBuktiChange}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="req-kontak" className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Nomor WhatsApp Pemohon (Untuk Konfirmasi Admin) <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  id="req-kontak"
+                  type="tel"
+                  required
+                  maxLength={FIELD_LIMITS.kontak}
+                  value={kontak}
+                  onChange={(e) => setKontak(e.target.value)}
+                  placeholder="Cth: 081234567890"
+                  className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+                />
+              </div>
+
+              <div className="pt-2 flex flex-col sm:flex-row gap-3">
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="flex-1 py-3 bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 text-sm cursor-pointer"
+                >
+                  {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+                  {submitting ? 'Mengajukan...' : 'Ajukan Permohonan Surat'}
+                </button>
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition-colors text-sm cursor-pointer"
+                >
+                  Kembali
+                </button>
+              </div>
+            </div>
+          )}
+        </form>
+      </div>
+    </div>
+  );
+}
