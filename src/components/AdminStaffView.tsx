@@ -5,18 +5,22 @@ import {
   DEFAULT_TUJUAN_DISPOSISI,
   FIELD_LIMITS,
   StaffMember,
+  StaffProfile,
   StaffRole,
 } from '../types';
+import { emailToStaffId } from '../lib/letterLogic';
 
 interface Props {
   staffList: StaffMember[];
+  profilesMap?: Record<string, StaffProfile>;
   onAddStaff: (email: string, name: string, role: StaffRole, password?: string) => Promise<boolean>;
   onDeleteStaff: (staff: StaffMember) => Promise<void>;
 }
 
 const ROLE_SUGGESTIONS = [...DEFAULT_TUJUAN_DISPOSISI, 'Admin PTSP 2'];
 
-export function AdminStaffView({ staffList, onAddStaff, onDeleteStaff }: Props) {
+export function AdminStaffView({ staffList, profilesMap = {}, onAddStaff, onDeleteStaff }: Props) {
+  const adminMainProfile = profilesMap[emailToStaffId(BOOTSTRAPPED_ADMIN_EMAIL)];
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -203,18 +207,37 @@ export function AdminStaffView({ staffList, onAddStaff, onDeleteStaff }: Props) 
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white">
                 <tr>
-                  <td className="py-3 px-4 font-semibold text-slate-900">Admin Utama</td>
+                  <td className="py-3 px-4">
+                    <div className="font-semibold text-slate-900">
+                      {adminMainProfile?.namaLengkap || 'Admin Utama'}
+                    </div>
+                    <div className="text-[11px] text-slate-500">
+                      {adminMainProfile?.jabatan || 'Admin Utama'}
+                      {adminMainProfile?.nip ? ` · NIP ${adminMainProfile.nip}` : ''}
+                    </div>
+                  </td>
                   <td className="py-3 px-4 font-mono text-slate-700">{BOOTSTRAPPED_ADMIN_EMAIL}</td>
                   <td className="py-3 px-4 text-emerald-700 font-semibold">Admin</td>
                   <td className="py-3 px-4 text-center text-slate-400">Tetap</td>
                 </tr>
-                {staffList.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-50">
-                    <td className="py-3 px-4 font-semibold text-slate-900">{s.name}</td>
-                    <td className="py-3 px-4 font-mono text-slate-700">{s.email}</td>
-                    <td className="py-3 px-4 font-semibold text-teal-800">
-                      {s.role === 'admin' ? 'Admin' : 'Pejabat'}
-                    </td>
+                {staffList.map((s) => {
+                  const prof = profilesMap[s.id];
+                  return (
+                    <tr key={s.id} className="hover:bg-slate-50">
+                      <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-900">
+                          {prof?.namaLengkap || s.name}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {prof?.namaLengkap ? s.name : prof?.jabatan || ''}
+                          {prof?.nip ? `${prof?.namaLengkap || prof?.jabatan ? ' · ' : ''}NIP ${prof.nip}` : ''}
+                          {!prof?.namaLengkap && !prof?.jabatan && !prof?.nip ? 'Biodata belum dilengkapi' : ''}
+                        </div>
+                      </td>
+                      <td className="py-3 px-4 font-mono text-slate-700">{s.email}</td>
+                      <td className="py-3 px-4 font-semibold text-teal-800">
+                        {s.role === 'admin' ? 'Admin' : 'Pejabat'}
+                      </td>
                     <td className="py-3 px-4 text-center">
                       <button
                         type="button"
@@ -224,9 +247,10 @@ export function AdminStaffView({ staffList, onAddStaff, onDeleteStaff }: Props) 
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>

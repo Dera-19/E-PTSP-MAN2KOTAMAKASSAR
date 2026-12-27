@@ -1,7 +1,8 @@
 import { useMemo } from 'react';
-import { Bell, Eye, Gavel, Printer } from 'lucide-react';
+import { Bell, Eye, Gavel, History, Printer, ShieldCheck } from 'lucide-react';
 import { IncomingLetter } from '../types';
 import {
+  formatRiwayatDisposisiLine,
   getStatusRekapanSuratMasuk,
   hasAdminBalasSelesai,
   hasAtasanAcc,
@@ -10,19 +11,23 @@ import {
 
 interface Props {
   pejabatName: string;
+  canDispose: boolean;
   letters: IncomingLetter[];
   loading: boolean;
   onPreviewDoc: (letter: IncomingLetter) => void;
   onOpenTindakLanjut: (letter: IncomingLetter) => void;
+  onOpenRiwayat: (letter: IncomingLetter) => void;
   onPrintDisposisi: (letter: IncomingLetter) => void;
 }
 
 export function PejabatView({
   pejabatName,
+  canDispose,
   letters,
   loading,
   onPreviewDoc,
   onOpenTindakLanjut,
+  onOpenRiwayat,
   onPrintDisposisi,
 }: Props) {
   const mine = useMemo(
@@ -43,16 +48,27 @@ export function PejabatView({
           Ruang {pejabatName}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Daftar surat masuk yang diteruskan beserta status persetujuan atau disposisi lanjutan.
+          {canDispose
+            ? 'Daftar surat masuk yang siap ditinjau, disetujui, atau didisposisikan beserta riwayatnya.'
+            : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya (mode lihat saja).'}
         </p>
       </div>
 
       <div className="surface-card rounded-3xl p-5 sm:p-6">
-        {accWaitingAdmin.length > 0 && (
+        {!canDispose && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              Akun ini hanya dapat melihat hasil dan riwayat disposisi. Pengisian disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong> dan <strong>Wakil Kepala Madrasah</strong>.
+            </span>
+          </div>
+        )}
+
+        {canDispose && accWaitingAdmin.length > 0 && (
           <div className="mb-5 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex items-center gap-2">
             <Bell className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Ada <strong>{accWaitingAdmin.length}</strong> surat masuk yang telah Anda ACC dan menunggu balasan Admin TU.
+              Ada <strong>{accWaitingAdmin.length}</strong> surat masuk yang telah didisposisikan/di-ACC dan menunggu balasan Admin TU.
             </span>
           </div>
         )}
@@ -64,7 +80,7 @@ export function PejabatView({
                 <th className="py-3.5 px-4 font-semibold">Tgl &amp; No. Surat</th>
                 <th className="py-3.5 px-4 font-semibold">Pengirim</th>
                 <th className="py-3.5 px-4 font-semibold">Perihal &amp; Dokumen</th>
-                <th className="py-3.5 px-4 font-semibold">Status &amp; Keputusan</th>
+                <th className="py-3.5 px-4 font-semibold">Status &amp; Riwayat Disposisi</th>
                 <th className="py-3.5 px-4 font-semibold text-center">Tindak Lanjut</th>
               </tr>
             </thead>
@@ -84,6 +100,8 @@ export function PejabatView({
               ) : (
                 mine.map((l) => {
                   const rek = getStatusRekapanSuratMasuk(l);
+                  const dispLogs = l.riwayat_disposisi || [];
+                  const latestDisp = dispLogs.length > 0 ? dispLogs[dispLogs.length - 1] : null;
                   return (
                     <tr key={l.id} className="hover:bg-slate-50 align-top">
                       <td className="py-3 px-4">
@@ -108,24 +126,44 @@ export function PejabatView({
                           Lihat Dokumen
                         </button>
                       </td>
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 max-w-[300px]">
                         <div className={`font-bold ${rek.textClass}`}>{rek.keterangan}</div>
-                        {l.keputusanStatus !== 'NONE' && (
-                          <div className="text-[11px] text-slate-600 mt-1">
-                            {l.keputusanOleh}: {l.keputusanCatatan || l.keputusanStatus}
-                          </div>
+                        {latestDisp ? (
+                          <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                            {formatRiwayatDisposisiLine(latestDisp)}
+                          </p>
+                        ) : (
+                          l.keputusanStatus !== 'NONE' && (
+                            <div className="text-[11px] text-slate-600 mt-1">
+                              {l.keputusanOleh}: {l.keputusanCatatan || l.keputusanStatus}
+                            </div>
+                          )
                         )}
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <div className="flex flex-col gap-1.5 items-center">
+                        <div className="flex flex-col gap-1.5 items-center min-w-[130px]">
+                          {canDispose ? (
+                            <button
+                              type="button"
+                              disabled={l.status === 'Selesai'}
+                              onClick={() => onOpenTindakLanjut(l)}
+                              className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                            >
+                              <Gavel className="w-3 h-3" />
+                              {l.status === 'Selesai' ? 'Selesai' : 'Tindak Lanjut'}
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center justify-center px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-[10px] font-bold whitespace-nowrap w-full">
+                              Hanya Lihat
+                            </span>
+                          )}
                           <button
                             type="button"
-                            disabled={l.status === 'Selesai'}
-                            onClick={() => onOpenTindakLanjut(l)}
-                            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                            onClick={() => onOpenRiwayat(l)}
+                            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
                           >
-                            <Gavel className="w-3 h-3" />
-                            {l.status === 'Selesai' ? 'Selesai' : 'Tindak Lanjut'}
+                            <History className="w-3 h-3" />
+                            Riwayat Disposisi
                           </button>
                           <button
                             type="button"

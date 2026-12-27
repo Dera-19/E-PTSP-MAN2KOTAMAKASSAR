@@ -11,6 +11,7 @@ import {
   Send,
   ShieldCheck,
   UserCheck,
+  UserCircle,
   UserPlus,
 } from 'lucide-react';
 import { AppTab, AuthSession } from '../types';
@@ -19,6 +20,7 @@ interface Props {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
   session: AuthSession | null;
+  profileDisplayName?: string;
   onLogout: () => void;
   badgeIncoming: number;
   badgeRequests: number;
@@ -29,6 +31,7 @@ export function Sidebar({
   activeTab,
   onSelectTab,
   session,
+  profileDisplayName,
   onLogout,
   badgeIncoming,
   badgeRequests,
@@ -37,6 +40,7 @@ export function Sidebar({
   const isAdmin = session?.role === 'admin';
   const isPejabat = session?.role === 'pejabat';
   const isLoggedInStaff = isAdmin || isPejabat;
+  const shownName = profileDisplayName?.trim() || session?.staffName || '';
 
   const publicItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = [
     { id: 'home', label: 'Beranda', shortLabel: 'Beranda', Icon: Home },
@@ -61,6 +65,7 @@ export function Sidebar({
     { id: 'akun', label: 'Kelola Akun', shortLabel: 'Akun', Icon: UserPlus },
     { id: 'template', label: 'Format Surat', shortLabel: 'Format', Icon: FilePlus2 },
     { id: 'ttd', label: 'Pengaturan TTD', shortLabel: 'TTD', Icon: PenTool },
+    { id: 'profil', label: 'Profil Akun', shortLabel: 'Profil', Icon: UserCircle },
   ];
 
   const navBtnClass = (tab: AppTab) =>
@@ -227,6 +232,18 @@ export function Sidebar({
                   </span>
                 ) : null}
               </button>
+
+              <div className="pt-4 px-3 pb-1.5 text-[11px] font-semibold text-slate-400">
+                Akun Saya
+              </div>
+              <button
+                type="button"
+                onClick={() => onSelectTab('profil')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass('profil')}`}
+              >
+                <UserCircle className={`w-4 h-4 shrink-0 ${iconClass('profil')}`} />
+                <span>Profil Akun</span>
+              </button>
             </>
           )}
         </nav>
@@ -234,12 +251,17 @@ export function Sidebar({
         {isLoggedInStaff && session && (
           <div className="p-3.5 border-t border-slate-100 shrink-0">
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
-              <div className="min-w-0">
-                <div className="text-xs font-bold text-slate-900 truncate">{session.staffName}</div>
+              <button
+                type="button"
+                onClick={() => onSelectTab('profil')}
+                title="Buka Profil Akun"
+                className="min-w-0 flex-1 text-left rounded-lg hover:opacity-80 transition-opacity cursor-pointer"
+              >
+                <div className="text-xs font-bold text-slate-900 truncate">{shownName}</div>
                 <div className="text-[11px] text-emerald-700 font-medium truncate">
                   {isAdmin ? 'Admin TU' : 'Pejabat'} · {session.email}
                 </div>
-              </div>
+              </button>
               <button
                 type="button"
                 onClick={onLogout}
@@ -259,11 +281,13 @@ export function Sidebar({
 export function MobileHeader({
   onSelectTab,
   session,
+  profileDisplayName,
   onLogout,
-}: Pick<Props, 'onSelectTab' | 'session' | 'onLogout'>) {
+}: Pick<Props, 'onSelectTab' | 'session' | 'profileDisplayName' | 'onLogout'>) {
   const isAdmin = session?.role === 'admin';
   const isPejabat = session?.role === 'pejabat';
   const isLoggedInStaff = isAdmin || isPejabat;
+  const shownName = profileDisplayName?.trim() || session?.staffName || '';
 
   return (
       <header className="md:hidden h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4 z-40 shrink-0">
@@ -283,9 +307,14 @@ export function MobileHeader({
         </button>
         {isLoggedInStaff && session ? (
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-xs font-semibold text-slate-700 truncate max-w-[140px]">
-              {session.staffName}
-            </span>
+            <button
+              type="button"
+              onClick={() => onSelectTab('profil')}
+              title="Buka Profil Akun"
+              className="text-xs font-semibold text-slate-700 hover:text-emerald-700 truncate max-w-[140px] cursor-pointer"
+            >
+              {shownName}
+            </button>
             <button
               type="button"
               onClick={onLogout}
@@ -382,19 +411,29 @@ export function MobileBottomNav({
             <PenTool className="w-4 h-4 mb-0.5" />
             <span className="text-[10px] whitespace-nowrap">TTD</span>
           </button>
+          <button type="button" onClick={() => onSelectTab('profil')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('profil')}`}>
+            <UserCircle className="w-4 h-4 mb-0.5" />
+            <span className="text-[10px] whitespace-nowrap">Profil</span>
+          </button>
         </>
       )}
 
       {isPejabat && (
-        <button type="button" onClick={() => onSelectTab('pejabat')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('pejabat')}`}>
-          <UserCheck className="w-4 h-4 mb-0.5" />
-          <span className="text-[10px] whitespace-nowrap">Ruang Pejabat</span>
-          {badgePejabat > 0 && (
-            <span className="ml-1 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1.5">
-              {badgePejabat}
-            </span>
-          )}
-        </button>
+        <>
+          <button type="button" onClick={() => onSelectTab('pejabat')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('pejabat')}`}>
+            <UserCheck className="w-4 h-4 mb-0.5" />
+            <span className="text-[10px] whitespace-nowrap">Ruang Pejabat</span>
+            {badgePejabat > 0 && (
+              <span className="absolute top-0.5 right-1/4 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1.5">
+                {badgePejabat}
+              </span>
+            )}
+          </button>
+          <button type="button" onClick={() => onSelectTab('profil')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('profil')}`}>
+            <UserCircle className="w-4 h-4 mb-0.5" />
+            <span className="text-[10px] whitespace-nowrap">Profil</span>
+          </button>
+        </>
       )}
     </nav>
   );

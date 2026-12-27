@@ -50,6 +50,12 @@ service cloud.firestore {
         && get(staffDocPath(request.auth.token.email)).data.role == 'pejabat';
     }
 
+    function isDispositionLeader() {
+      return isPejabat()
+        && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*(kepala[ ]+madrasah|wakil[ ]+kepala|wakamad).*')
+        && !get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*tata[ ]+usaha.*');
+    }
+
     function isStaff() {
       return isAdmin() || isPejabat();
     }
@@ -83,6 +89,37 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidStaffProfileBase(data) {
+      return isValidId(data.id)
+        && isReqString(data.email, 5, 120)
+        && isOptString(data.namaLengkap, 120)
+        && isOptString(data.nip, 40)
+        && isOptString(data.jabatan, 100)
+        && isOptString(data.unitKerja, 100)
+        && isOptString(data.pangkatGolongan, 80)
+        && data.jenisKelamin in ['', 'Laki-laki', 'Perempuan']
+        && isOptString(data.tempatLahir, 80)
+        && data.tanggalLahir is string
+        && (data.tanggalLahir == '' || data.tanggalLahir.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        && isOptString(data.noHp, 30)
+        && isOptString(data.alamat, 300)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidStaffProfileCreate(data) {
+      return data.keys().hasAll([
+          'id', 'email', 'namaLengkap', 'nip', 'jabatan', 'unitKerja', 'pangkatGolongan',
+          'jenisKelamin', 'tempatLahir', 'tanggalLahir', 'noHp', 'alamat', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'email', 'namaLengkap', 'nip', 'jabatan', 'unitKerja', 'pangkatGolongan',
+          'jenisKelamin', 'tempatLahir', 'tanggalLahir', 'noHp', 'alamat', 'createdAt', 'updatedAt'
+        ])
+        && isValidStaffProfileBase(data)
+        && data.createdAt == request.time;
+    }
+
     function isValidRiwayat(arr) {
       return arr is list
         && arr.size() <= 20
@@ -94,6 +131,22 @@ service cloud.firestore {
           && arr[0].ke is string && arr[0].ke.size() <= 100
           && arr[0].catatan is string && arr[0].catatan.size() <= 500
           && arr[0].tanggal is string && arr[0].tanggal.size() <= 40
+        ));
+    }
+
+    function isValidRiwayatDisposisi(arr) {
+      return arr is list
+        && arr.size() <= 20
+        && (arr.size() == 0 || (
+          arr[0] is map
+          && arr[0].keys().hasAll(['namaLengkap', 'jabatan', 'tujuan', 'catatan', 'waktu', 'timestamp'])
+          && arr[0].keys().hasOnly(['namaLengkap', 'jabatan', 'tujuan', 'catatan', 'waktu', 'timestamp'])
+          && arr[0].namaLengkap is string && arr[0].namaLengkap.size() >= 1 && arr[0].namaLengkap.size() <= 120
+          && arr[0].jabatan is string && arr[0].jabatan.size() >= 1 && arr[0].jabatan.size() <= 100
+          && arr[0].tujuan is string && arr[0].tujuan.size() >= 1 && arr[0].tujuan.size() <= 100
+          && arr[0].catatan is string && arr[0].catatan.size() <= 500
+          && arr[0].waktu is string && arr[0].waktu.size() >= 3 && arr[0].waktu.size() <= 40
+          && arr[0].timestamp is number
         ));
     }
 
@@ -119,6 +172,7 @@ service cloud.firestore {
         && isOptString(data.balasanAdminPesan, 500)
         && isOptString(data.balasanAdminTanggal, 40)
         && isValidRiwayat(data.riwayat)
+        && (!('riwayat_disposisi' in data) || isValidRiwayatDisposisi(data.riwayat_disposisi))
         && (!('noUrut' in data) || isOptString(data.noUrut, 12))
         && (!('kodeKlasifikasi' in data) || isOptString(data.kodeKlasifikasi, 30))
         && (!('bulanTahun' in data) || isOptString(data.bulanTahun, 12))
@@ -198,7 +252,26 @@ service cloud.firestore {
         && isReqString(data.tanggalPengajuan, 3, 40)
         && isReqString(data.tanggalCetak, 3, 40)
         && data.timestamp is number
-        && data.status in ['Menunggu Diproses', 'Sedang Diproses', 'Selesai / Sudah Dicetak']
+        && data.status in [
+          'Menunggu Diproses',
+          'Sedang Diproses',
+          'Sudah Dicetak',
+          'Telah di TTD',
+          'Selesai / Sudah Dicetak',
+          'Menunggu Verifikasi',
+          'Sedang Diverifikasi',
+          'Menunggu Pengesahan',
+          'Telah Dilegalisasi'
+        ]
+        && (!('jumlahRangkap' in data) || isOptString(data.jumlahRangkap, 20))
+        && (!('mekanismePengambilan' in data) || isOptString(data.mekanismePengambilan, 80))
+        && (!('buktiKirimName' in data) || isOptString(data.buktiKirimName, 180))
+        && (!('buktiKirimType' in data) || isOptString(data.buktiKirimType, 100))
+        && (!('buktiKirimData' in data) || (
+          isOptString(data.buktiKirimData, 750000)
+          && (data.buktiKirimData == '' || data.buktiKirimData.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))
+        ))
+        && (!('nomorResi' in data) || isOptString(data.nomorResi, 120))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -220,11 +293,12 @@ service cloud.firestore {
           'siswaRekomendasi', 'tglPenelitian', 'lombaHariTanggal', 'lombaJamMulai',
           'lombaJamSelesai', 'izinHariTanggal', 'jamKeluar', 'jamKembali', 'alamat',
           'keperluan', 'kontak', 'buktiName', 'buktiType', 'buktiData',
+          'jumlahRangkap', 'mekanismePengambilan',
           'tanggalPengajuan', 'tanggalCetak', 'timestamp', 'status', 'createdAt', 'updatedAt'
         ])
         && isValidRequestBase(data)
         && data.createdAt == request.time
-        && data.status == 'Menunggu Diproses';
+        && data.status in ['Menunggu Diproses', 'Menunggu Verifikasi'];
     }
 
     function isValidTemplateBase(data) {
@@ -301,7 +375,7 @@ service cloud.firestore {
           arr[0] is map
           && arr[0].keys().hasAll(['tahap', 'label', 'waktu'])
           && arr[0].keys().hasOnly(['tahap', 'label', 'waktu'])
-          && arr[0].tahap in [1, 2, 3]
+          && arr[0].tahap in [1, 2, 3, 4]
           && arr[0].label is string && arr[0].label.size() >= 1 && arr[0].label.size() <= 140
           && arr[0].waktu is string && arr[0].waktu.size() >= 3 && arr[0].waktu.size() <= 40
         ));
@@ -323,7 +397,17 @@ service cloud.firestore {
         && (!('tahap1At' in data) || isOptString(data.tahap1At, 40))
         && (!('tahap2At' in data) || isOptString(data.tahap2At, 40))
         && (!('tahap3At' in data) || isOptString(data.tahap3At, 40))
+        && (!('tahap4At' in data) || isOptString(data.tahap4At, 40))
         && (!('tahapRiwayat' in data) || isValidTahapRiwayat(data.tahapRiwayat))
+        && (!('jumlahRangkap' in data) || isOptString(data.jumlahRangkap, 20))
+        && (!('mekanismePengambilan' in data) || isOptString(data.mekanismePengambilan, 80))
+        && (!('buktiKirimName' in data) || isOptString(data.buktiKirimName, 180))
+        && (!('buktiKirimType' in data) || isOptString(data.buktiKirimType, 100))
+        && (!('buktiKirimData' in data) || (
+          isOptString(data.buktiKirimData, 750000)
+          && (data.buktiKirimData == '' || data.buktiKirimData.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))
+        ))
+        && (!('nomorResi' in data) || isOptString(data.nomorResi, 120))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -337,7 +421,8 @@ service cloud.firestore {
         && data.keys().hasOnly([
           'id', 'kodeReg', 'waLast4', 'kategori', 'jenis', 'namaInitial', 'tujuan',
           'status', 'tanggalPengajuan', 'updatedLabel', 'catatanPublik', 'timestamp',
-          'tahap1At', 'tahap2At', 'tahap3At', 'tahapRiwayat',
+          'tahap1At', 'tahap2At', 'tahap3At', 'tahap4At', 'tahapRiwayat',
+          'jumlahRangkap', 'mekanismePengambilan',
           'createdAt', 'updatedAt'
         ])
         && isValidTrackingBase(data)
@@ -346,6 +431,7 @@ service cloud.firestore {
         && data.catatanPublik == ''
         && (!('tahap2At' in data) || data.tahap2At == '')
         && (!('tahap3At' in data) || data.tahap3At == '')
+        && (!('tahap4At' in data) || data.tahap4At == '')
         && (!('tahapRiwayat' in data) || (
           data.tahapRiwayat.size() <= 1
           && (data.tahapRiwayat.size() == 0 || data.tahapRiwayat[0].tahap == 1)
@@ -369,6 +455,32 @@ service cloud.firestore {
       allow delete: if isValidId(staffId) && isAdmin();
     }
 
+    // Self-editable biodata profile per staff/admin account (separate from RBAC roles)
+    match /profiles/{staffId} {
+      allow get: if isValidId(staffId) && (
+        isAdmin() || (isVerified() && staffId == emailToStaffId(request.auth.token.email))
+      );
+      allow list: if isAdmin();
+      allow create: if isValidId(staffId)
+        && isStaff()
+        && staffId == emailToStaffId(request.auth.token.email)
+        && isValidStaffProfileCreate(incoming())
+        && incoming().id == staffId
+        && incoming().email.lower() == request.auth.token.email.lower();
+      allow update: if isValidId(staffId)
+        && isStaff()
+        && staffId == emailToStaffId(request.auth.token.email)
+        && isValidStaffProfileBase(incoming())
+        && incoming().id == existing().id
+        && incoming().email == existing().email
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'namaLengkap', 'nip', 'jabatan', 'unitKerja', 'pangkatGolongan',
+          'jenisKelamin', 'tempatLahir', 'tanggalLahir', 'noHp', 'alamat', 'updatedAt'
+        ]);
+      allow delete: if isValidId(staffId) && isAdmin();
+    }
+
     // Incoming letters (Surat Masuk)
     match /letters/{letterId} {
       allow get: if isValidId(letterId) && isStaff();
@@ -380,15 +492,15 @@ service cloud.firestore {
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'noSurat', 'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'nomorMadrasah',
-            'tujuan', 'status',
+            'status',
             'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
             'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
             'riwayat', 'updatedAt'
           ])) ||
-          (isPejabat() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly([
+          (isDispositionLeader() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly([
             'tujuan', 'status',
             'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
-            'riwayat', 'updatedAt'
+            'riwayat', 'riwayat_disposisi', 'updatedAt'
           ]))
         );
       allow delete: if isValidId(letterId) && isAdmin();
@@ -403,7 +515,8 @@ service cloud.firestore {
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
-          'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'tanggalCetak', 'status', 'updatedAt'
+          'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'tanggalCetak', 'status',
+          'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi', 'updatedAt'
         ]);
       allow delete: if isValidId(reqId) && isAdmin();
     }
@@ -446,17 +559,24 @@ service cloud.firestore {
           && incoming().waLast4 == waLast4;
         allow update: if isValidWaLast4(waLast4)
           && isValidTrackingCode(itemId)
-          && isStaff()
           && isValidTrackingBase(incoming())
           && incoming().id == existing().id
           && incoming().kodeReg == existing().kodeReg
           && incoming().waLast4 == existing().waLast4
           && incoming().kategori == existing().kategori
           && incoming().createdAt == existing().createdAt
-          && incoming().diff(existing()).affectedKeys().hasOnly([
-            'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
-            'tahap1At', 'tahap2At', 'tahap3At', 'tahapRiwayat', 'updatedAt'
-          ]);
+          && (
+            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
+              'tahap1At', 'tahap2At', 'tahap3At', 'tahap4At', 'tahapRiwayat',
+              'jumlahRangkap', 'mekanismePengambilan',
+              'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi', 'updatedAt'
+            ])) ||
+            (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
+              'tahap1At', 'tahap2At', 'tahap3At', 'tahap4At', 'tahapRiwayat', 'updatedAt'
+            ]))
+          );
         allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && isAdmin();
       }
     }

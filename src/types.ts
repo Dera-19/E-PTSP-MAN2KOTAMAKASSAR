@@ -19,7 +19,8 @@ export type AppTab =
   | 'akun'
   | 'template'
   | 'ttd'
-  | 'pejabat';
+  | 'pejabat'
+  | 'profil';
 
 export type StaffRole = 'admin' | 'pejabat';
 
@@ -28,7 +29,13 @@ export type KeputusanStatus = 'NONE' | 'DISETUJUI' | 'DITOLAK';
 export type RequestStatus =
   | 'Menunggu Diproses'
   | 'Sedang Diproses'
-  | 'Selesai / Sudah Dicetak';
+  | 'Sudah Dicetak'
+  | 'Telah di TTD'
+  | 'Selesai / Sudah Dicetak'
+  | 'Menunggu Verifikasi'
+  | 'Sedang Diverifikasi'
+  | 'Menunggu Pengesahan'
+  | 'Telah Dilegalisasi';
 
 export type SignatoryKey = 'kepala' | 'humas' | 'kesiswaan' | 'kurikulum' | 'sarpras';
 
@@ -42,11 +49,39 @@ export interface RiwayatEntry {
   tanggal: string;
 }
 
+export interface RiwayatDisposisiEntry {
+  namaLengkap: string;
+  jabatan: string;
+  tujuan: string;
+  catatan: string;
+  waktu: string;
+  timestamp: number;
+}
+
 export interface StaffMember {
   id: string;
   email: string;
   name: string;
   role: StaffRole;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type GenderOption = '' | 'Laki-laki' | 'Perempuan';
+
+export interface StaffProfile {
+  id: string;
+  email: string;
+  namaLengkap: string;
+  nip: string;
+  jabatan: string;
+  unitKerja: string;
+  pangkatGolongan: string;
+  jenisKelamin: GenderOption;
+  tempatLahir: string;
+  tanggalLahir: string;
+  noHp: string;
+  alamat: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -73,6 +108,7 @@ export interface IncomingLetter {
   balasanAdminPesan: string;
   balasanAdminTanggal: string;
   riwayat: RiwayatEntry[];
+  riwayat_disposisi?: RiwayatDisposisiEntry[];
   noUrut?: string;
   kodeKlasifikasi?: string;
   bulanTahun?: string;
@@ -115,6 +151,12 @@ export interface LetterRequest {
   buktiName: string;
   buktiType: string;
   buktiData: string;
+  jumlahRangkap?: string;
+  mekanismePengambilan?: string;
+  buktiKirimName?: string;
+  buktiKirimType?: string;
+  buktiKirimData?: string;
+  nomorResi?: string;
   tanggalPengajuan: string;
   tanggalCetak: string;
   timestamp: number;
@@ -161,7 +203,7 @@ export interface TtdConfig {
 export type TrackingKategori = 'MASUK' | 'KELUAR' | 'LEGALISIR';
 
 export interface TrackingHistoryEntry {
-  tahap: 1 | 2 | 3;
+  tahap: 1 | 2 | 3 | 4;
   label: string;
   waktu: string;
 }
@@ -182,7 +224,14 @@ export interface TrackingRecord {
   tahap1At?: string;
   tahap2At?: string;
   tahap3At?: string;
+  tahap4At?: string;
   tahapRiwayat?: TrackingHistoryEntry[];
+  jumlahRangkap?: string;
+  mekanismePengambilan?: string;
+  buktiKirimName?: string;
+  buktiKirimType?: string;
+  buktiKirimData?: string;
+  nomorResi?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -214,6 +263,10 @@ export const FIELD_LIMITS = {
   id: 128,
   email: 120,
   staffName: 80,
+  jabatan: 100,
+  unitKerja: 100,
+  tempatLahir: 80,
+  tanggalLahir: 12,
   noSurat: 64,
   noSuratAsli: 120,
   tanggal: 40,
@@ -254,7 +307,15 @@ export const FIELD_LIMITS = {
   kepalaNip: 40,
   kepalaPangkat: 80,
   ttdNama: 100,
+  jumlahRangkap: 20,
+  mekanismePengambilan: 80,
+  nomorResi: 120,
 } as const;
+
+export const LEGALISASI_MEKANISME_OPTIONS = [
+  'Datang ke MAN 2 Kota Makassar',
+  'Dikirimkan ke Alamat (Kurir / Ekspedisi)',
+] as const;
 
 export const BULAN_INDO = [
   'Januari',

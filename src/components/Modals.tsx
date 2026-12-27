@@ -22,6 +22,7 @@ import {
 } from '../types';
 import { dataUrlToBlob, downloadDataUrl } from '../lib/documentExport';
 import { PdfCanvasViewer } from './PdfCanvasViewer';
+import { RiwayatDisposisiTimeline } from './RiwayatDisposisiTimeline';
 import {
   buildDefaultDisposisiOptions,
   DISPOSISI_KEPADA_LIST,
@@ -37,6 +38,7 @@ import {
   getStatusRekapanSuratMasuk,
   getWaLast4,
   hasAtasanAcc,
+  isLegalisasiJenis,
 } from '../lib/letterLogic';
 
 // ==================== CONFIRMATION MODAL ====================
@@ -152,9 +154,11 @@ function detectPreviewKind(fileName: string, fileType: string, fileData: string)
 
 export function DocPreviewModal({
   doc,
+  letter,
   onClose,
 }: {
   doc: { title: string; fileName: string; fileType: string; fileData: string } | null;
+  letter?: IncomingLetter | null;
   onClose: () => void;
 }) {
   const kind = doc ? detectPreviewKind(doc.fileName, doc.fileType, doc.fileData) : 'other';
@@ -258,6 +262,26 @@ export function DocPreviewModal({
               </button>
             </div>
           )}
+
+          {letter && (
+            <div className="w-full max-w-3xl mt-2 rounded-2xl bg-white border border-slate-200 p-4 sm:p-5 space-y-3 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-100">
+                <div>
+                  <h3 className="text-sm font-extrabold text-slate-900">Riwayat Disposisi</h3>
+                  <p className="text-[11px] text-slate-500">
+                    Status saat ini:{' '}
+                    <strong className={letter.status === 'Telah Didisposisikan' ? 'text-indigo-700' : 'text-slate-800'}>
+                      {letter.status}
+                    </strong>
+                  </p>
+                </div>
+                <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+                  {(letter.riwayat_disposisi || []).length} log tercatat
+                </span>
+              </div>
+              <RiwayatDisposisiTimeline entries={letter.riwayat_disposisi} compact />
+            </div>
+          )}
         </div>
         <div className="px-6 py-3 border-t border-slate-100 bg-slate-50 flex justify-end">
           <button
@@ -280,6 +304,7 @@ export function TindakLanjutModal({
   letter,
   presetAction,
   isAdmin,
+  canDispose,
   staffList,
   currentStaffEmail,
   onClose,
@@ -288,6 +313,7 @@ export function TindakLanjutModal({
   letter: IncomingLetter | null;
   presetAction: TindakLanjutAction | '';
   isAdmin: boolean;
+  canDispose: boolean;
   staffList: StaffMember[];
   currentStaffEmail: string;
   onClose: () => void;
@@ -315,16 +341,18 @@ export function TindakLanjutModal({
 
   useEffect(() => {
     if (!letter) return;
-    setAksi(presetAction);
-    setCatatan(presetAction === 'BALAS_SELESAI' ? 'Selesai diproses dan ditindaklanjuti.' : '');
+    const safePreset = presetAction === 'DISPOSISI' && !canDispose ? '' : presetAction;
+    setAksi(safePreset);
+    setCatatan(safePreset === 'BALAS_SELESAI' ? 'Selesai diproses dan ditindaklanjuti.' : '');
     setTujuan(tujuanOptions[0] || 'Kepala Madrasah');
-  }, [letter, presetAction, tujuanOptions]);
+  }, [letter, presetAction, tujuanOptions, canDispose]);
 
   if (!letter) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aksi || !catatan.trim()) return;
+    if (aksi === 'DISPOSISI' && !canDispose) return;
     setSaving(true);
     try {
       await onSave(aksi, tujuan, catatan.trim());
@@ -382,18 +410,26 @@ export function TindakLanjutModal({
               <option value="">-- Pilih Aksi --</option>
               {isAdmin ? (
                 <>
-                  <option value="DISPOSISI">Teruskan / Disposisi ke Pimpinan / Wakil Kepala Madrasah</option>
                   <option value="BALAS_SELESAI">Balas Admin (Tandai Selesai)</option>
                   <option value="TOLAK">Tolak / Kembalikan Surat</option>
                 </>
-              ) : (
+              ) : canDispose ? (
                 <>
                   <option value="ACC">Setujui / ACC Surat</option>
                   <option value="DISPOSISI">ACC &amp; Teruskan ke Pejabat Lain</option>
                   <option value="TOLAK">Tolak Surat</option>
                 </>
+              ) : (
+                <option value="" disabled>
+                  Hanya Kepala / Wakil Kepala Madrasah
+                </option>
               )}
             </select>
+            {isAdmin && (
+              <p className="text-[11px] text-amber-700 mt-1.5">
+                Formulir disposisi surat hanya dapat diakses oleh Kepala Madrasah dan Wakil Kepala Madrasah.
+              </p>
+            )}
           </div>
 
           {aksi === 'DISPOSISI' && (
@@ -447,7 +483,7 @@ export function TindakLanjutModal({
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={saving || (!isAdmin && !canDispose)}
               className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs font-bold rounded-xl cursor-pointer"
             >
               {saving ? 'Menyimpan...' : 'Simpan Tindak Lanjut'}
@@ -669,6 +705,7 @@ export function ArsipNomorModal({
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return requests.filter((r) => {
+      if (isLegalisasiJenis(r.jenis)) return false;
       if (kat !== 'ALL' && getKodeKategoriPrefix(r.kodeKlasifikasi) !== kat) return false;
       if (!q) return true;
       return [formatNomorSuratLengkap(r), r.nama, r.jenis].some((v) =>

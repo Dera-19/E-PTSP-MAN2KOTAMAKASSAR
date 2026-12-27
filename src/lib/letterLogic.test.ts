@@ -11,20 +11,30 @@ import {
   emailToStaffId,
   formatCompactTrackingTime,
   formatNomorSuratLengkap,
+  formatRiwayatDisposisiLine,
   formatTrackingTimestamp,
   formatWhatsAppUrl,
   generatePublicRegCode,
   getDefaultKodeForJenis,
+  getDispositionRoleLabel,
   getKodeKategoriPrefix,
+  getLegalisasiCatatanPublik,
+  getLegalisasiStageText,
   getNextReqUrut,
+  getProfileInitials,
   getSignatoryInfo,
   getStatusRekapanSuratMasuk,
   getTanggalJamSekarangIndo,
   getTrackingStageNumber,
   getWaLast4,
+  isDispositionAuthorized,
+  isKepalaMadrasahRole,
+  isKurirPengambilan,
+  isRequestDone,
   isSuratForPejabat,
   maskApplicantName,
   normalizeTrackingCode,
+  parseLegalisasiMeta,
   parsePPLStudentsList,
   parseRekomendasiStudentsList,
 } from './letterLogic';
@@ -352,4 +362,231 @@ test('custom template placeholders expand across all occurrences', () => {
   assert.equal(meta.isCustom, true);
   assert.equal(meta.judul, 'SURAT KETERANGAN BERKELAKUAN BAIK');
   assert.equal(meta.customIsi, 'Menerangkan Ahmad Fauzan kelas XII IPA 1.');
+});
+
+test('getProfileInitials extracts clean uppercase initials for avatars', () => {
+  assert.equal(getProfileInitials('Dr. Hj. Darmawati, S.Ag.'), 'DH');
+  assert.equal(getProfileInitials('Admin'), 'AD');
+  assert.equal(getProfileInitials('   '), 'U');
+  assert.equal(getProfileInitials('Muhammad Ilyas'), 'MI');
+});
+
+test('getTrackingStageNumber and computeNextTrackingStages support 4-stage KELUAR flow', () => {
+  assert.equal(getTrackingStageNumber('Pemohon telah mengajukan permohonan surat rekomendasi', 'KELUAR'), 1);
+  assert.equal(getTrackingStageNumber('Sedang diproses oleh admin PTSP', 'KELUAR'), 2);
+  assert.equal(
+    getTrackingStageNumber('Surat telah dicetak (menunggu tanda tangan basah atau tanda tangan digital)', 'KELUAR'),
+    3
+  );
+  assert.equal(getTrackingStageNumber('Surat telah ditandatangani', 'KELUAR'), 4);
+
+  const s2 = computeNextTrackingStages({
+    existing: {
+      tahap1At: '27 Desember 2026, 08.00 WITA',
+      tahap2At: '',
+      tahap3At: '',
+      tahap4At: '',
+      tahapRiwayat: [
+        {
+          tahap: 1,
+          label: 'Pemohon telah mengajukan permohonan surat rekomendasi',
+          waktu: '27 Desember 2026, 08.00 WITA',
+        },
+      ],
+    },
+    status: 'Sedang diproses oleh admin PTSP',
+    waktu: '27 Desember 2026, 08.10 WITA',
+    kategori: 'KELUAR',
+  });
+  assert.equal(s2.tahap2At, '27 Desember 2026, 08.10 WITA');
+  assert.equal(s2.tahap3At, '');
+  assert.equal(s2.tahap4At, '');
+
+  const s3 = computeNextTrackingStages({
+    existing: s2,
+    status: 'Surat telah dicetak (menunggu tanda tangan basah atau tanda tangan digital)',
+    waktu: '27 Desember 2026, 08.20 WITA',
+    kategori: 'KELUAR',
+  });
+  assert.equal(s3.tahap3At, '27 Desember 2026, 08.20 WITA');
+  assert.equal(s3.tahap4At, '');
+
+  const s4 = computeNextTrackingStages({
+    existing: s3,
+    status: 'Surat telah ditandatangani',
+    waktu: '27 Desember 2026, 09.00 WITA',
+    kategori: 'KELUAR',
+  });
+  assert.equal(s4.tahap4At, '27 Desember 2026, 09.00 WITA');
+  assert.equal(s4.tahapRiwayat.length, 4);
+  assert.deepEqual(
+    s4.tahapRiwayat.map((h) => h.tahap),
+    [1, 2, 3, 4]
+  );
+});
+
+test('disposition RBAC restricts form strictly to Kepala Madrasah and Wakil Kepala Madrasah', () => {
+  assert.equal(isKepalaMadrasahRole('pejabat', 'Kepala Madrasah'), true);
+  assert.equal(isKepalaMadrasahRole('pejabat', 'Wakil Kepala Madrasah Humas'), false);
+  assert.equal(isKepalaMadrasahRole('pejabat', 'Kepala Tata Usaha'), false);
+  assert.equal(isKepalaMadrasahRole('admin', 'Kepala Madrasah'), false);
+
+  assert.equal(isDispositionAuthorized('pejabat', 'Kepala Madrasah'), true);
+  assert.equal(isDispositionAuthorized('pejabat', 'Wakil Kepala Madrasah Kesiswaan'), true);
+  assert.equal(isDispositionAuthorized('pejabat', 'Wakamad Humas'), true);
+  assert.equal(isDispositionAuthorized('admin', 'Admin PTSP'), false);
+  assert.equal(isDispositionAuthorized('pejabat', 'Kepala Tata Usaha'), false);
+  assert.equal(isDispositionAuthorized('pejabat', 'Staf Kurikulum'), false);
+
+  assert.equal(getDispositionRoleLabel('Kepala Madrasah'), 'Kepala Madrasah');
+  assert.equal(getDispositionRoleLabel('Wakil Kepala Madrasah Humas'), 'Wakil Kepala Madrasah Humas');
+  assert.equal(getDispositionRoleLabel('Wakamad Kurikulum'), 'Wakil Kepala Madrasah');
+
+  const formatted = formatRiwayatDisposisiLine({
+    namaLengkap: 'Dr. Hj. Darmawati',
+    jabatan: 'Kepala Madrasah',
+    tujuan: 'Wakil Kepala Madrasah Humas',
+    catatan: 'Segera ditindaklanjuti',
+    waktu: '27 Desember 2026, 09.15 WITA',
+    timestamp: 1000,
+  });
+  assert.equal(
+    formatted,
+    'Telah didisposisikan oleh Dr. Hj. Darmawati (Kepala Madrasah) kepada Wakil Kepala Madrasah Humas pada 27 Desember 2026, 09.15 WITA — Catatan: Segera ditindaklanjuti'
+  );
+
+  // Kepala Madrasah sees incoming letters even while tujuan is still Admin TU
+  assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Admin TU' }, 'Kepala Madrasah'), true);
+  // Other units only see letters targeted to them or in riwayat_disposisi
+  assert.equal(
+    isSuratForPejabat(
+      {
+        ...baseLetter,
+        tujuan: 'Admin TU',
+        riwayat_disposisi: [
+          {
+            namaLengkap: 'Dr. Hj. Darmawati',
+            jabatan: 'Kepala Madrasah',
+            tujuan: 'Kepala Tata Usaha',
+            catatan: 'Arsipkan',
+            waktu: '27 Desember 2026, 09.15 WITA',
+            timestamp: 1000,
+          },
+        ],
+      },
+      'Kepala Tata Usaha'
+    ),
+    true
+  );
+  assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Admin TU' }, 'Kepala Tata Usaha'), false);
+
+  // Status label reflects 'Telah Didisposisikan' clearly while keeping PERLU_BALASAN code
+  const rek = getStatusRekapanSuratMasuk({
+    ...baseLetter,
+    status: 'Telah Didisposisikan',
+    keputusanStatus: 'DISETUJUI',
+    balasanAdminPesan: '',
+  });
+  assert.equal(rek.code, 'PERLU_BALASAN');
+  assert.equal(rek.keterangan, 'Telah Didisposisikan');
+});
+
+test('4-stage LEGALISIR flow validates courier detection, parsing, exact wording, and 140-char limit', () => {
+  assert.equal(isKurirPengambilan('Datang ke MAN 2 Kota Makassar'), false);
+  assert.equal(isKurirPengambilan('Dikirimkan ke Alamat (Kurir / Ekspedisi)'), true);
+  assert.equal(isRequestDone('Menunggu Verifikasi'), false);
+  assert.equal(isRequestDone('Sedang Diverifikasi'), false);
+  assert.equal(isRequestDone('Menunggu Pengesahan'), false);
+  assert.equal(isRequestDone('Telah Dilegalisasi'), true);
+
+  // Legacy keperluan parsing fallback
+  const legacyKurir = parseLegalisasiMeta({
+    keperluan: 'Jumlah: 10 lembar | Pengambilan: Dikirimkan ke Alamat (Kurir / Ekspedisi) — Daftar kuliah',
+  });
+  assert.equal(legacyKurir.jumlahRangkap, '10');
+  assert.equal(legacyKurir.isKurir, true);
+  assert.equal(legacyKurir.mekanismePengambilan, 'Dikirimkan ke Alamat (Kurir / Ekspedisi)');
+
+  // Exact field parsing priority
+  const pickup = parseLegalisasiMeta({
+    jumlahRangkap: '3',
+    mekanismePengambilan: 'Datang ke MAN 2 Kota Makassar',
+  });
+  assert.equal(pickup.jumlahRangkap, '3');
+  assert.equal(pickup.isKurir, false);
+
+  // All generated stage descriptions stay within Firestore's 140-char limit
+  for (const meta of [legacyKurir, pickup]) {
+    for (const stage of [1, 2, 3, 4] as const) {
+      const txt = getLegalisasiStageText(stage, meta);
+      assert.ok(txt.length <= 140, `Stage ${stage} text exceeds 140 chars (${txt.length}): ${txt}`);
+      assert.equal(getTrackingStageNumber(txt, 'LEGALISIR'), stage);
+    }
+  }
+
+  assert.equal(
+    getLegalisasiStageText(4, pickup),
+    'Dokumen telah ditandatangani, resmi dilegalisasi, dan siap diambil di loket PTSP'
+  );
+  assert.equal(
+    getLegalisasiStageText(4, legacyKurir),
+    'Dokumen telah ditandatangani, resmi dilegalisasi, dan diserahkan ke pihak kurir/ekspedisi'
+  );
+
+  // Conditional Catatan Tata Usaha / Pimpinan
+  assert.equal(
+    getLegalisasiCatatanPublik(2, pickup),
+    'Silakan membawa ijazah/rapor asli beserta fotokopi ke loket PTSP MAN 2 Kota Makassar untuk verifikasi fisik.'
+  );
+  assert.equal(getLegalisasiCatatanPublik(2, legacyKurir), '');
+  assert.equal(
+    getLegalisasiCatatanPublik(4, pickup),
+    'Dokumen legalisasi (3 rangkap) telah selesai disahkan dan dapat diambil di loket PTSP MAN 2 Kota Makassar pada jam pelayanan.'
+  );
+  assert.equal(
+    getLegalisasiCatatanPublik(4, legacyKurir),
+    'Dokumen legalisasi (10 rangkap) telah selesai disahkan dan dikirimkan ke alamat tujuan melalui kurir/ekspedisi. Bukti pengiriman dapat dilihat pada Tahap 4 linimasa.'
+  );
+
+  // Sequential 4-stage transition check
+  assert.equal(getTrackingStageNumber('Menunggu Verifikasi', 'LEGALISIR'), 1);
+  assert.equal(getTrackingStageNumber('Sedang Diverifikasi', 'LEGALISIR'), 2);
+  assert.equal(getTrackingStageNumber('Menunggu Pengesahan', 'LEGALISIR'), 3);
+  assert.equal(getTrackingStageNumber('Telah Dilegalisasi', 'LEGALISIR'), 4);
+
+  const s1 = {
+    tahap1At: '27 Desember 2026, 08.00 WITA',
+    tahap2At: '',
+    tahap3At: '',
+    tahap4At: '',
+    tahapRiwayat: [
+      { tahap: 1 as const, label: getLegalisasiStageText(1, pickup), waktu: '27 Desember 2026, 08.00 WITA' },
+    ],
+  };
+  const s2 = computeNextTrackingStages({
+    existing: s1,
+    status: getLegalisasiStageText(2, pickup),
+    waktu: '27 Desember 2026, 08.30 WITA',
+    kategori: 'LEGALISIR',
+  });
+  const s3 = computeNextTrackingStages({
+    existing: s2,
+    status: getLegalisasiStageText(3, pickup),
+    waktu: '27 Desember 2026, 09.15 WITA',
+    kategori: 'LEGALISIR',
+  });
+  const s4 = computeNextTrackingStages({
+    existing: s3,
+    status: getLegalisasiStageText(4, pickup),
+    waktu: '27 Desember 2026, 10.00 WITA',
+    kategori: 'LEGALISIR',
+  });
+  assert.equal(s4.tahap1At, '27 Desember 2026, 08.00 WITA');
+  assert.equal(s4.tahap2At, '27 Desember 2026, 08.30 WITA');
+  assert.equal(s4.tahap3At, '27 Desember 2026, 09.15 WITA');
+  assert.equal(s4.tahap4At, '27 Desember 2026, 10.00 WITA');
+  assert.deepEqual(
+    s4.tahapRiwayat.map((h) => h.tahap),
+    [1, 2, 3, 4]
+  );
 });

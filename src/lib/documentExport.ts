@@ -19,6 +19,7 @@ import {
   buildRekomendasiContentData,
   buildTidakTerbitSKHUContentData,
   escapeHtml,
+  formatJenisDisplay,
   formatNomorSuratLengkap,
   getKodeBulanTahunSekarang,
   getSignatoryInfo,
@@ -26,6 +27,7 @@ import {
   getTanggalHariIniIndo,
   hasAdminBalasSelesai,
   hasAtasanAcc,
+  isLegalisasiJenis,
 } from './letterLogic';
 import { getKemenagLogoDataUrl } from './logoKemenag';
 
@@ -893,13 +895,32 @@ export function exportBackupJSON(payload: Record<string, unknown>): void {
   downloadBlobFile(JSON.stringify(payload, null, 2), 'Backup_EPTSP_MAN2MKS.json', 'application/json');
 }
 
+function formatExportRequestStatus(status: LetterRequest['status'], isLegalisasi: boolean): string {
+  if (isLegalisasi) {
+    if (status === 'Selesai / Sudah Dicetak' || status === 'Telah di TTD' || status === 'Telah Dilegalisasi') {
+      return 'Telah Dilegalisasi (Selesai)';
+    }
+    if (status === 'Menunggu Pengesahan') return 'Menunggu Pengesahan';
+    if (status === 'Sedang Diverifikasi' || status === 'Sedang Diproses') return 'Sedang Diverifikasi';
+    return 'Menunggu Verifikasi';
+  }
+  if (status === 'Sudah Dicetak') return 'Telah Dicetak';
+  if (status === 'Telah di TTD' || status === 'Selesai / Sudah Dicetak') return 'Telah Ditandatangani';
+  return status;
+}
+
 export function exportRequestsCSV(requests: LetterRequest[]): void {
-  const headers = ['Nomor Surat', 'Tanggal Ajuan', 'Pemohon', 'Identitas', 'Jenis Surat', 'Kontak', 'Status'];
-  const rows = requests.map((r) =>
-    [formatNomorSuratLengkap(r), r.tanggalPengajuan, r.nama, r.identitas, r.jenis, r.kontak, r.status]
+  const headers = ['Nomor Surat / Kode', 'Tanggal Ajuan', 'Pemohon', 'Identitas', 'Jenis Layanan', 'Kontak', 'Status'];
+  const rows = requests.map((r) => {
+    const isLegalisasi = isLegalisasiJenis(r.jenis);
+    const refNo = isLegalisasi
+      ? `No. ${String(r.noUrut || '001').padStart(3, '0')}`
+      : formatNomorSuratLengkap(r);
+    const statusLabel = formatExportRequestStatus(r.status, isLegalisasi);
+    return [refNo, r.tanggalPengajuan, r.nama, r.identitas, formatJenisDisplay(r.jenis), r.kontak, statusLabel]
       .map((v) => `"${String(v || '').replace(/"/g, '""')}"`)
-      .join(',')
-  );
+      .join(',');
+  });
   downloadBlobFile(
     '\ufeff' + [headers.join(','), ...rows].join('\n'),
     'Rekap_Permintaan_Surat_MAN2MKS.csv',
@@ -910,18 +931,22 @@ export function exportRequestsCSV(requests: LetterRequest[]): void {
 export function exportRequestsPDF(requests: LetterRequest[]): void {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
   doc.setFontSize(14);
-  doc.text('Rekap Permintaan Surat Keluar E-PTSP MAN 2 Kota Makassar', 14, 15);
+  doc.text('Rekap Permintaan Surat Keluar & Legalisasi E-PTSP MAN 2 Kota Makassar', 14, 15);
   autoTable(doc, {
     startY: 22,
-    head: [['Nomor Surat', 'Tgl Ajuan', 'Pemohon', 'Jenis Surat', 'Kontak', 'Status']],
-    body: requests.map((r) => [
-      formatNomorSuratLengkap(r),
-      r.tanggalPengajuan,
-      r.nama,
-      r.jenis,
-      r.kontak,
-      r.status,
-    ]),
+    head: [['Nomor Surat / Kode', 'Tgl Ajuan', 'Pemohon', 'Jenis Layanan', 'Kontak', 'Status']],
+    body: requests.map((r) => {
+      const isLegalisasi = isLegalisasiJenis(r.jenis);
+      const statusLabel = formatExportRequestStatus(r.status, isLegalisasi);
+      return [
+        isLegalisasi ? `No. ${String(r.noUrut || '001').padStart(3, '0')}` : formatNomorSuratLengkap(r),
+        r.tanggalPengajuan,
+        r.nama,
+        formatJenisDisplay(r.jenis),
+        r.kontak,
+        statusLabel,
+      ];
+    }),
   });
   doc.save('Rekap_Permintaan_Surat_MAN2MKS.pdf');
 }

@@ -3,6 +3,8 @@ import {
   Archive,
   FileSpreadsheet,
   FileText,
+  ImageIcon,
+  MapPin,
   MessageCircle,
   Paperclip,
   Save,
@@ -21,6 +23,9 @@ import {
   formatNomorSuratLengkap,
   formatWhatsAppUrl,
   getKodeKategoriPrefix,
+  isLegalisasiJenis,
+  isRequestDone,
+  parseLegalisasiMeta,
 } from '../lib/letterLogic';
 
 interface Props {
@@ -31,6 +36,7 @@ interface Props {
   onChangeSignatory: (key: SignatoryKey) => void;
   onSaveNomor: (id: string, noUrut: string, kodeKlasifikasi: string, bulanTahun: string) => Promise<void>;
   onUpdateStatus: (id: string, status: RequestStatus) => Promise<void>;
+  onOpenProofModal: (req: LetterRequest) => void;
   onDelete: (id: string) => Promise<void>;
   onPreviewBukti: (req: LetterRequest) => void;
   onExportWord: (req: LetterRequest) => Promise<void>;
@@ -48,6 +54,7 @@ export function AdminRequestsView({
   onChangeSignatory,
   onSaveNomor,
   onUpdateStatus,
+  onOpenProofModal,
   onDelete,
   onPreviewBukti,
   onExportWord,
@@ -59,17 +66,31 @@ export function AdminRequestsView({
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState<Record<string, { noUrut: string; kode: string }>>({});
 
+  const outgoingOnly = useMemo(
+    () => requests.filter((r) => !isLegalisasiJenis(r.jenis)),
+    [requests]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return requests.filter((r) => {
       if (!q) return true;
-      return [r.nama, r.jenis, r.identitas, r.status, formatNomorSuratLengkap(r), r.kodeReg].some((v) =>
-        String(v || '').toLowerCase().includes(q)
-      );
+      const isLegalisasi = isLegalisasiJenis(r.jenis);
+      const fields = [
+        r.nama,
+        formatJenisDisplay(r.jenis),
+        r.jenis,
+        r.identitas,
+        r.status,
+        r.kodeReg,
+        r.noUrut ? `No. ${String(r.noUrut).padStart(3, '0')}` : '',
+        isLegalisasi ? '' : formatNomorSuratLengkap(r),
+      ];
+      return fields.some((v) => String(v || '').toLowerCase().includes(q));
     });
   }, [requests, search]);
 
-  const latest = requests[0] || null;
+  const latest = outgoingOnly[0] || null;
 
   const getDraft = (r: LetterRequest) =>
     drafts[r.id] || {
@@ -158,7 +179,7 @@ export function AdminRequestsView({
           </div>
           <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-3 text-xs text-slate-700 font-mono tabular-nums">
             {Object.keys(KODE_KATEGORI_DEFAULT).map((kat) => {
-              const match = requests.find((r) => getKodeKategoriPrefix(r.kodeKlasifikasi) === kat);
+              const match = outgoingOnly.find((r) => getKodeKategoriPrefix(r.kodeKlasifikasi) === kat);
               return (
                 <span key={kat}>
                   <strong className="text-teal-800">{kat}:</strong>{' '}
@@ -206,6 +227,8 @@ export function AdminRequestsView({
                 </tr>
               ) : (
                 filtered.map((r) => {
+                  const isLegalisasi = isLegalisasiJenis(r.jenis);
+                  const jenisDisplay = formatJenisDisplay(r.jenis);
                   const d = getDraft(r);
                   const previewNo = formatNomorSuratLengkap({
                     noUrut: d.noUrut,
@@ -213,77 +236,163 @@ export function AdminRequestsView({
                     bulanTahun: r.bulanTahun,
                   });
                   const kat = getKodeKategoriPrefix(d.kode);
-                  const isDone = r.status === 'Selesai / Sudah Dicetak';
+                  const isDone = isRequestDone(r.status);
+                  const legMeta = isLegalisasi ? parseLegalisasiMeta(r) : null;
+                  const isInProgress =
+                    r.status === 'Sedang Diproses' || r.status === 'Sedang Diverifikasi';
+                  const isStage3 =
+                    r.status === 'Sudah Dicetak' || r.status === 'Menunggu Pengesahan';
+                  const selectValue: RequestStatus = isLegalisasi
+                    ? isDone
+                      ? 'Telah Dilegalisasi'
+                      : r.status === 'Menunggu Pengesahan'
+                        ? 'Menunggu Pengesahan'
+                        : r.status === 'Sedang Diverifikasi' || r.status === 'Sedang Diproses'
+                          ? 'Sedang Diverifikasi'
+                          : 'Menunggu Verifikasi'
+                    : isDone
+                      ? 'Telah di TTD'
+                      : r.status;
+                  const statusLabelForWa = isLegalisasi
+                    ? selectValue === 'Telah Dilegalisasi'
+                      ? legMeta?.isKurir
+                        ? 'Telah Dilegalisasi (Diserahkan ke kurir/ekspedisi)'
+                        : 'Telah Dilegalisasi (Siap diambil di loket PTSP)'
+                      : selectValue
+                    : isDone
+                      ? 'Surat telah ditandatangani'
+                      : isStage3
+                        ? 'Surat telah dicetak (menunggu tanda tangan basah atau tanda tangan digital)'
+                        : isInProgress
+                          ? 'Sedang diproses oleh admin PTSP'
+                          : 'Menunggu Diproses';
+                  const legNoDigits = String(d.noUrut || '').replace(/\D/g, '');
+                  const legNoPadded = (legNoDigits || '001').padStart(3, '0');
+                  const legSaved = isLegalisasi && r.kodeKlasifikasi === 'LEGALISASI' && Boolean(String(r.noUrut || '').replace(/\D/g, ''));
                   const waUrl = formatWhatsAppUrl(
                     r.kontak,
-                    `Assalamu'alaikum, permintaan ${r.jenis} atas nama ${r.nama} (Nomor: ${previewNo}) saat ini berstatus: ${r.status}.`
+                    isLegalisasi
+                      ? `Assalamu'alaikum, pengajuan ${jenisDisplay} atas nama ${r.nama} (Nomor: ${legNoPadded}) saat ini berstatus: ${statusLabelForWa}.`
+                      : `Assalamu'alaikum, permintaan ${jenisDisplay} atas nama ${r.nama} (Nomor: ${previewNo}) saat ini berstatus: ${statusLabelForWa}.`
                   );
 
                   return (
                     <tr key={r.id} className="hover:bg-slate-50 align-top">
                       <td className="py-3 px-4 min-w-[245px]">
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <input
-                            type="text"
-                            aria-label={`Nomor urut ${r.kodeReg}`}
-                            value={d.noUrut}
-                            onChange={(e) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [r.id]: { ...d, noUrut: e.target.value },
-                              }))
-                            }
-                            className="w-14 px-2 py-1 border border-slate-300 rounded-md font-mono font-bold text-center"
-                          />
-                          <select
-                            aria-label={`Kategori kode ${r.kodeReg}`}
-                            value={kat}
-                            onChange={(e) => {
-                              const nextKode = KODE_KATEGORI_DEFAULT[e.target.value] || 'PP.00.6';
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [r.id]: { ...d, kode: nextKode },
-                              }));
-                            }}
-                            className="px-1.5 py-1 border border-slate-300 rounded-md bg-white"
-                          >
-                            {Object.keys(KODE_KATEGORI_DEFAULT).map((k) => (
-                              <option key={k} value={k}>{k}</option>
-                            ))}
-                          </select>
-                          <input
-                            type="text"
-                            aria-label={`Kode klasifikasi ${r.kodeReg}`}
-                            list="kode-surat-list"
-                            value={d.kode}
-                            onChange={(e) =>
-                              setDrafts((prev) => ({
-                                ...prev,
-                                [r.id]: { ...d, kode: e.target.value },
-                              }))
-                            }
-                            className="w-20 px-2 py-1 border border-slate-300 rounded-md font-mono"
-                          />
-                          <button
-                            type="button"
-                            onClick={() =>
-                              onSaveNomor(
-                                r.id,
-                                d.noUrut.padStart(3, '0'),
-                                d.kode || 'PP.00.6',
-                                r.bulanTahun
-                              )
-                            }
-                            aria-label={`Simpan penomoran ${r.kodeReg}`}
-                            className="p-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-md cursor-pointer"
-                          >
-                            <Save className="w-3 h-3" />
-                          </button>
-                        </div>
-                        <div className="font-mono text-[11px] font-bold text-teal-800">{previewNo}</div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">
-                          {r.kodeReg} · {r.tanggalPengajuan}
-                        </div>
+                        {isLegalisasi ? (
+                          <>
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <input
+                                type="text"
+                                inputMode="numeric"
+                                pattern="[0-9]*"
+                                maxLength={12}
+                                aria-label={`Nomor legalisasi ${r.kodeReg}`}
+                                value={legNoDigits}
+                                onChange={(e) =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [r.id]: { ...d, noUrut: e.target.value.replace(/\D/g, '') },
+                                  }))
+                                }
+                                placeholder="Cth: 001"
+                                className="w-24 px-2.5 py-1 border border-slate-300 rounded-md font-mono font-bold text-center tabular-nums"
+                              />
+                              <button
+                                type="button"
+                                onClick={async () => {
+                                  const cleanDigits = legNoDigits || '001';
+                                  await onSaveNomor(
+                                    r.id,
+                                    cleanDigits.padStart(3, '0'),
+                                    'LEGALISASI',
+                                    r.bulanTahun
+                                  );
+                                  setDrafts((prev) => {
+                                    const next = { ...prev };
+                                    delete next[r.id];
+                                    return next;
+                                  });
+                                }}
+                                aria-label={`Simpan nomor legalisasi ${r.kodeReg}`}
+                                className="p-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-md cursor-pointer"
+                              >
+                                <Save className="w-3 h-3" />
+                              </button>
+                            </div>
+                            {legSaved ? (
+                              <div className="font-mono text-[11px] font-bold text-teal-800">
+                                No. {String(r.noUrut).padStart(3, '0')}
+                              </div>
+                            ) : (
+                              <div className="font-mono text-[11px] text-amber-700 font-medium">
+                                No. {legNoPadded} (belum disimpan)
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <div className="flex items-center gap-1.5 mb-1">
+                              <input
+                                type="text"
+                                aria-label={`Nomor urut ${r.kodeReg}`}
+                                value={d.noUrut}
+                                onChange={(e) =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [r.id]: { ...d, noUrut: e.target.value },
+                                  }))
+                                }
+                                className="w-14 px-2 py-1 border border-slate-300 rounded-md font-mono font-bold text-center"
+                              />
+                              <select
+                                aria-label={`Kategori kode ${r.kodeReg}`}
+                                value={kat}
+                                onChange={(e) => {
+                                  const nextKode = KODE_KATEGORI_DEFAULT[e.target.value] || 'PP.00.6';
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [r.id]: { ...d, kode: nextKode },
+                                  }))
+                                }}
+                                className="px-1.5 py-1 border border-slate-300 rounded-md bg-white"
+                              >
+                                {Object.keys(KODE_KATEGORI_DEFAULT).map((k) => (
+                                  <option key={k} value={k}>{k}</option>
+                                ))}
+                              </select>
+                              <input
+                                type="text"
+                                aria-label={`Kode klasifikasi ${r.kodeReg}`}
+                                list="kode-surat-list"
+                                value={d.kode}
+                                onChange={(e) =>
+                                  setDrafts((prev) => ({
+                                    ...prev,
+                                    [r.id]: { ...d, kode: e.target.value },
+                                  }))
+                                }
+                                className="w-20 px-2 py-1 border border-slate-300 rounded-md font-mono"
+                              />
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onSaveNomor(
+                                    r.id,
+                                    d.noUrut.padStart(3, '0'),
+                                    d.kode || 'PP.00.6',
+                                    r.bulanTahun
+                                  )
+                                }
+                                aria-label={`Simpan penomoran ${r.kodeReg}`}
+                                className="p-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-md cursor-pointer"
+                              >
+                                <Save className="w-3 h-3" />
+                              </button>
+                            </div>
+                            <div className="font-mono text-[11px] font-bold text-teal-800">{previewNo}</div>
+                          </>
+                        )}
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-900">{r.nama}</div>
@@ -299,57 +408,139 @@ export function AdminRequestsView({
                         </a>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-slate-900">{formatJenisDisplay(r.jenis)}</div>
+                        <div className="font-semibold text-slate-900">{jenisDisplay}</div>
+                        {isLegalisasi && legMeta && (
+                          <div className="mt-1 space-y-1 max-w-[260px]">
+                            <div className="text-[11px] font-semibold text-emerald-800">
+                              {legMeta.jumlahRangkap} rangkap ·{' '}
+                              <span className={legMeta.isKurir ? 'text-amber-800' : 'text-slate-700'}>
+                                {legMeta.isKurir ? 'Kurir / Ekspedisi' : 'Ambil di PTSP'}
+                              </span>
+                            </div>
+                            {legMeta.isKurir && r.alamat && (
+                              <div className="flex items-start gap-1 text-[11px] text-amber-950 bg-amber-50 border border-amber-200/80 rounded-lg px-2 py-1 leading-snug break-words">
+                                <MapPin className="w-3 h-3 text-amber-700 shrink-0 mt-0.5" />
+                                <span>{r.alamat}</span>
+                              </div>
+                            )}
+                            {legMeta.isKurir && r.nomorResi && (
+                              <div className="text-[10px] font-mono font-semibold text-emerald-900">
+                                Resi: {r.nomorResi}
+                              </div>
+                            )}
+                          </div>
+                        )}
                         {r.keperluan && (
-                          <div className="text-[11px] text-slate-600 mt-0.5 max-w-[200px] truncate">
+                          <div
+                            title={r.keperluan}
+                            className="text-[11px] text-slate-600 mt-0.5 max-w-[240px] leading-snug break-words"
+                          >
                             {r.keperluan}
                           </div>
                         )}
-                        {r.buktiData && (
-                          <button
-                            type="button"
-                            onClick={() => onPreviewBukti(r)}
-                            className="mt-1 inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded text-[11px] font-semibold cursor-pointer"
-                          >
-                            <Paperclip className="w-3 h-3" />
-                            Lihat Bukti
-                          </button>
-                        )}
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {r.buktiData && (
+                            <button
+                              type="button"
+                              onClick={() => onPreviewBukti(r)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded text-[11px] font-semibold cursor-pointer"
+                            >
+                              <Paperclip className="w-3 h-3" />
+                              {isLegalisasi ? 'Lihat Scan' : 'Lihat Bukti'}
+                            </button>
+                          )}
+                          {isLegalisasi && legMeta?.isKurir && r.buktiKirimData && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenProofModal(r)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded text-[11px] font-semibold cursor-pointer"
+                            >
+                              <ImageIcon className="w-3 h-3" />
+                              Bukti Kirim
+                            </button>
+                          )}
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <select
                           aria-label={`Status permintaan ${r.kodeReg}`}
-                          value={r.status}
-                          onChange={(e) => onUpdateStatus(r.id, e.target.value as RequestStatus)}
+                          value={selectValue}
+                          onChange={(e) => {
+                            const nextStatus = e.target.value as RequestStatus;
+                            if (
+                              isLegalisasi &&
+                              legMeta?.isKurir &&
+                              nextStatus === 'Telah Dilegalisasi'
+                            ) {
+                              onOpenProofModal(r);
+                              return;
+                            }
+                            void onUpdateStatus(r.id, nextStatus);
+                          }}
                           className={`px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border focus:outline-none ${
                             isDone
                               ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                              : 'bg-amber-50 text-amber-800 border-amber-300'
+                              : isStage3
+                                ? 'bg-indigo-50 text-indigo-800 border-indigo-300'
+                                : isInProgress
+                                  ? 'bg-sky-50 text-sky-800 border-sky-300'
+                                  : 'bg-amber-50 text-amber-800 border-amber-300'
                           }`}
                         >
-                          <option value="Menunggu Diproses">Menunggu Diproses</option>
-                          <option value="Sedang Diproses">Sedang Diproses</option>
-                          <option value="Selesai / Sudah Dicetak">Selesai / Sudah Dicetak</option>
+                          {isLegalisasi ? (
+                            <>
+                              <option value="Menunggu Verifikasi">Menunggu Verifikasi</option>
+                              <option value="Sedang Diverifikasi">Sedang Diverifikasi</option>
+                              <option value="Menunggu Pengesahan">Menunggu Pengesahan</option>
+                              <option value="Telah Dilegalisasi">Telah Dilegalisasi</option>
+                            </>
+                          ) : (
+                            <>
+                              <option value="Menunggu Diproses">Menunggu Diproses</option>
+                              <option value="Sedang Diproses">Sedang Diproses</option>
+                              <option value="Sudah Dicetak">Telah Dicetak</option>
+                              <option value="Telah di TTD">Telah Ditandatangani</option>
+                            </>
+                          )}
                         </select>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="flex flex-wrap justify-center gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => onExportPDF(r)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-                          >
-                            <FileText className="w-3 h-3" />
-                            PDF
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onExportWord(r)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-sky-700 hover:bg-sky-800 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-                          >
-                            <FileText className="w-3 h-3" />
-                            Word
-                          </button>
+                        <div className="flex flex-wrap justify-center items-center gap-1.5">
+                          {isLegalisasi ? (
+                            legMeta?.isKurir && isDone ? (
+                              <button
+                                type="button"
+                                onClick={() => onOpenProofModal(r)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                              >
+                                <ImageIcon className="w-3 h-3" />
+                                {r.buktiKirimData ? 'Edit Bukti Kirim' : 'Unggah Bukti'}
+                              </button>
+                            ) : (
+                              <span className="px-2.5 py-1.5 rounded-lg bg-slate-50 text-slate-500 border border-slate-200 text-[11px] font-medium whitespace-nowrap">
+                                Hanya Legalisasi
+                              </span>
+                            )
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => onExportPDF(r)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                              >
+                                <FileText className="w-3 h-3" />
+                                PDF
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onExportWord(r)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-sky-700 hover:bg-sky-800 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                              >
+                                <FileText className="w-3 h-3" />
+                                Word
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
                             onClick={() => onDelete(r.id)}

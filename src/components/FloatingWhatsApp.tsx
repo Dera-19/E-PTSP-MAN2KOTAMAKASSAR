@@ -1,10 +1,43 @@
-import { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Copy, X } from 'lucide-react';
 import { NARAHUBUNG_WA } from '../types';
 import { formatWhatsAppUrl } from '../lib/letterLogic';
 
 interface Props {
   onCopyPhone: (phone: string, label: string) => void;
+}
+
+interface Position {
+  x: number;
+  y: number;
+}
+
+const STORAGE_KEY = 'eptsp_wa_btn_pos_v1';
+const BTN_SIZE = 56;
+const EDGE_MARGIN = 12;
+const DRAG_THRESHOLD = 6;
+
+function clampPosition(x: number, y: number): Position {
+  const maxX = Math.max(EDGE_MARGIN, window.innerWidth - BTN_SIZE - EDGE_MARGIN);
+  const maxY = Math.max(EDGE_MARGIN, window.innerHeight - BTN_SIZE - EDGE_MARGIN);
+  return {
+    x: Math.min(Math.max(EDGE_MARGIN, x), maxX),
+    y: Math.min(Math.max(EDGE_MARGIN, y), maxY),
+  };
+}
+
+function loadSavedPosition(): Position | null {
+  try {
+    const raw = window.localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<Position>;
+    if (typeof parsed.x === 'number' && typeof parsed.y === 'number' && Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+      return clampPosition(parsed.x, parsed.y);
+    }
+  } catch {
+    // Ignore storage read errors
+  }
+  return null;
 }
 
 function WhatsAppLogo({ className = 'w-6 h-6' }: { className?: string }) {
@@ -27,7 +60,7 @@ const QUICK_TOPICS = [
   },
   {
     label: 'Pengajuan surat keluar',
-    text: "Assalamu'alaikum Admin TU, saya butuh bantuan terkait pengajuan permintaan surat keluar di E-PTSP.",
+    text: "Assalamu'alaikum Admin TU, saya butuh bantuan terkait pengajuan permohonan surat keluar di E-PTSP.",
   },
   {
     label: 'Kendala unggah berkas',
@@ -37,11 +70,31 @@ const QUICK_TOPICS = [
 
 export function FloatingWhatsApp({ onCopyPhone }: Props) {
   const [open, setOpen] = useState(false);
+  const [position, setPosition] = useState<Position | null>(() => loadSavedPosition());
+  const [dragging, setDragging] = useState(false);
   const [message, setMessage] = useState(
     "Assalamu'alaikum Admin TU MAN 2 Kota Makassar, saya ingin bertanya terkait layanan E-PTSP."
   );
-  const containerRef = useRef<HTMLDivElement>(null);
+
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const popupRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const dragStateRef = useRef<{
+    pointerId: number;
+    startX: number;
+    startY: number;
+    originX: number;
+    originY: number;
+    moved: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    const handleResize = () => {
+      setPosition((prev) => (prev ? clampPosition(prev.x, prev.y) : null));
+    };
+    window.addEventListener('resize', handleResize);
+    return () => window.removeEventListener('resize', handleResize);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -50,7 +103,13 @@ export function FloatingWhatsApp({ onCopyPhone }: Props) {
       if (e.key === 'Escape') setOpen(false);
     };
     const handleClickOutside = (e: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+      const target = e.target as Node;
+      if (
+        popupRef.current &&
+        !popupRef.current.contains(target) &&
+        buttonRef.current &&
+        !buttonRef.current.contains(target)
+      ) {
         setOpen(false);
       }
     };
@@ -64,18 +123,91 @@ export function FloatingWhatsApp({ onCopyPhone }: Props) {
     };
   }, [open]);
 
+  const handlePointerDown = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    if (e.button !== 0 && e.pointerType === 'mouse') return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragStateRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      originX: rect.left,
+      originY: rect.top,
+      moved: false,
+    };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setDragging(true);
+  }, []);
+
+  const handlePointerMove = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    const dx = e.clientX - drag.startX;
+    const dy = e.clientY - drag.startY;
+    if (!drag.moved && Math.hypot(dx, dy) > DRAG_THRESHOLD) {
+      drag.moved = true;
+    }
+    if (drag.moved) {
+      setPosition(clampPosition(drag.originX + dx, drag.originY + dy));
+    }
+  }, []);
+
+  const handlePointerEnd = useCallback((e: React.PointerEvent<HTMLButtonElement>) => {
+    const drag = dragStateRef.current;
+    if (!drag || drag.pointerId !== e.pointerId) return;
+
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+
+    const wasMoved = drag.moved;
+    dragStateRef.current = null;
+    setDragging(false);
+
+    if (wasMoved) {
+      const dx = e.clientX - drag.startX;
+      const dy = e.clientY - drag.startY;
+      const next = clampPosition(drag.originX + dx, drag.originY + dy);
+      setPosition(next);
+      try {
+        window.localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // Ignore storage write errors
+      }
+    } else if (e.type === 'pointerup') {
+      setOpen((prev) => !prev);
+    }
+  }, []);
+
   const waUrl = formatWhatsAppUrl(NARAHUBUNG_WA, message.trim());
 
+  const popupStyle = (() => {
+    if (!position) return undefined;
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+    const popupWidth = Math.min(340, vw - 32);
+    const left = Math.min(
+      Math.max(EDGE_MARGIN, position.x + BTN_SIZE / 2 > vw / 2 ? position.x + BTN_SIZE - popupWidth : position.x),
+      vw - popupWidth - EDGE_MARGIN
+    );
+    const spaceAbove = position.y - EDGE_MARGIN;
+    const openBelow = spaceAbove < 320 && vh - (position.y + BTN_SIZE) > spaceAbove;
+    return openBelow
+      ? { left: `${left}px`, top: `${Math.min(position.y + BTN_SIZE + 12, vh - 200)}px` }
+      : { left: `${left}px`, bottom: `${Math.max(EDGE_MARGIN, vh - position.y + 12)}px` };
+  })();
+
   return (
-    <div
-      ref={containerRef}
-      className="fixed bottom-20 right-4 md:bottom-6 md:right-6 z-40 flex flex-col items-end gap-3"
-    >
+    <>
       {open && (
         <div
+          ref={popupRef}
           role="dialog"
           aria-label="Popup WhatsApp Tata Usaha"
-          className="w-[calc(100vw-2rem)] max-w-[340px] rounded-2xl shadow-2xl border border-white/15 overflow-hidden view-enter"
+          style={popupStyle}
+          className={`fixed z-40 w-[calc(100vw-2rem)] max-w-[340px] rounded-2xl shadow-2xl border border-white/15 overflow-hidden view-enter ${
+            position ? '' : 'bottom-36 right-4 md:bottom-24 md:right-6'
+          }`}
         >
           {/* Header */}
           <div className="bg-gradient-to-br from-emerald-950 via-emerald-800 to-teal-700 px-4 py-3.5 text-white flex items-center justify-between gap-3">
@@ -103,7 +235,7 @@ export function FloatingWhatsApp({ onCopyPhone }: Props) {
           {/* Body */}
           <div className="p-4 space-y-3 bg-slate-50">
             <div className="bg-white border border-slate-200/80 rounded-2xl rounded-tl-sm p-3 text-xs text-slate-700 leading-relaxed shadow-xs">
-              Assalamu&apos;alaikum! Ada yang bisa kami bantu seputar surat masuk atau permintaan surat keluar?
+              Assalamu&apos;alaikum! Ada yang bisa kami bantu seputar surat masuk atau permohonan surat keluar?
             </div>
 
             <div className="space-y-1.5">
@@ -162,21 +294,31 @@ export function FloatingWhatsApp({ onCopyPhone }: Props) {
         </div>
       )}
 
-      {/* Floating WhatsApp Logo Button */}
+      {/* Draggable Floating WhatsApp Logo Button */}
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen((prev) => !prev)}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={handlePointerEnd}
+        onPointerCancel={handlePointerEnd}
+        onClick={(e) => {
+          if (e.detail === 0) setOpen((prev) => !prev);
+        }}
+        style={position ? { left: `${position.x}px`, top: `${position.y}px` } : undefined}
         aria-expanded={open}
-        aria-label={open ? 'Tutup chat WhatsApp Tata Usaha' : 'Hubungi WhatsApp Tata Usaha'}
-        title="WhatsApp Tata Usaha"
-        className="h-14 w-14 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white border-2 border-white/80 shadow-xl hover:shadow-2xl transition-all flex items-center justify-center cursor-pointer"
+        aria-label={open ? 'Tutup chat WhatsApp Tata Usaha' : 'Hubungi WhatsApp Tata Usaha (bisa digeser)'}
+        title="Geser untuk memindahkan · Klik untuk chat WhatsApp"
+        className={`fixed z-40 h-14 w-14 rounded-full bg-[#25D366] hover:bg-[#1ebe5d] text-white border-2 border-white/80 shadow-xl hover:shadow-2xl flex items-center justify-center touch-none select-none ${
+          position ? '' : 'bottom-20 right-4 md:bottom-6 md:right-6'
+        } ${dragging ? 'cursor-grabbing scale-105 shadow-2xl' : 'cursor-grab transition-shadow'}`}
       >
         {open ? (
-          <X className="w-6 h-6 shrink-0" />
+          <X className="w-6 h-6 shrink-0 pointer-events-none" />
         ) : (
-          <WhatsAppLogo className="w-8 h-8 shrink-0" />
+          <WhatsAppLogo className="w-8 h-8 shrink-0 pointer-events-none" />
         )}
       </button>
-    </div>
+    </>
   );
 }

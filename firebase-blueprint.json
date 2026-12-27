@@ -14,6 +14,31 @@
       },
       "required": ["id", "email", "name", "role", "createdAt", "updatedAt"]
     },
+    "StaffProfile": {
+      "title": "StaffProfile",
+      "description": "Self-editable biodata profile for each authenticated staff or admin account, stored separately from RBAC roles.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "email": { "type": "string", "minLength": 5, "maxLength": 120 },
+        "namaLengkap": { "type": "string", "maxLength": 120 },
+        "nip": { "type": "string", "maxLength": 40 },
+        "jabatan": { "type": "string", "maxLength": 100 },
+        "unitKerja": { "type": "string", "maxLength": 100 },
+        "pangkatGolongan": { "type": "string", "maxLength": 80 },
+        "jenisKelamin": { "type": "string", "enum": ["", "Laki-laki", "Perempuan"] },
+        "tempatLahir": { "type": "string", "maxLength": 80 },
+        "tanggalLahir": { "type": "string", "maxLength": 12 },
+        "noHp": { "type": "string", "maxLength": 30 },
+        "alamat": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "id", "email", "namaLengkap", "nip", "jabatan", "unitKerja", "pangkatGolongan",
+        "jenisKelamin", "tempatLahir", "tanggalLahir", "noHp", "alamat", "createdAt", "updatedAt"
+      ]
+    },
     "IncomingLetter": {
       "title": "IncomingLetter",
       "description": "Incoming correspondence submitted by the public and processed by Admin TU and leadership.",
@@ -39,7 +64,8 @@
         "balasanAdminOleh": { "type": "string", "maxLength": 100 },
         "balasanAdminPesan": { "type": "string", "maxLength": 500 },
         "balasanAdminTanggal": { "type": "string", "maxLength": 40 },
-        "riwayat": { "type": "array", "description": "Bounded disposition history up to 20 entries" },
+        "riwayat": { "type": "array", "description": "Bounded general activity history up to 20 entries" },
+        "riwayat_disposisi": { "type": "array", "description": "Bounded leadership disposition log (namaLengkap, jabatan, tujuan, catatan, waktu, timestamp) up to 20 entries" },
         "noUrut": { "type": "string", "maxLength": 12 },
         "kodeKlasifikasi": { "type": "string", "maxLength": 30 },
         "bulanTahun": { "type": "string", "maxLength": 12 },
@@ -93,12 +119,28 @@
         "buktiName": { "type": "string", "maxLength": 180 },
         "buktiType": { "type": "string", "maxLength": 100 },
         "buktiData": { "type": "string", "maxLength": 750000 },
+        "jumlahRangkap": { "type": "string", "maxLength": 20 },
+        "mekanismePengambilan": { "type": "string", "maxLength": 80 },
+        "buktiKirimName": { "type": "string", "maxLength": 180 },
+        "buktiKirimType": { "type": "string", "maxLength": 100 },
+        "buktiKirimData": { "type": "string", "maxLength": 750000 },
+        "nomorResi": { "type": "string", "maxLength": 120 },
         "tanggalPengajuan": { "type": "string", "minLength": 3, "maxLength": 40 },
         "tanggalCetak": { "type": "string", "minLength": 3, "maxLength": 40 },
         "timestamp": { "type": "number" },
         "status": {
           "type": "string",
-          "enum": ["Menunggu Diproses", "Sedang Diproses", "Selesai / Sudah Dicetak"]
+          "enum": [
+            "Menunggu Diproses",
+            "Sedang Diproses",
+            "Sudah Dicetak",
+            "Telah di TTD",
+            "Selesai / Sudah Dicetak",
+            "Menunggu Verifikasi",
+            "Sedang Diverifikasi",
+            "Menunggu Pengesahan",
+            "Telah Dilegalisasi"
+          ]
         },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -185,7 +227,14 @@
         "tahap1At": { "type": "string", "maxLength": 40 },
         "tahap2At": { "type": "string", "maxLength": 40 },
         "tahap3At": { "type": "string", "maxLength": 40 },
-        "tahapRiwayat": { "type": "array", "description": "Bounded non-PII stage timestamp history up to 20 entries" },
+        "tahap4At": { "type": "string", "maxLength": 40 },
+        "tahapRiwayat": { "type": "array", "description": "Bounded non-PII stage timestamp history up to 20 entries (tahap 1..4)" },
+        "jumlahRangkap": { "type": "string", "maxLength": 20 },
+        "mekanismePengambilan": { "type": "string", "maxLength": 80 },
+        "buktiKirimName": { "type": "string", "maxLength": 180 },
+        "buktiKirimType": { "type": "string", "maxLength": 100 },
+        "buktiKirimData": { "type": "string", "maxLength": 750000 },
+        "nomorResi": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -200,6 +249,10 @@
     "/staff/{staffId}": {
       "schema": { "$ref": "#/entities/StaffMember" },
       "description": "Staff RBAC registry keyed by sanitized lowercase email."
+    },
+    "/profiles/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffProfile" },
+      "description": "Editable biodata profile per staff/admin account keyed by sanitized lowercase email."
     },
     "/letters/{letterId}": {
       "schema": { "$ref": "#/entities/IncomingLetter" },

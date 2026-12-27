@@ -3,20 +3,27 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  ImageIcon,
   Loader2,
   MessageCircle,
   SearchCheck,
   ShieldCheck,
+  X,
   XCircle,
+  ZoomIn,
 } from 'lucide-react';
 import { NARAHUBUNG_WA, TrackingHistoryEntry, TrackingRecord } from '../types';
 import { lookupTrackingByWaLast4 } from '../lib/dataService';
 import {
   formatCompactTrackingTime,
   formatJenisDisplay,
+  formatJenisLower,
   formatTrackingTimestamp,
   formatWhatsAppUrl,
+  getLegalisasiCatatanPublik,
+  getLegalisasiStageText,
   getTrackingStageNumber,
+  parseLegalisasiMeta,
 } from '../lib/letterLogic';
 
 interface Props {
@@ -25,8 +32,11 @@ interface Props {
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
-function getStepState(status: string): {
-  step: 1 | 2 | 3;
+function getStepState(
+  status: string,
+  kategori: TrackingRecord['kategori']
+): {
+  step: 1 | 2 | 3 | 4;
   rejected: boolean;
   labelBadge: string;
   badgeClass: string;
@@ -34,13 +44,86 @@ function getStepState(status: string): {
   const s = (status || '').toLowerCase();
   if (s.includes('ditolak')) {
     return {
-      step: 3,
+      step: kategori === 'KELUAR' || kategori === 'LEGALISIR' ? 4 : 3,
       rejected: true,
       labelBadge: 'Ditolak',
       badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
     };
   }
-  if (s.includes('selesai')) {
+  if (kategori === 'LEGALISIR') {
+    const step = getTrackingStageNumber(status, 'LEGALISIR');
+    if (step === 4) {
+      return {
+        step: 4,
+        rejected: false,
+        labelBadge: 'Selesai',
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      };
+    }
+    if (step === 3) {
+      return {
+        step: 3,
+        rejected: false,
+        labelBadge: 'Menunggu Pengesahan',
+        badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      };
+    }
+    if (step === 2) {
+      return {
+        step: 2,
+        rejected: false,
+        labelBadge: 'Sedang Diverifikasi',
+        badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+      };
+    }
+    return {
+      step: 1,
+      rejected: false,
+      labelBadge: 'Menunggu Verifikasi',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    };
+  }
+  if (kategori === 'KELUAR') {
+    if (s.includes('telah ditandatangani') || s.includes('telah di ttd') || s.includes('selesai')) {
+      return {
+        step: 4,
+        rejected: false,
+        labelBadge: 'Telah Ditandatangani',
+        badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+      };
+    }
+    if (
+      s.includes('sudah dicetak') ||
+      s.includes('telah dicetak') ||
+      s.includes('telah di cetak') ||
+      s.includes('menunggu tanda tangan') ||
+      s.includes('menunggu ttd') ||
+      s.includes('ttd basah') ||
+      s.includes('ttd digital')
+    ) {
+      return {
+        step: 3,
+        rejected: false,
+        labelBadge: 'Telah Dicetak',
+        badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+      };
+    }
+    if (s.includes('sedang diproses') || s.includes('diproses oleh admin')) {
+      return {
+        step: 2,
+        rejected: false,
+        labelBadge: 'Sedang Diproses',
+        badgeClass: 'bg-sky-50 text-sky-800 border-sky-200',
+      };
+    }
+    return {
+      step: 1,
+      rejected: false,
+      labelBadge: 'Menunggu Diproses',
+      badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    };
+  }
+  if (s.includes('selesai') || s.includes('telah ditandatangani') || s.includes('telah di ttd')) {
     return {
       step: 3,
       rejected: false,
@@ -48,7 +131,12 @@ function getStepState(status: string): {
       badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
     };
   }
-  if (s.includes('menunggu')) {
+  if (
+    s.includes('menunggu') ||
+    s.includes('pemohon telah mengajukan') ||
+    s.includes('pemohon telah mengirimkan') ||
+    s.includes('diterima oleh admin')
+  ) {
     return {
       step: 1,
       rejected: false,
@@ -66,11 +154,14 @@ function getStepState(status: string): {
 
 function getKategoriLabel(kat: TrackingRecord['kategori']): string {
   if (kat === 'MASUK') return 'Surat Masuk';
-  if (kat === 'LEGALISIR') return 'Legalisasi Ijazah/Rapor';
+  if (kat === 'LEGALISIR') return 'LEGALISASI DOKUMEN';
   return 'Surat Keluar';
 }
 
-function getStageMeta(entry: TrackingHistoryEntry): {
+function getStageMeta(
+  entry: TrackingHistoryEntry,
+  kategori: TrackingRecord['kategori']
+): {
   title: string;
   dotClass: string;
   ringClass: string;
@@ -78,10 +169,10 @@ function getStageMeta(entry: TrackingHistoryEntry): {
   lineClass: string;
   isRejected: boolean;
 } {
-  const isRejected = entry.tahap === 3 && entry.label.toLowerCase().includes('ditolak');
+  const isRejected = entry.label.toLowerCase().includes('ditolak');
   if (isRejected) {
     return {
-      title: 'Tahap 3 · Ditolak',
+      title: `Tahap ${entry.tahap} · Ditolak`,
       dotClass: 'bg-rose-600 text-white',
       ringClass: 'ring-4 ring-rose-100',
       labelClass: 'text-rose-700',
@@ -89,7 +180,87 @@ function getStageMeta(entry: TrackingHistoryEntry): {
       isRejected: true,
     };
   }
-  if (entry.tahap === 3) {
+  if (kategori === 'LEGALISIR') {
+    if (entry.tahap === 4) {
+      return {
+        title: 'Tahap 4 · Selesai',
+        dotClass: 'bg-emerald-600 text-white',
+        ringClass: 'ring-4 ring-emerald-100',
+        labelClass: 'text-emerald-700',
+        lineClass: 'bg-emerald-200',
+        isRejected: false,
+      };
+    }
+    if (entry.tahap === 3) {
+      return {
+        title: 'Tahap 3 · Proses Pengesahan',
+        dotClass: 'bg-indigo-600 text-white',
+        ringClass: 'ring-4 ring-indigo-100',
+        labelClass: 'text-indigo-700',
+        lineClass: 'bg-indigo-200',
+        isRejected: false,
+      };
+    }
+    if (entry.tahap === 2) {
+      return {
+        title: 'Tahap 2 · Verifikasi & Stempel',
+        dotClass: 'bg-sky-600 text-white',
+        ringClass: 'ring-4 ring-sky-100',
+        labelClass: 'text-sky-700',
+        lineClass: 'bg-sky-200',
+        isRejected: false,
+      };
+    }
+    return {
+      title: 'Tahap 1 · Permohonan Dikirim',
+      dotClass: 'bg-emerald-600 text-white',
+      ringClass: 'ring-4 ring-emerald-100',
+      labelClass: 'text-emerald-700',
+      lineClass: 'bg-emerald-200',
+      isRejected: false,
+    };
+  }
+  if (kategori === 'KELUAR') {
+    if (entry.tahap === 4) {
+      return {
+        title: 'Tahap 4 · Selesai',
+        dotClass: 'bg-emerald-600 text-white',
+        ringClass: 'ring-4 ring-emerald-100',
+        labelClass: 'text-emerald-700',
+        lineClass: 'bg-emerald-200',
+        isRejected: false,
+      };
+    }
+    if (entry.tahap === 3) {
+      return {
+        title: 'Tahap 3 · Sudah Dicetak',
+        dotClass: 'bg-indigo-600 text-white',
+        ringClass: 'ring-4 ring-indigo-100',
+        labelClass: 'text-indigo-700',
+        lineClass: 'bg-indigo-200',
+        isRejected: false,
+      };
+    }
+    if (entry.tahap === 2) {
+      return {
+        title: 'Tahap 2 · Diproses',
+        dotClass: 'bg-sky-600 text-white',
+        ringClass: 'ring-4 ring-sky-100',
+        labelClass: 'text-sky-700',
+        lineClass: 'bg-sky-200',
+        isRejected: false,
+      };
+    }
+    return {
+      title: 'Tahap 1 · Permohonan Dikirim',
+      dotClass: 'bg-emerald-600 text-white',
+      ringClass: 'ring-4 ring-emerald-100',
+      labelClass: 'text-emerald-700',
+      lineClass: 'bg-emerald-200',
+      isRejected: false,
+    };
+  }
+  if (entry.tahap === 3 || entry.tahap === 4) {
     return {
       title: 'Tahap 3 · Selesai',
       dotClass: 'bg-emerald-600 text-white',
@@ -119,23 +290,147 @@ function getStageMeta(entry: TrackingHistoryEntry): {
   };
 }
 
-function getDisplayStageHistory(item: TrackingRecord, fallbackUpdated: string): TrackingHistoryEntry[] {
-  if (Array.isArray(item.tahapRiwayat) && item.tahapRiwayat.length > 0) {
-    return item.tahapRiwayat;
+function normalizeEntryForDisplay(
+  item: TrackingRecord,
+  entry: TrackingHistoryEntry
+): TrackingHistoryEntry {
+  const raw = String(entry.label || '').trim();
+  const lower = raw.toLowerCase();
+  const jenisLower = formatJenisLower(item.jenis);
+
+  if (item.kategori === 'LEGALISIR') {
+    if (lower.includes('ditolak')) return entry;
+    const legMeta = parseLegalisasiMeta(item);
+    const stage = getTrackingStageNumber(raw, 'LEGALISIR');
+    const resolvedTahap: 1 | 2 | 3 | 4 =
+      lower.includes('telah dilegalisasi') || lower.includes('resmi dilegalisasi') || lower.includes('selesai')
+        ? 4
+        : lower.includes('menunggu pengesahan') || lower.includes('proses pengesahan')
+          ? 3
+          : lower.includes('sedang diverifikasi') || lower.includes('dibubuhi cap') || lower.includes('sedang diproses')
+            ? 2
+            : lower.includes('menunggu verifikasi') ||
+                lower.includes('menunggu diproses') ||
+                lower.includes('pemohon telah mengajukan') ||
+                lower.includes('pemohon telah mengirimkan') ||
+                lower.includes('diterima oleh admin')
+              ? 1
+              : entry.tahap || stage;
+    return {
+      ...entry,
+      tahap: resolvedTahap,
+      label: getLegalisasiStageText(resolvedTahap, legMeta),
+    };
   }
-  const stageNow = getTrackingStageNumber(item.status);
+
+  if (item.kategori === 'KELUAR') {
+    if (lower.includes('telah ditandatangani') || lower.includes('telah di ttd') || lower.includes('selesai')) {
+      return {
+        ...entry,
+        tahap: 4,
+        label: 'Surat telah ditandatangani',
+      };
+    }
+    if (
+      lower.includes('sudah dicetak') ||
+      lower.includes('telah dicetak') ||
+      lower.includes('telah di cetak') ||
+      lower.includes('menunggu tanda tangan') ||
+      lower.includes('menunggu ttd')
+    ) {
+      return {
+        ...entry,
+        tahap: 3,
+        label: 'Surat telah dicetak (menunggu tanda tangan basah atau tanda tangan digital)',
+      };
+    }
+    if (lower === 'sedang diproses' || lower.includes('diproses oleh admin')) {
+      return {
+        ...entry,
+        tahap: 2,
+        label: 'Sedang diproses oleh admin PTSP',
+      };
+    }
+    if (
+      !raw ||
+      lower === 'menunggu diproses' ||
+      lower.includes('diterima oleh admin') ||
+      lower.includes('pemohon telah mengirimkan') ||
+      lower.includes('pemohon telah mengajukan')
+    ) {
+      return {
+        ...entry,
+        tahap: 1,
+        label: `Pemohon telah mengajukan permohonan ${jenisLower}`,
+      };
+    }
+  }
+  return entry;
+}
+
+function getDisplayStageHistory(item: TrackingRecord, fallbackUpdated: string): TrackingHistoryEntry[] {
+  const stageNow = getTrackingStageNumber(item.status, item.kategori);
+  if (Array.isArray(item.tahapRiwayat) && item.tahapRiwayat.length > 0) {
+    const normalized = item.tahapRiwayat.map((entry) => normalizeEntryForDisplay(item, entry));
+    if (item.kategori === 'KELUAR' || item.kategori === 'LEGALISIR') {
+      // Keep the latest recorded entry per stage in clean ascending order up to the current stage
+      const latestByStage = new Map<number, TrackingHistoryEntry>();
+      for (const entry of normalized) {
+        if (entry.tahap <= stageNow) {
+          latestByStage.set(entry.tahap, entry);
+        }
+      }
+      const ordered = Array.from(latestByStage.values()).sort((a, b) => a.tahap - b.tahap);
+      if (ordered.length > 0) return ordered;
+    }
+    return normalized;
+  }
+  const jenisLower = formatJenisLower(item.jenis);
+  const legMeta = item.kategori === 'LEGALISIR' ? parseLegalisasiMeta(item) : null;
   const rows: TrackingHistoryEntry[] = [];
   const t1 = item.tahap1At || formatTrackingTimestamp(item.tanggalPengajuan, item.createdAt, item.timestamp);
   if (t1 && t1 !== '-') {
-    rows.push({ tahap: 1, label: item.kategori === 'MASUK' ? 'Menunggu Verifikasi' : 'Menunggu Diproses', waktu: t1 });
+    rows.push({
+      tahap: 1,
+      label:
+        item.kategori === 'MASUK'
+          ? 'Menunggu Verifikasi'
+          : legMeta
+            ? getLegalisasiStageText(1, legMeta)
+            : `Pemohon telah mengajukan permohonan ${jenisLower}`,
+      waktu: t1,
+    });
   }
   if (item.tahap2At) {
-    rows.push({ tahap: 2, label: item.kategori === 'MASUK' && item.tujuan ? `Diproses (${item.tujuan})` : 'Sedang Diproses', waktu: item.tahap2At });
+    rows.push({
+      tahap: 2,
+      label:
+        item.kategori === 'MASUK' && item.tujuan
+          ? `Diproses (${item.tujuan})`
+          : legMeta
+            ? getLegalisasiStageText(2, legMeta)
+            : 'Sedang diproses oleh admin PTSP',
+      waktu: item.tahap2At,
+    });
   }
   if (item.tahap3At) {
-    rows.push({ tahap: 3, label: item.status, waktu: item.tahap3At });
+    rows.push(
+      normalizeEntryForDisplay(item, {
+        tahap: 3,
+        label:
+          item.kategori === 'LEGALISIR' && legMeta
+            ? getLegalisasiStageText(3, legMeta)
+            : item.kategori === 'KELUAR'
+              ? 'Surat telah dicetak (menunggu tanda tangan basah atau tanda tangan digital)'
+              : item.status,
+        waktu: item.tahap3At,
+      })
+    );
+  }
+  if (item.tahap4At) {
+    rows.push(normalizeEntryForDisplay(item, { tahap: 4, label: item.status, waktu: item.tahap4At }));
   } else if (stageNow >= 2 && rows.length === 1 && fallbackUpdated && fallbackUpdated !== t1) {
-    rows.push({ tahap: stageNow, label: item.status, waktu: fallbackUpdated });
+    rows.push(normalizeEntryForDisplay(item, { tahap: stageNow, label: item.status, waktu: fallbackUpdated }));
   }
   return rows;
 }
@@ -150,6 +445,20 @@ export function TrackingView({
   const [searched, setSearched] = useState(false);
   const [lastSearchedDigits, setLastSearchedDigits] = useState('');
   const [results, setResults] = useState<TrackingRecord[]>([]);
+  const [lightboxProof, setLightboxProof] = useState<{
+    imageData: string;
+    nomorResi?: string;
+    title: string;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!lightboxProof) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setLightboxProof(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [lightboxProof]);
 
   const runLookup = useCallback(
     async (digits: string) => {
@@ -285,15 +594,36 @@ export function TrackingView({
               </div>
 
               {results.map((item) => {
-                const stepState = getStepState(item.status);
+                const isLegalisir = item.kategori === 'LEGALISIR';
+                const legMeta = isLegalisir ? parseLegalisasiMeta(item) : null;
+                const stepState = getStepState(item.status, item.kategori);
                 const updatedText = formatTrackingTimestamp(item.updatedLabel, item.updatedAt, item.timestamp);
                 const historyList = getDisplayStageHistory(item, updatedText);
                 const passedStageLabels: string[] = [];
-                if (historyList.some((h) => h.tahap === 1)) passedStageLabels.push('Diterima');
-                if (historyList.some((h) => h.tahap === 2)) passedStageLabels.push('Diproses');
-                if (historyList.some((h) => h.tahap === 3)) {
-                  passedStageLabels.push(stepState.rejected ? 'Ditolak' : 'Selesai');
+                if (isLegalisir) {
+                  if (historyList.some((h) => h.tahap === 1)) passedStageLabels.push('Dikirim');
+                  if (historyList.some((h) => h.tahap === 2)) passedStageLabels.push('Diverifikasi');
+                  if (historyList.some((h) => h.tahap === 3)) passedStageLabels.push('Pengesahan');
+                  if (historyList.some((h) => h.tahap === 4)) {
+                    passedStageLabels.push(stepState.rejected ? 'Ditolak' : 'Selesai');
+                  }
+                } else if (item.kategori === 'KELUAR') {
+                  if (historyList.some((h) => h.tahap === 1)) passedStageLabels.push('Dikirim');
+                  if (historyList.some((h) => h.tahap === 2)) passedStageLabels.push('Diproses');
+                  if (historyList.some((h) => h.tahap === 3)) passedStageLabels.push('Sudah Dicetak');
+                  if (historyList.some((h) => h.tahap === 4)) {
+                    passedStageLabels.push(stepState.rejected ? 'Ditolak' : 'Selesai');
+                  }
+                } else {
+                  if (historyList.some((h) => h.tahap === 1)) passedStageLabels.push('Diterima');
+                  if (historyList.some((h) => h.tahap === 2)) passedStageLabels.push('Diproses');
+                  if (historyList.some((h) => h.tahap === 3)) {
+                    passedStageLabels.push(stepState.rejected ? 'Ditolak' : 'Selesai');
+                  }
                 }
+                const displayCatatan = isLegalisir && legMeta
+                  ? getLegalisasiCatatanPublik(stepState.step, legMeta) || item.catatanPublik
+                  : item.catatanPublik;
 
                 return (
                   <div
@@ -303,10 +633,10 @@ export function TrackingView({
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div>
                         <div className="text-[11px] font-semibold text-emerald-800 uppercase tracking-wide">
-                          {getKategoriLabel(item.kategori)} · <span className="font-mono">{item.kodeReg}</span>
+                          {isLegalisir ? 'LEGALISASI DOKUMEN' : getKategoriLabel(item.kategori)}
                         </div>
                         <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">
-                          {formatJenisDisplay(item.jenis)}
+                          {isLegalisir ? 'Legalisasi Ijazah / Rapor' : formatJenisDisplay(item.jenis)}
                         </h2>
                         <p className="text-xs text-slate-600 mt-0.5">
                           Pemohon: <strong className="text-slate-800">{item.namaInitial}</strong> · Diajukan {item.tanggalPengajuan}
@@ -347,8 +677,13 @@ export function TrackingView({
                         {historyList.map((entry, idx) => {
                           const isLatest = idx === historyList.length - 1;
                           const isLast = idx === historyList.length - 1;
-                          const meta = getStageMeta(entry);
+                          const meta = getStageMeta(entry, item.kategori);
                           const compact = formatCompactTrackingTime(entry.waktu);
+                          const showCourierProof =
+                            isLegalisir &&
+                            entry.tahap === 4 &&
+                            (Boolean(item.buktiKirimData) || Boolean(item.nomorResi));
+                          const isFourStageFlow = item.kategori === 'KELUAR' || isLegalisir;
                           return (
                             <li
                               key={`${entry.tahap}-${entry.waktu}-${idx}`}
@@ -368,7 +703,7 @@ export function TrackingView({
                               >
                                 {meta.isRejected ? (
                                   <XCircle className="w-4 h-4" />
-                                ) : entry.tahap === 2 ? (
+                                ) : (isFourStageFlow ? entry.tahap === 2 || entry.tahap === 3 : entry.tahap === 2) ? (
                                   <ArrowRight className="w-3.5 h-3.5" />
                                 ) : (
                                   <CheckCircle2 className="w-4 h-4" />
@@ -381,7 +716,11 @@ export function TrackingView({
                                   isLatest
                                     ? meta.isRejected
                                       ? 'bg-rose-50/70 border-rose-200'
-                                      : 'bg-emerald-50/60 border-emerald-200'
+                                      : entry.tahap === 3 && isFourStageFlow
+                                        ? 'bg-indigo-50/60 border-indigo-200'
+                                        : entry.tahap === 2
+                                          ? 'bg-sky-50/60 border-sky-200'
+                                          : 'bg-emerald-50/60 border-emerald-200'
                                     : 'bg-slate-50/70 border-slate-200/70'
                                 }`}
                               >
@@ -406,6 +745,50 @@ export function TrackingView({
                                 <div className="text-xs font-semibold text-slate-900 mt-1 leading-snug">
                                   {entry.label}
                                 </div>
+
+                                {showCourierProof && (
+                                  <div className="mt-3 pt-2.5 border-t border-emerald-200/70 space-y-2">
+                                    {item.nomorResi && (
+                                      <div className="text-[11px] text-emerald-950 font-semibold">
+                                        Nomor Resi / Kurir:{' '}
+                                        <span className="font-mono font-bold text-emerald-800">{item.nomorResi}</span>
+                                      </div>
+                                    )}
+                                    {item.buktiKirimData && (
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setLightboxProof({
+                                            imageData: item.buktiKirimData || '',
+                                            nomorResi: item.nomorResi,
+                                            title: `Bukti Pengiriman · Legalisasi Ijazah / Rapor`,
+                                          })
+                                        }
+                                        className="group inline-flex flex-col sm:flex-row sm:items-center gap-3 p-2 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 shadow-xs transition-colors text-left cursor-pointer"
+                                      >
+                                        <div className="relative w-24 h-20 rounded-lg overflow-hidden border border-slate-200 bg-slate-100 shrink-0">
+                                          <img
+                                            src={item.buktiKirimData}
+                                            alt="Bukti pengiriman legalisasi"
+                                            className="w-full h-full object-cover"
+                                          />
+                                          <span className="absolute inset-0 bg-slate-950/0 group-hover:bg-slate-950/30 transition-colors flex items-center justify-center">
+                                            <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity" />
+                                          </span>
+                                        </div>
+                                        <div className="pr-2 space-y-0.5">
+                                          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-800 group-hover:text-emerald-900">
+                                            <ImageIcon className="w-3.5 h-3.5 shrink-0" />
+                                            <span>Lihat Bukti Pengiriman / Foto Berkas</span>
+                                          </div>
+                                          <p className="text-[11px] text-slate-500">
+                                            Klik untuk memperbesar gambar
+                                          </p>
+                                        </div>
+                                      </button>
+                                    )}
+                                  </div>
+                                )}
                               </div>
                             </li>
                           );
@@ -420,12 +803,12 @@ export function TrackingView({
                         </span>
                       </div>
 
-                      {item.catatanPublik && (
+                      {displayCatatan && (
                         <div className="pt-3 border-t border-slate-100 text-xs">
                           <div className="text-[11px] font-semibold text-emerald-800 mb-0.5">
                             Catatan Tata Usaha / Pimpinan:
                           </div>
-                          <p className="text-slate-800 leading-relaxed">{item.catatanPublik}</p>
+                          <p className="text-slate-800 leading-relaxed">{displayCatatan}</p>
                         </div>
                       )}
                     </div>
@@ -436,6 +819,48 @@ export function TrackingView({
           )}
         </div>
       </div>
+
+      {lightboxProof && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Pratinjau bukti pengiriman legalisasi"
+          onClick={() => setLightboxProof(null)}
+        >
+          <div
+            className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-2xl w-full overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-b border-slate-100">
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-900">{lightboxProof.title}</h3>
+                {lightboxProof.nomorResi && (
+                  <p className="text-xs text-emerald-800 font-semibold mt-0.5">
+                    Nomor Resi / Kurir:{' '}
+                    <span className="font-mono font-bold">{lightboxProof.nomorResi}</span>
+                  </p>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setLightboxProof(null)}
+                aria-label="Tutup pratinjau bukti pengiriman"
+                className="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-4 bg-slate-50 flex items-center justify-center max-h-[75vh] overflow-auto">
+              <img
+                src={lightboxProof.imageData}
+                alt="Foto bukti pengiriman legalisasi"
+                className="max-h-[68vh] w-auto object-contain rounded-xl border border-slate-200 bg-white"
+              />
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -5,10 +5,14 @@ import {
   HARI_INDO,
   IncomingLetter,
   KODE_KATEGORI_DEFAULT,
+  LEGALISASI_MEKANISME_OPTIONS,
   LetterRequest,
   MAX_DATA_URL_CHARS,
+  RiwayatDisposisiEntry,
   SignatoryKey,
+  StaffRole,
   TrackingHistoryEntry,
+  TrackingKategori,
   TtdConfig,
 } from '../types';
 
@@ -17,6 +21,16 @@ export function emailToStaffId(email: string): string {
     .trim()
     .toLowerCase()
     .replace(/[^a-z0-9]/g, '_');
+}
+
+export function getProfileInitials(name: string): string {
+  const cleaned = String(name || '')
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim();
+  if (!cleaned) return 'U';
+  const parts = cleaned.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
 export function isValidEntityId(id: string): boolean {
@@ -113,10 +127,206 @@ export function formatTrackingTimestamp(
   return clean || '-';
 }
 
-export function getTrackingStageNumber(status: string): 1 | 2 | 3 {
+export function isRequestDone(status: string): boolean {
+  return (
+    status === 'Telah di TTD' ||
+    status === 'Selesai / Sudah Dicetak' ||
+    status === 'Telah Dilegalisasi'
+  );
+}
+
+export function isKurirPengambilan(mekanisme?: string): boolean {
+  const s = String(mekanisme || '').toLowerCase();
+  return s.includes('kurir') || s.includes('ekspedisi') || s.includes('dikirimkan');
+}
+
+export function parseLegalisasiMeta(source?: {
+  jumlahRangkap?: string;
+  mekanismePengambilan?: string;
+  keperluan?: string;
+  tahapRiwayat?: TrackingHistoryEntry[];
+}): {
+  jumlahRangkap: string;
+  mekanismePengambilan: string;
+  isKurir: boolean;
+} {
+  let jumlahRaw = String(source?.jumlahRangkap || '').trim();
+  let mekanismeRaw = String(source?.mekanismePengambilan || '').trim();
+  const keperluan = String(source?.keperluan || '');
+
+  if (!jumlahRaw && keperluan) {
+    const m = keperluan.match(/jumlah\s*:\s*(\d+)/i);
+    if (m?.[1]) jumlahRaw = m[1];
+  }
+  if (!jumlahRaw && Array.isArray(source?.tahapRiwayat)) {
+    for (const h of source.tahapRiwayat) {
+      const m = String(h?.label || '').match(/sebanyak\s+(\d+)\s+rangkap/i);
+      if (m?.[1]) {
+        jumlahRaw = m[1];
+        break;
+      }
+    }
+  }
+  const jumlahDigits = jumlahRaw.replace(/\D/g, '');
+  const jumlahRangkap = jumlahDigits || '1';
+
+  if (!mekanismeRaw && keperluan) {
+    const m = keperluan.match(/pengambilan\s*:\s*([^—|\n]+)/i);
+    if (m?.[1]) mekanismeRaw = m[1].trim();
+  }
+  if (!mekanismeRaw && Array.isArray(source?.tahapRiwayat)) {
+    for (const h of source.tahapRiwayat) {
+      const m = String(h?.label || '').match(/\(Pengambilan:\s*([^)]+)\)/i);
+      if (m?.[1]) {
+        mekanismeRaw = m[1].trim();
+        break;
+      }
+    }
+  }
+  const isKurir = isKurirPengambilan(mekanismeRaw) || (!mekanismeRaw && isKurirPengambilan(keperluan));
+  const mekanismePengambilan = isKurir
+    ? LEGALISASI_MEKANISME_OPTIONS[1]
+    : LEGALISASI_MEKANISME_OPTIONS[0];
+
+  return { jumlahRangkap, mekanismePengambilan, isKurir };
+}
+
+export function getLegalisasiStageText(
+  tahap: 1 | 2 | 3 | 4,
+  meta: { jumlahRangkap: string; mekanismePengambilan: string; isKurir: boolean }
+): string {
+  const jumlah = meta.jumlahRangkap || '1';
+  if (tahap === 1) {
+    return `Pemohon telah mengajukan permohonan legalisasi ijazah/rapor sebanyak ${jumlah} rangkap (Pengambilan: ${meta.mekanismePengambilan})`;
+  }
+  if (tahap === 2) {
+    return `Berkas sedang diverifikasi kesesuaiannya dengan dokumen asli dan dibubuhi cap legalisasi sebanyak ${jumlah} rangkap oleh admin PTSP`;
+  }
+  if (tahap === 3) {
+    return 'Dokumen telah diverifikasi dan sedang menunggu pengesahan (tanda tangan Kepala Madrasah)';
+  }
+  return meta.isKurir
+    ? 'Dokumen telah ditandatangani, resmi dilegalisasi, dan diserahkan ke pihak kurir/ekspedisi'
+    : 'Dokumen telah ditandatangani, resmi dilegalisasi, dan siap diambil di loket PTSP';
+}
+
+export function getLegalisasiCatatanPublik(
+  tahap: 1 | 2 | 3 | 4,
+  meta: { jumlahRangkap: string; mekanismePengambilan: string; isKurir: boolean }
+): string {
+  const jumlah = meta.jumlahRangkap || '1';
+  if (tahap === 2 && !meta.isKurir) {
+    return 'Silakan membawa ijazah/rapor asli beserta fotokopi ke loket PTSP MAN 2 Kota Makassar untuk verifikasi fisik.';
+  }
+  if (tahap === 4) {
+    return meta.isKurir
+      ? `Dokumen legalisasi (${jumlah} rangkap) telah selesai disahkan dan dikirimkan ke alamat tujuan melalui kurir/ekspedisi. Bukti pengiriman dapat dilihat pada Tahap 4 linimasa.`
+      : `Dokumen legalisasi (${jumlah} rangkap) telah selesai disahkan dan dapat diambil di loket PTSP MAN 2 Kota Makassar pada jam pelayanan.`;
+  }
+  return '';
+}
+
+export function getTrackingStageNumber(status: string, kategori?: TrackingKategori): 1 | 2 | 3 | 4 {
   const s = String(status || '').toLowerCase();
-  if (s.includes('ditolak') || s.includes('selesai')) return 3;
-  if (s.includes('menunggu')) return 1;
+  if (kategori === 'LEGALISIR') {
+    if (
+      s.includes('ditolak') ||
+      s.includes('telah dilegalisasi') ||
+      s.includes('resmi dilegalisasi') ||
+      s.includes('selesai') ||
+      s.includes('telah ditandatangani') ||
+      s.includes('telah di ttd')
+    ) {
+      return 4;
+    }
+    if (
+      s.includes('menunggu pengesahan') ||
+      s.includes('proses pengesahan') ||
+      s.includes('tanda tangan kepala')
+    ) {
+      return 3;
+    }
+    if (
+      s.includes('sedang diverifikasi') ||
+      s.includes('verifikasi & stempel') ||
+      s.includes('dibubuhi cap') ||
+      s.includes('sedang diproses') ||
+      s.includes('diproses oleh admin')
+    ) {
+      return 2;
+    }
+    if (
+      s.includes('menunggu verifikasi') ||
+      s.includes('menunggu diproses') ||
+      s.includes('permohonan dikirim') ||
+      s.includes('pemohon telah mengajukan') ||
+      s.includes('pemohon telah mengirimkan') ||
+      s.includes('diterima oleh admin')
+    ) {
+      return 1;
+    }
+    return 2;
+  }
+
+  if (kategori === 'KELUAR') {
+    if (
+      s.includes('ditolak') ||
+      s.includes('telah ditandatangani') ||
+      s.includes('telah di ttd') ||
+      s.includes('selesai')
+    ) {
+      return 4;
+    }
+    if (
+      s.includes('sudah dicetak') ||
+      s.includes('telah dicetak') ||
+      s.includes('telah di cetak') ||
+      s.includes('menunggu tanda tangan') ||
+      s.includes('menunggu ttd') ||
+      s.includes('ttd basah') ||
+      s.includes('ttd digital')
+    ) {
+      return 3;
+    }
+    if (s.includes('sedang diproses') || s.includes('diproses oleh admin')) return 2;
+    if (
+      s.includes('menunggu') ||
+      s.includes('pemohon telah mengajukan') ||
+      s.includes('pemohon telah mengirimkan') ||
+      s.includes('diterima oleh admin')
+    ) {
+      return 1;
+    }
+    return 2;
+  }
+
+  if (
+    s.includes('ditolak') ||
+    s.includes('selesai') ||
+    s.includes('telah ditandatangani') ||
+    s.includes('telah di ttd')
+  ) {
+    return 3;
+  }
+  if (
+    s.includes('menunggu tanda tangan') ||
+    s.includes('menunggu ttd') ||
+    s.includes('telah di cetak') ||
+    s.includes('telah dicetak') ||
+    s.includes('sudah dicetak') ||
+    s.includes('ttd basah') ||
+    s.includes('ttd digital')
+  ) {
+    return 2;
+  }
+  if (
+    s.includes('menunggu') ||
+    s.includes('pemohon telah mengajukan') ||
+    s.includes('pemohon telah mengirimkan') ||
+    s.includes('diterima oleh admin')
+  ) {
+    return 1;
+  }
   return 2;
 }
 
@@ -144,6 +354,7 @@ export function computeNextTrackingStages(params: {
     tahap1At?: string;
     tahap2At?: string;
     tahap3At?: string;
+    tahap4At?: string;
     tahapRiwayat?: TrackingHistoryEntry[];
     tanggalPengajuan?: string;
     createdAt?: unknown;
@@ -152,14 +363,17 @@ export function computeNextTrackingStages(params: {
   status: string;
   waktu: string;
   initialLabel?: string;
+  kategori?: TrackingKategori;
 }): {
   tahap1At: string;
   tahap2At: string;
   tahap3At: string;
+  tahap4At: string;
   tahapRiwayat: TrackingHistoryEntry[];
 } {
   const ex = params.existing || null;
-  const nextStep = getTrackingStageNumber(params.status);
+  const nextStep = getTrackingStageNumber(params.status, params.kategori);
+  const isFourStage = params.kategori === 'KELUAR' || params.kategori === 'LEGALISIR';
   const waktu = truncate(params.waktu, 40);
   const cleanStatus = truncate(params.status, 140) || 'Pembaruan Status';
 
@@ -169,23 +383,43 @@ export function computeNextTrackingStages(params: {
     : waktu;
   const tahap1At = truncate(ex?.tahap1At || legacyStep1 || waktu, 40);
 
-  // Record stage 2 only when actually entering stage 2 (do not fabricate it if skipped straight to stage 3)
+  // Record stage 2 only when actually entering stage 2
   let tahap2At = truncate(ex?.tahap2At || '', 40);
-  if (!tahap2At && nextStep === 2) {
-    tahap2At = waktu;
+  if (nextStep === 2) {
+    tahap2At = tahap2At || waktu;
+  } else if (nextStep < 2) {
+    tahap2At = '';
   }
 
-  // Record stage 3 completion/rejection timestamp; clear only if reopened to earlier stage
+  // Record stage 3 (printed/waiting-TTD for KELUAR, or completion/rejection for 3-stage flows)
   let tahap3At = truncate(ex?.tahap3At || '', 40);
   if (nextStep === 3) {
-    tahap3At = waktu;
-  } else {
+    tahap3At = isFourStage ? tahap3At || waktu : waktu;
+  } else if (nextStep < 3) {
     tahap3At = '';
+  }
+
+  // Record stage 4 completion timestamp for 4-stage KELUAR flow
+  let tahap4At = truncate(ex?.tahap4At || '', 40);
+  if (isFourStage) {
+    if (nextStep === 4) {
+      tahap4At = waktu;
+    } else {
+      tahap4At = '';
+    }
+  } else {
+    tahap4At = '';
   }
 
   const baseHistory: TrackingHistoryEntry[] = Array.isArray(ex?.tahapRiwayat)
     ? ex.tahapRiwayat
-        .filter((h) => h && (h.tahap === 1 || h.tahap === 2 || h.tahap === 3) && h.label && h.waktu)
+        .filter(
+          (h) =>
+            h &&
+            (h.tahap === 1 || h.tahap === 2 || h.tahap === 3 || h.tahap === 4) &&
+            h.label &&
+            h.waktu
+        )
         .map((h) => ({
           tahap: h.tahap,
           label: truncate(h.label, 140),
@@ -211,6 +445,7 @@ export function computeNextTrackingStages(params: {
     tahap1At,
     tahap2At,
     tahap3At,
+    tahap4At,
     tahapRiwayat: baseHistory.slice(-20),
   };
 }
@@ -434,10 +669,56 @@ export function formatJenisDisplay(jenis: string): string {
   return clean;
 }
 
+export function formatJenisLower(jenis: string): string {
+  return formatJenisDisplay(jenis)
+    .toLowerCase()
+    .replace(/\bppl\b/g, 'PPL')
+    .replace(/\bskhu\b/g, 'SKHU')
+    .replace(/\bxii\b/g, 'XII')
+    .replace(/\bsk\b/g, 'SK');
+}
+
 export interface StatusRekapanInfo {
   code: 'DITOLAK' | 'SELESAI' | 'PERLU_BALASAN' | 'BELUM';
   keterangan: string;
   textClass: string;
+}
+
+export function isKepalaMadrasahRole(role: StaffRole | 'unauthorized' | string, staffName: string): boolean {
+  if (role !== 'pejabat') return false;
+  const s = String(staffName || '').trim().toLowerCase();
+  if (!s || s.includes('tata usaha') || s.includes('wakil kepala') || s.includes('wakamad')) {
+    return false;
+  }
+  return /kepala\s+madrasah/.test(s);
+}
+
+export function isDispositionAuthorized(
+  role: StaffRole | 'unauthorized' | string,
+  staffName: string
+): boolean {
+  if (role !== 'pejabat') return false;
+  const s = String(staffName || '').trim().toLowerCase();
+  if (!s || s.includes('tata usaha')) return false;
+  return /(kepala\s+madrasah|wakil\s+kepala|wakamad)/.test(s);
+}
+
+export function getDispositionRoleLabel(staffName: string): string {
+  const clean = String(staffName || '').trim();
+  const s = clean.toLowerCase();
+  if (s.includes('wakil kepala') || s.includes('wakamad')) {
+    if (s.startsWith('wakil kepala madrasah')) return clean;
+    return 'Wakil Kepala Madrasah';
+  }
+  if (s.includes('kepala madrasah') && !s.includes('tata usaha')) {
+    return 'Kepala Madrasah';
+  }
+  return clean || 'Pimpinan';
+}
+
+export function formatRiwayatDisposisiLine(entry: RiwayatDisposisiEntry): string {
+  const catatan = String(entry.catatan || '').trim() || '-';
+  return `Telah didisposisikan oleh ${entry.namaLengkap} (${entry.jabatan}) kepada ${entry.tujuan} pada ${entry.waktu} — Catatan: ${catatan}`;
 }
 
 export function getStatusRekapanSuratMasuk(letter: IncomingLetter): StatusRekapanInfo {
@@ -458,27 +739,37 @@ export function getStatusRekapanSuratMasuk(letter: IncomingLetter): StatusRekapa
   if (hasAtasanAcc(letter)) {
     return {
       code: 'PERLU_BALASAN',
-      keterangan: 'Sudah ACC (Perlu Balasan Admin)',
-      textClass: 'text-amber-700',
+      keterangan:
+        letter.status === 'Telah Didisposisikan'
+          ? 'Telah Didisposisikan'
+          : 'Sudah ACC (Perlu Balasan Admin)',
+      textClass: letter.status === 'Telah Didisposisikan' ? 'text-indigo-700' : 'text-amber-700',
     };
   }
   return {
     code: 'BELUM',
     keterangan: letter.status || 'Dalam Proses',
-    textClass: 'text-sky-700',
+    textClass: letter.status === 'Telah Didisposisikan' ? 'text-indigo-700' : 'text-sky-700',
   };
 }
 
 export function isSuratForPejabat(letter: IncomingLetter, pejabatName: string): boolean {
   const me = String(pejabatName || '').trim().toLowerCase();
   if (!me) return false;
+  if (isKepalaMadrasahRole('pejabat', pejabatName)) return true;
   if (String(letter.tujuan || '').trim().toLowerCase() === me) return true;
   const riwayat = Array.isArray(letter.riwayat) ? letter.riwayat : [];
-  return riwayat.some(
-    (r) =>
-      String(r.ke || '').trim().toLowerCase() === me ||
-      String(r.oleh || '').trim().toLowerCase() === me
-  );
+  if (
+    riwayat.some(
+      (r) =>
+        String(r.ke || '').trim().toLowerCase() === me ||
+        String(r.oleh || '').trim().toLowerCase() === me
+    )
+  ) {
+    return true;
+  }
+  const disposisi = Array.isArray(letter.riwayat_disposisi) ? letter.riwayat_disposisi : [];
+  return disposisi.some((d) => String(d.tujuan || '').trim().toLowerCase() === me);
 }
 
 export function parsePPLStudentsList(

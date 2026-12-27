@@ -9,6 +9,7 @@ import {
   FileSignature,
   FileSpreadsheet,
   FileText,
+  History,
   Mail,
   MessageCircle,
   Printer,
@@ -35,6 +36,7 @@ interface Props {
   onDelete: (id: string) => Promise<void>;
   onPreviewDoc: (letter: IncomingLetter) => void;
   onOpenTindakLanjut: (letter: IncomingLetter, preset?: TindakLanjutAction | '') => void;
+  onOpenRiwayat: (letter: IncomingLetter) => void;
   onPrintDisposisi: (letter: IncomingLetter) => void;
   onOpenRekapan: () => void;
   onExportCSV: () => void;
@@ -50,6 +52,7 @@ export function AdminInboxView({
   onDelete,
   onPreviewDoc,
   onOpenTindakLanjut,
+  onOpenRiwayat,
   onPrintDisposisi,
   onOpenRekapan,
   onExportCSV,
@@ -362,6 +365,12 @@ export function AdminInboxView({
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-teal-800 mb-1">{l.tujuan || 'Admin TU'}</div>
+                        {(l.riwayat_disposisi || []).length > 0 && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                            <History className="w-3 h-3 shrink-0" />
+                            {(l.riwayat_disposisi || []).length} disposisi
+                          </div>
+                        )}
                         {(l.riwayat || []).slice(-2).map((r, idx) => (
                           <div key={idx} className="text-[11px] text-slate-500">
                             {r.aksi} → <strong>{r.ke || '-'}</strong>
@@ -396,11 +405,19 @@ export function AdminInboxView({
                         <div className="flex flex-col gap-1.5 min-w-[118px]">
                           <button
                             type="button"
+                            onClick={() => onOpenRiwayat(l)}
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                          >
+                            <History className="w-3 h-3" />
+                            Riwayat Disposisi
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => onOpenTindakLanjut(l, '')}
                             className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
                           >
                             <Share2 className="w-3 h-3" />
-                            Tindak Lanjut
+                            Balasan / Status
                           </button>
                           {hasAtasanAcc(l) && !hasAdminBalasSelesai(l) && (
                             <button

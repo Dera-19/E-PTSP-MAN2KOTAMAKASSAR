@@ -1,6 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { BadgeCheck, CloudUpload, Loader2, Send } from 'lucide-react';
-import { FIELD_LIMITS, MAX_UPLOAD_BYTES } from '../types';
+import { BadgeCheck, CloudUpload, FileUp, Info, Loader2, Send, UserRound } from 'lucide-react';
+import { FIELD_LIMITS, LEGALISASI_MEKANISME_OPTIONS, MAX_UPLOAD_BYTES } from '../types';
 import { createLetterRequest } from '../lib/dataService';
 import { readFileAsDataURL } from '../lib/documentExport';
 import {
@@ -8,6 +8,7 @@ import {
   generatePublicRegCode,
   getKodeBulanTahunSekarang,
   getTanggalHariIniIndo,
+  isKurirPengambilan,
 } from '../lib/letterLogic';
 
 interface Props {
@@ -18,7 +19,7 @@ interface Props {
 
 type JenisLegalisasi = '' | 'IJAZAH' | 'RAPOR';
 
-const LEMBAR_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
+const RANGKAP_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
 export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
   const [jenisLegalisasi, setJenisLegalisasi] = useState<JenisLegalisasi>('');
@@ -28,7 +29,9 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
   const [tahunLulus, setTahunLulus] = useState('');
   const [tempatLahir, setTempatLahir] = useState('');
   const [tanggalLahir, setTanggalLahir] = useState('');
-  const [jumlahLembar, setJumlahLembar] = useState('3');
+  const [jumlahRangkap, setJumlahRangkap] = useState('');
+  const [mekanismePengambilan, setMekanismePengambilan] = useState<string>(LEGALISASI_MEKANISME_OPTIONS[0]);
+  const [alamatPengiriman, setAlamatPengiriman] = useState('');
   const [keperluan, setKeperluan] = useState('');
   const [kontak, setKontak] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -38,6 +41,7 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
 
   const isRapor = jenisLegalisasi === 'RAPOR';
   const docLabel = isRapor ? 'Rapor' : 'Ijazah';
+  const isKurir = isKurirPengambilan(mekanismePengambilan);
 
   const handleJenisChange = (value: JenisLegalisasi) => {
     setJenisLegalisasi(value);
@@ -64,6 +68,13 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
     setFileError('');
   };
 
+  const handleMekanismeChange = (val: string) => {
+    setMekanismePengambilan(val);
+    if (!isKurirPengambilan(val)) {
+      setAlamatPengiriman('');
+    }
+  };
+
   const resetForm = () => {
     setJenisLegalisasi('');
     setNama('');
@@ -72,7 +83,9 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
     setTahunLulus('');
     setTempatLahir('');
     setTanggalLahir('');
-    setJumlahLembar('3');
+    setJumlahRangkap('');
+    setMekanismePengambilan(LEGALISASI_MEKANISME_OPTIONS[0]);
+    setAlamatPengiriman('');
     setKeperluan('');
     setKontak('');
     setFile(null);
@@ -97,6 +110,18 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
       onToast('Mohon lengkapi semua kolom wajib.', 'warning');
       return;
     }
+    if (!jumlahRangkap) {
+      onToast('Silakan pilih jumlah rangkap legalisasi.', 'warning');
+      return;
+    }
+    if (!mekanismePengambilan) {
+      onToast('Silakan pilih mekanisme pengambilan berkas.', 'warning');
+      return;
+    }
+    if (isKurir && !alamatPengiriman.trim()) {
+      onToast('Silakan isi Alamat Lengkap Pengiriman untuk opsi kurir/ekspedisi.', 'warning');
+      return;
+    }
     if (kontak.trim().length < 6) {
       onToast('Nomor WhatsApp tidak valid (minimal 6 karakter).', 'warning');
       return;
@@ -114,12 +139,13 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
       const tglNow = getTanggalHariIniIndo(now);
       const id = `LG-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const jenisLabel = isRapor ? 'Legalisasi Rapor' : 'Legalisasi Ijazah';
+      const isDelivery = isKurirPengambilan(mekanismePengambilan);
 
       await createLetterRequest({
         id,
         kodeReg,
         noUrut: '001',
-        kodeKlasifikasi: 'PP.01',
+        kodeKlasifikasi: 'LEGALISASI',
         bulanTahun: getKodeBulanTahunSekarang(now),
         jenis: jenisLabel,
         customTemplateId: '',
@@ -143,16 +169,18 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
         izinHariTanggal: '',
         jamKeluar: '',
         jamKembali: '',
-        alamat: '',
-        keperluan: `Jumlah: ${jumlahLembar} ${isRapor ? 'rangkap' : 'lembar'} — ${keperluan.trim()}`,
+        alamat: isDelivery ? alamatPengiriman.trim() : '',
+        keperluan: `Jumlah: ${jumlahRangkap} rangkap | Pengambilan: ${mekanismePengambilan} — ${keperluan.trim()}`,
         kontak: kontak.trim(),
         buktiName: file.name,
         buktiType: file.type || 'application/octet-stream',
         buktiData,
+        jumlahRangkap,
+        mekanismePengambilan,
         tanggalPengajuan: tglNow,
         tanggalCetak: tglNow,
         timestamp: now.getTime(),
-        status: 'Menunggu Diproses',
+        status: 'Menunggu Verifikasi',
       });
 
       const savedWa = kontak.trim();
@@ -162,9 +190,11 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
         `Permohonan ${jenisLabel} Terkirim`,
         kodeReg,
         savedWa,
-        savedIsRapor
-          ? 'Pengajuan legalisasi rapor Anda masuk antrean Admin PTSP. Bawa buku rapor asli saat pengambilan.'
-          : 'Pengajuan legalisasi ijazah Anda masuk antrean Admin PTSP. Bawa ijazah asli saat pengambilan.'
+        isDelivery
+          ? `Pengajuan ${jenisLabel.toLowerCase()} Anda masuk antrean Admin PTSP untuk verifikasi. Pengiriman melalui kurir/ekspedisi dan biaya ongkir akan dikonfirmasi via WhatsApp.`
+          : savedIsRapor
+            ? 'Pengajuan legalisasi rapor Anda masuk antrean Admin PTSP. Bawa buku rapor asli saat verifikasi fisik/pengambilan.'
+            : 'Pengajuan legalisasi ijazah Anda masuk antrean Admin PTSP. Bawa ijazah asli saat verifikasi fisik/pengambilan.'
       );
     } catch (err) {
       console.error(err);
@@ -226,8 +256,8 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
           {jenisLegalisasi && (
             <>
               <div className="rounded-xl bg-emerald-50 border border-emerald-200/80 px-4 py-3 text-xs text-emerald-950 leading-relaxed">
-                <strong>Catatan:</strong> Pengambilan hasil legalisasi dilakukan di loket PTSP MAN 2 Kota Makassar dengan menunjukkan{' '}
-                <strong>{isRapor ? 'buku rapor asli' : 'ijazah asli'}</strong> kepada petugas Tata Usaha.
+                <strong>Catatan:</strong> Pengambilan hasil legalisasi dapat dilakukan di loket PTSP MAN 2 Kota Makassar dengan menunjukkan{' '}
+                <strong>{isRapor ? 'buku rapor asli' : 'ijazah asli'}</strong>, atau dikirimkan ke alamat melalui konfirmasi WhatsApp.
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -283,7 +313,7 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="lg-tahun" className="block text-xs font-bold text-slate-700 mb-1.5">
                     {isRapor ? 'Tahun Ajaran / Lulus' : 'Tahun Lulus'}{' '}
@@ -299,24 +329,6 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                     placeholder={isRapor ? 'Cth: 2025/2026' : 'Cth: 2024'}
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
                   />
-                </div>
-                <div>
-                  <label htmlFor="lg-lembar" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {isRapor ? 'Jumlah Rangkap' : 'Jumlah Lembar'}{' '}
-                    <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    id="lg-lembar"
-                    value={jumlahLembar}
-                    onChange={(e) => setJumlahLembar(e.target.value)}
-                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
-                  >
-                    {LEMBAR_OPTIONS.map((n) => (
-                      <option key={n} value={n}>
-                        {n} {isRapor ? 'Rangkap' : 'Lembar'}
-                      </option>
-                    ))}
-                  </select>
                 </div>
                 <div>
                   <label htmlFor="lg-kontak" className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -394,39 +406,122 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                 />
               </div>
 
-              <div>
-                <label htmlFor="lg-file" className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Unggah Scan {docLabel} Asli (PDF / JPG / PNG) <span className="text-rose-600">*</span>
-                </label>
-                <label
-                  htmlFor="lg-file"
-                  className="flex flex-col items-center justify-center w-full p-6 border-2 border-dashed border-emerald-300 rounded-2xl bg-emerald-50/40 hover:bg-emerald-50 cursor-pointer transition-colors"
-                >
-                  <CloudUpload className="w-8 h-8 text-emerald-700 mb-2" />
-                  <span className={`text-xs font-bold text-center ${fileError ? 'text-rose-700' : 'text-slate-800'}`}>
-                    {file
-                      ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`
-                      : fileError || `Klik untuk memilih scan ${docLabel.toLowerCase()} asli`}
+              {/* Bagian Khusus Pengajuan Legalisasi */}
+              <div className="rounded-2xl border border-amber-200 bg-amber-50/35 p-5 sm:p-6 space-y-5">
+                <div className="flex items-center gap-2.5 pb-3 border-b border-amber-200/80">
+                  <span className="w-8 h-8 rounded-xl bg-amber-600 text-white flex items-center justify-center shrink-0">
+                    <UserRound className="w-4 h-4" />
                   </span>
-                  <span className="text-[11px] text-slate-500 mt-1">
-                    Format PDF / JPG / PNG · Maksimal 500 KB
-                  </span>
-                  <input
-                    ref={fileInputRef}
-                    id="lg-file"
-                    type="file"
-                    accept=".pdf,image/*"
-                    onChange={handleFileChange}
-                    className="sr-only"
-                  />
-                </label>
+                  <h2 className="text-xs sm:text-sm font-extrabold text-amber-950 tracking-wide uppercase">
+                    Pengajuan Legalisasi
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-start">
+                  <div>
+                    <label htmlFor="lg-lembar" className="block text-xs font-bold text-amber-950 mb-1.5">
+                      Jumlah Rangkap Legalisasi <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      id="lg-lembar"
+                      required
+                      value={jumlahRangkap}
+                      onChange={(e) => setJumlahRangkap(e.target.value)}
+                      className="w-full px-4 py-2.5 border border-amber-300 rounded-xl text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    >
+                      <option value="">Pilih Jumlah Rangkap</option>
+                      {RANGKAP_OPTIONS.map((n) => (
+                        <option key={n} value={n}>
+                          {n} Rangkap
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="lg-mekanisme" className="block text-xs font-bold text-amber-950 mb-1.5">
+                      Mekanisme Pengambilan Berkas <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      id="lg-mekanisme"
+                      required
+                      value={mekanismePengambilan}
+                      onChange={(e) => handleMekanismeChange(e.target.value)}
+                      className="w-full px-4 py-2.5 border border-amber-300 rounded-xl text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    >
+                      {LEGALISASI_MEKANISME_OPTIONS.map((opt) => (
+                        <option key={opt} value={opt}>
+                          {opt}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="flex items-start gap-1.5 text-[11px] text-amber-900/85 mt-1.5 leading-snug">
+                      <Info className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                      <span>
+                        {isKurir
+                          ? 'Mohon isi alamat lengkap pengiriman di bawah. Biaya kurir/ekspedisi akan dikonfirmasi melalui WhatsApp.'
+                          : 'Pengambilan dilakukan di loket PTSP MAN 2 Kota Makassar dengan menunjukkan dokumen asli.'}
+                      </span>
+                    </p>
+                  </div>
+                </div>
+
+                {isKurir && (
+                  <div>
+                    <label htmlFor="lg-alamat-kirim" className="block text-xs font-bold text-amber-950 mb-1.5">
+                      Alamat Lengkap Pengiriman <span className="text-rose-600">*</span>
+                    </label>
+                    <textarea
+                      id="lg-alamat-kirim"
+                      rows={3}
+                      required
+                      maxLength={FIELD_LIMITS.alamat}
+                      value={alamatPengiriman}
+                      onChange={(e) => setAlamatPengiriman(e.target.value)}
+                      placeholder="Masukkan alamat lengkap penerima (nama jalan, nomor rumah, RT/RW, kelurahan, kecamatan, kota/kabupaten, kode pos)"
+                      className="w-full px-4 py-2.5 border border-amber-300 rounded-xl text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+                    />
+                  </div>
+                )}
+
+                <div>
+                  <label htmlFor="lg-file" className="flex items-center gap-1.5 text-xs font-bold text-amber-950 mb-2">
+                    <FileUp className="w-3.5 h-3.5 text-amber-700 shrink-0" />
+                    <span>Upload Scan {docLabel}</span>
+                    <span className="text-rose-600">*</span>
+                  </label>
+                  <label
+                    htmlFor="lg-file"
+                    className="flex flex-col items-center justify-center w-full px-5 py-7 border-2 border-dashed border-amber-400 rounded-2xl bg-white hover:bg-amber-50/60 cursor-pointer transition-colors"
+                  >
+                    <span className="w-12 h-12 rounded-full bg-amber-600 text-white flex items-center justify-center mb-3">
+                      <CloudUpload className="w-6 h-6" />
+                    </span>
+                    <span className={`text-xs sm:text-sm font-bold text-center ${fileError ? 'text-rose-700' : 'text-slate-800'}`}>
+                      {file
+                        ? `${file.name} (${Math.max(1, Math.round(file.size / 1024))} KB)`
+                        : fileError || `No file chosen — Klik untuk memilih file scan ${docLabel.toLowerCase()} (PDF / JPG / PNG)`}
+                    </span>
+                    <span className="text-[11px] text-amber-900/80 text-center mt-1">
+                      Pastikan scan {docLabel.toLowerCase()} asli/terlegalisir terlihat jelas dan tidak terpotong. (Maks. 500 KB)
+                    </span>
+                    <input
+                      ref={fileInputRef}
+                      id="lg-file"
+                      type="file"
+                      accept=".pdf,image/*"
+                      onChange={handleFileChange}
+                      className="sr-only"
+                    />
+                  </label>
+                </div>
               </div>
 
               <div className="pt-2 flex flex-col sm:flex-row gap-3">
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 text-sm cursor-pointer"
+                  className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 text-sm cursor-pointer shadow-sm"
                 >
                   {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
                   {submitting ? 'Mengirim...' : `Ajukan Legalisasi ${docLabel}`}
@@ -434,7 +529,7 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                 <button
                   type="button"
                   onClick={onBack}
-                  className="px-6 py-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-xl transition-colors text-sm cursor-pointer"
+                  className="px-6 py-3 bg-white hover:bg-emerald-50 text-slate-700 border border-emerald-200 font-semibold rounded-xl transition-colors text-sm cursor-pointer"
                 >
                   Kembali
                 </button>

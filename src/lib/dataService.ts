@@ -19,8 +19,10 @@ import {
   LetterRequest,
   OperationType,
   RequestStatus,
+  RiwayatDisposisiEntry,
   RiwayatEntry,
   StaffMember,
+  StaffProfile,
   StaffRole,
   TrackingKategori,
   TrackingRecord,
@@ -30,12 +32,15 @@ import { db, handleFirestoreError } from './firebase';
 import {
   computeNextTrackingStages,
   emailToStaffId,
+  formatJenisLower,
+  getLegalisasiStageText,
   getTanggalJamSekarangIndo,
   getWaLast4,
   isLegalisasiJenis,
   maskApplicantName,
   normalizeTrackingCode,
   normalizeTtdConfig,
+  parseLegalisasiMeta,
   truncate,
 } from './letterLogic';
 
@@ -101,6 +106,101 @@ export async function deleteStaffMember(id: string): Promise<void> {
     await deleteDoc(doc(db, 'staff', id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// ==================== STAFF PROFILES ====================
+export async function getStaffProfileByEmail(email: string): Promise<StaffProfile | null> {
+  const staffId = emailToStaffId(email);
+  if (!staffId) return null;
+  const path = `profiles/${staffId}`;
+  try {
+    const snap = await getDoc(doc(db, 'profiles', staffId));
+    if (!snap.exists()) return null;
+    return { ...(snap.data() as StaffProfile), id: snap.id };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribeStaffProfiles(
+  onData: (items: StaffProfile[]) => void,
+  onError: (err: unknown) => void
+) {
+  const path = 'profiles';
+  const q = query(collection(db, path), limit(100));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const list = snap.docs.map((d) => ({ ...(d.data() as StaffProfile), id: d.id }));
+      onData(list);
+    },
+    (error) => {
+      onError(error);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function saveStaffProfile(
+  profile: Omit<StaffProfile, 'createdAt' | 'updatedAt'>
+): Promise<StaffProfile> {
+  const cleanEmail = truncate(profile.email.toLowerCase(), FIELD_LIMITS.email);
+  const id = emailToStaffId(cleanEmail);
+  const path = `profiles/${id}`;
+  const cleanTanggalLahir = /^\d{4}-\d{2}-\d{2}$/.test(String(profile.tanggalLahir || '').trim())
+    ? String(profile.tanggalLahir).trim()
+    : '';
+  const cleanGender: StaffProfile['jenisKelamin'] =
+    profile.jenisKelamin === 'Laki-laki' || profile.jenisKelamin === 'Perempuan'
+      ? profile.jenisKelamin
+      : '';
+  const fields = {
+    namaLengkap: truncate(profile.namaLengkap, FIELD_LIMITS.nama),
+    nip: truncate(profile.nip, FIELD_LIMITS.kepalaNip),
+    jabatan: truncate(profile.jabatan, FIELD_LIMITS.jabatan),
+    unitKerja: truncate(profile.unitKerja, FIELD_LIMITS.unitKerja),
+    pangkatGolongan: truncate(profile.pangkatGolongan, FIELD_LIMITS.kepalaPangkat),
+    jenisKelamin: cleanGender,
+    tempatLahir: truncate(profile.tempatLahir, FIELD_LIMITS.tempatLahir),
+    tanggalLahir: cleanTanggalLahir,
+    noHp: truncate(profile.noHp, FIELD_LIMITS.kontak),
+    alamat: truncate(profile.alamat, FIELD_LIMITS.alamat),
+  };
+
+  try {
+    const ref = doc(db, 'profiles', id);
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        ...fields,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        id,
+        email: cleanEmail,
+        ...fields,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return {
+      id,
+      email: cleanEmail,
+      ...fields,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStaffProfile(id: string): Promise<void> {
+  const path = `profiles/${id}`;
+  try {
+    await deleteDoc(doc(db, 'profiles', id));
+  } catch {
+    // Non-fatal cleanup when deleting staff account
   }
 }
 
@@ -213,6 +313,7 @@ export async function updateLetterTindakLanjut(
     balasanAdminPesan?: string;
     balasanAdminTanggal?: string;
     riwayat: RiwayatEntry[];
+    riwayat_disposisi?: RiwayatDisposisiEntry[];
   },
   isAdmin: boolean
 ): Promise<void> {
@@ -231,6 +332,16 @@ export async function updateLetterTindakLanjut(
     updatedAt: serverTimestamp(),
   };
 
+  if (changes.riwayat_disposisi !== undefined) {
+    payload.riwayat_disposisi = changes.riwayat_disposisi.slice(-20).map((d) => ({
+      namaLengkap: truncate(d.namaLengkap, FIELD_LIMITS.nama),
+      jabatan: truncate(d.jabatan, FIELD_LIMITS.jabatan),
+      tujuan: truncate(d.tujuan, FIELD_LIMITS.tujuan),
+      catatan: truncate(d.catatan, FIELD_LIMITS.catatan),
+      waktu: truncate(d.waktu, FIELD_LIMITS.tanggal),
+      timestamp: typeof d.timestamp === 'number' && Number.isFinite(d.timestamp) ? d.timestamp : Date.now(),
+    }));
+  }
   if (changes.tujuan !== undefined) {
     payload.tujuan = truncate(changes.tujuan, FIELD_LIMITS.tujuan);
   }
@@ -267,7 +378,10 @@ export async function createLetterRequest(
   req: Omit<LetterRequest, 'createdAt' | 'updatedAt'>
 ): Promise<void> {
   const path = `requests/${req.id}`;
-  const payload = {
+  const isLegalisasi = isLegalisasiJenis(req.jenis);
+  const legMeta = isLegalisasi ? parseLegalisasiMeta(req) : null;
+  const initialReqStatus: RequestStatus = isLegalisasi ? 'Menunggu Verifikasi' : 'Menunggu Diproses';
+  const payload: Record<string, unknown> = {
     id: truncate(req.id, FIELD_LIMITS.id),
     kodeReg: truncate(req.kodeReg, FIELD_LIMITS.kodeReg),
     noUrut: truncate(req.noUrut, FIELD_LIMITS.noUrut),
@@ -304,22 +418,32 @@ export async function createLetterRequest(
     tanggalPengajuan: truncate(req.tanggalPengajuan, FIELD_LIMITS.tanggal),
     tanggalCetak: truncate(req.tanggalCetak, FIELD_LIMITS.tanggal),
     timestamp: req.timestamp,
-    status: 'Menunggu Diproses',
+    status: initialReqStatus,
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (legMeta) {
+    payload.jumlahRangkap = truncate(legMeta.jumlahRangkap, FIELD_LIMITS.jumlahRangkap);
+    payload.mekanismePengambilan = truncate(legMeta.mekanismePengambilan, FIELD_LIMITS.mekanismePengambilan);
+  }
   try {
     await setDoc(doc(db, 'requests', req.id), payload);
+    const jenisLower = formatJenisLower(req.jenis);
     await createTrackingStub({
       kodeReg: req.kodeReg,
       waPhone: req.kontak,
-      kategori: isLegalisasiJenis(req.jenis) ? 'LEGALISIR' : 'KELUAR',
-      jenis: req.jenis,
+      kategori: isLegalisasi ? 'LEGALISIR' : 'KELUAR',
+      jenis: isLegalisasi ? 'Legalisasi Ijazah / Rapor' : req.jenis,
       nama: req.nama,
       tujuan: 'Admin TU',
-      status: 'Menunggu Diproses',
+      status: initialReqStatus,
+      tahap1Label: legMeta
+        ? getLegalisasiStageText(1, legMeta)
+        : `Pemohon telah mengajukan permohonan ${jenisLower}`,
       tanggalPengajuan: req.tanggalPengajuan,
       timestamp: req.timestamp,
+      jumlahRangkap: legMeta?.jumlahRangkap,
+      mekanismePengambilan: legMeta?.mekanismePengambilan,
     });
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
@@ -366,13 +490,33 @@ export async function updateLetterRequestNomor(
   }
 }
 
-export async function updateLetterRequestStatus(id: string, status: RequestStatus): Promise<void> {
+export async function updateLetterRequestStatus(
+  id: string,
+  status: RequestStatus,
+  proof?: {
+    buktiKirimName?: string;
+    buktiKirimType?: string;
+    buktiKirimData?: string;
+    nomorResi?: string;
+  }
+): Promise<void> {
   const path = `requests/${id}`;
+  const payload: Record<string, unknown> = {
+    status,
+    updatedAt: serverTimestamp(),
+  };
+  if (proof) {
+    if (proof.buktiKirimData !== undefined) {
+      payload.buktiKirimData = proof.buktiKirimData;
+      payload.buktiKirimName = truncate(proof.buktiKirimName || '', FIELD_LIMITS.fileName);
+      payload.buktiKirimType = truncate(proof.buktiKirimType || '', FIELD_LIMITS.fileType);
+    }
+    if (proof.nomorResi !== undefined) {
+      payload.nomorResi = truncate(proof.nomorResi, FIELD_LIMITS.nomorResi);
+    }
+  }
   try {
-    await updateDoc(doc(db, 'requests', id), {
-      status,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'requests', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -518,41 +662,55 @@ async function createTrackingStub(params: {
   nama: string;
   tujuan: string;
   status: 'Menunggu Verifikasi' | 'Menunggu Diproses';
+  tahap1Label?: string;
   tanggalPengajuan: string;
   timestamp?: number;
+  jumlahRangkap?: string;
+  mekanismePengambilan?: string;
 }): Promise<void> {
   const code = normalizeTrackingCode(params.kodeReg);
   const last4 = getWaLast4(params.waPhone);
   if (!code || !last4) return;
   const nowTs = params.timestamp || Date.now();
   const updatedWithTime = truncate(getTanggalJamSekarangIndo(new Date(nowTs)), 40);
+  const payload: Record<string, unknown> = {
+    id: code,
+    kodeReg: truncate(code, 64),
+    waLast4: last4,
+    kategori: params.kategori,
+    jenis: truncate(params.jenis, 120),
+    namaInitial: maskApplicantName(params.nama),
+    tujuan: truncate(params.tujuan, 100),
+    status: params.status,
+    tanggalPengajuan: truncate(params.tanggalPengajuan, 40),
+    updatedLabel: updatedWithTime,
+    catatanPublik: '',
+    timestamp: nowTs,
+    tahap1At: updatedWithTime,
+    tahap2At: '',
+    tahap3At: '',
+    tahap4At: '',
+    tahapRiwayat: [
+      {
+        tahap: 1,
+        label: truncate(params.tahap1Label || params.status, 140),
+        waktu: updatedWithTime,
+      },
+    ],
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  if (params.jumlahRangkap) {
+    payload.jumlahRangkap = truncate(params.jumlahRangkap, FIELD_LIMITS.jumlahRangkap);
+  }
+  if (params.mekanismePengambilan) {
+    payload.mekanismePengambilan = truncate(
+      params.mekanismePengambilan,
+      FIELD_LIMITS.mekanismePengambilan
+    );
+  }
   try {
-    await setDoc(doc(db, 'tracking_by_wa', last4, 'items', code), {
-      id: code,
-      kodeReg: truncate(code, 64),
-      waLast4: last4,
-      kategori: params.kategori,
-      jenis: truncate(params.jenis, 120),
-      namaInitial: maskApplicantName(params.nama),
-      tujuan: truncate(params.tujuan, 100),
-      status: params.status,
-      tanggalPengajuan: truncate(params.tanggalPengajuan, 40),
-      updatedLabel: updatedWithTime,
-      catatanPublik: '',
-      timestamp: nowTs,
-      tahap1At: updatedWithTime,
-      tahap2At: '',
-      tahap3At: '',
-      tahapRiwayat: [
-        {
-          tahap: 1,
-          label: truncate(params.status, 140),
-          waktu: updatedWithTime,
-        },
-      ],
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    await setDoc(doc(db, 'tracking_by_wa', last4, 'items', code), payload);
   } catch {
     // Non-fatal: main letter/request submission already succeeded
   }
@@ -585,6 +743,12 @@ export async function syncTrackingStatus(params: {
   updatedLabel: string;
   catatanPublik: string;
   timestamp?: number;
+  jumlahRangkap?: string;
+  mekanismePengambilan?: string;
+  buktiKirimName?: string;
+  buktiKirimType?: string;
+  buktiKirimData?: string;
+  nomorResi?: string;
 }): Promise<void> {
   const code = normalizeTrackingCode(params.kodeReg);
   const last4 = getWaLast4(params.waPhone);
@@ -598,10 +762,41 @@ export async function syncTrackingStatus(params: {
       : getTanggalJamSekarangIndo(new Date(nowTs)),
     40
   );
+  const legMeta =
+    params.kategori === 'LEGALISIR'
+      ? parseLegalisasiMeta({
+          jumlahRangkap: params.jumlahRangkap,
+          mekanismePengambilan: params.mekanismePengambilan,
+        })
+      : null;
+
+  const extraAdminFields: Record<string, unknown> = {};
+  if (params.jumlahRangkap !== undefined) {
+    extraAdminFields.jumlahRangkap = truncate(params.jumlahRangkap, FIELD_LIMITS.jumlahRangkap);
+  }
+  if (params.mekanismePengambilan !== undefined) {
+    extraAdminFields.mekanismePengambilan = truncate(
+      params.mekanismePengambilan,
+      FIELD_LIMITS.mekanismePengambilan
+    );
+  }
+  if (params.buktiKirimData !== undefined) {
+    extraAdminFields.buktiKirimData = params.buktiKirimData;
+    extraAdminFields.buktiKirimName = truncate(params.buktiKirimName || '', FIELD_LIMITS.fileName);
+    extraAdminFields.buktiKirimType = truncate(params.buktiKirimType || '', FIELD_LIMITS.fileType);
+  }
+  if (params.nomorResi !== undefined) {
+    extraAdminFields.nomorResi = truncate(params.nomorResi, FIELD_LIMITS.nomorResi);
+  }
+
   try {
     const existing = await getDoc(ref);
     const initialStatus =
-      params.kategori === 'MASUK' ? 'Menunggu Verifikasi' : 'Menunggu Diproses';
+      params.kategori === 'MASUK'
+        ? 'Menunggu Verifikasi'
+        : legMeta
+          ? getLegalisasiStageText(1, legMeta)
+          : `Pemohon telah mengajukan permohonan ${formatJenisLower(params.jenis)}`;
     if (existing.exists()) {
       const existingData = existing.data() as Partial<TrackingRecord>;
       const stages = computeNextTrackingStages({
@@ -609,6 +804,7 @@ export async function syncTrackingStatus(params: {
         status: params.status,
         waktu: finalUpdatedLabel,
         initialLabel: initialStatus,
+        kategori: params.kategori,
       });
       await updateDoc(ref, {
         tujuan: truncate(params.tujuan, 100),
@@ -619,21 +815,26 @@ export async function syncTrackingStatus(params: {
         tahap1At: stages.tahap1At,
         tahap2At: stages.tahap2At,
         tahap3At: stages.tahap3At,
+        tahap4At: stages.tahap4At,
         tahapRiwayat: stages.tahapRiwayat,
+        ...extraAdminFields,
         updatedAt: serverTimestamp(),
       });
     } else {
       const seedStatus =
-        params.status === 'Menunggu Verifikasi' || params.status === 'Menunggu Diproses'
-          ? params.status
-          : initialStatus;
+        params.kategori === 'MASUK' || params.kategori === 'LEGALISIR'
+          ? 'Menunggu Verifikasi'
+          : 'Menunggu Diproses';
       const tahap1Seed = truncate(params.tanggalPengajuan || finalUpdatedLabel, 40);
-      await setDoc(ref, {
+      const createDoc: Record<string, unknown> = {
         id: code,
         kodeReg: truncate(code, 64),
         waLast4: last4,
         kategori: params.kategori,
-        jenis: truncate(params.jenis, 120),
+        jenis: truncate(
+          params.kategori === 'LEGALISIR' ? 'Legalisasi Ijazah / Rapor' : params.jenis,
+          120
+        ),
         namaInitial: maskApplicantName(params.nama),
         tujuan: truncate(params.tujuan, 100),
         status: seedStatus,
@@ -644,30 +845,46 @@ export async function syncTrackingStatus(params: {
         tahap1At: tahap1Seed,
         tahap2At: '',
         tahap3At: '',
+        tahap4At: '',
         tahapRiwayat: [
           {
             tahap: 1,
-            label: truncate(seedStatus, 140),
+            label: truncate(initialStatus, 140),
             waktu: tahap1Seed,
           },
         ],
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
-      });
+      };
+      if (params.jumlahRangkap) {
+        createDoc.jumlahRangkap = truncate(params.jumlahRangkap, FIELD_LIMITS.jumlahRangkap);
+      }
+      if (params.mekanismePengambilan) {
+        createDoc.mekanismePengambilan = truncate(
+          params.mekanismePengambilan,
+          FIELD_LIMITS.mekanismePengambilan
+        );
+      }
+      await setDoc(ref, createDoc);
       if (
-        (params.status !== 'Menunggu Verifikasi' && params.status !== 'Menunggu Diproses') ||
-        params.catatanPublik
+        (params.status !== 'Menunggu Verifikasi' &&
+          params.status !== 'Menunggu Diproses' &&
+          params.status !== initialStatus) ||
+        params.catatanPublik ||
+        Object.keys(extraAdminFields).length > 0
       ) {
         const stages = computeNextTrackingStages({
           existing: {
             tahap1At: tahap1Seed,
             tahap2At: '',
             tahap3At: '',
-            tahapRiwayat: [{ tahap: 1, label: seedStatus, waktu: tahap1Seed }],
+            tahap4At: '',
+            tahapRiwayat: [{ tahap: 1, label: truncate(initialStatus, 140), waktu: tahap1Seed }],
           },
           status: params.status,
           waktu: finalUpdatedLabel,
-          initialLabel: seedStatus,
+          initialLabel: initialStatus,
+          kategori: params.kategori,
         });
         await updateDoc(ref, {
           tujuan: truncate(params.tujuan, 100),
@@ -678,7 +895,9 @@ export async function syncTrackingStatus(params: {
           tahap1At: stages.tahap1At,
           tahap2At: stages.tahap2At,
           tahap3At: stages.tahap3At,
+          tahap4At: stages.tahap4At,
           tahapRiwayat: stages.tahapRiwayat,
+          ...extraAdminFields,
           updatedAt: serverTimestamp(),
         });
       }
