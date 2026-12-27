@@ -9,7 +9,9 @@ import {
   FileText,
   MessageCircle,
   Printer,
+  Save,
   SearchCheck,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import {
@@ -410,6 +412,8 @@ export function TindakLanjutModal({
               <option value="">-- Pilih Aksi --</option>
               {isAdmin ? (
                 <>
+                  <option value="ACC">Setujui / ACC Surat</option>
+                  <option value="DISPOSISI">ACC &amp; Teruskan ke Pejabat Lain</option>
                   <option value="BALAS_SELESAI">Balas Admin (Tandai Selesai)</option>
                   <option value="TOLAK">Tolak / Kembalikan Surat</option>
                 </>
@@ -421,15 +425,10 @@ export function TindakLanjutModal({
                 </>
               ) : (
                 <option value="" disabled>
-                  Hanya Kepala / Wakil Kepala Madrasah
+                  Hanya Admin / Kepala / Wakil Kepala Madrasah
                 </option>
               )}
             </select>
-            {isAdmin && (
-              <p className="text-[11px] text-amber-700 mt-1.5">
-                Formulir disposisi surat hanya dapat diakses oleh Kepala Madrasah dan Wakil Kepala Madrasah.
-              </p>
-            )}
           </div>
 
           {aksi === 'DISPOSISI' && (
@@ -839,11 +838,15 @@ export function ArsipNomorModal({
 // ==================== LEMBAR DISPOSISI PDF MODAL ====================
 export function LembarDisposisiModal({
   letter,
+  canSave = false,
   onClose,
+  onSave,
   onDownload,
 }: {
   letter: IncomingLetter | null;
+  canSave?: boolean;
   onClose: () => void;
+  onSave?: (letter: IncomingLetter, options: LembarDisposisiOptions) => Promise<void>;
   onDownload: (letter: IncomingLetter, options: LembarDisposisiOptions) => Promise<void>;
 }) {
   const [opts, setOpts] = useState<LembarDisposisiOptions>({
@@ -856,6 +859,7 @@ export function LembarDisposisiModal({
     petunjukLainnya: '',
     catatan: '',
   });
+  const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
 
   useEffect(() => {
@@ -865,7 +869,11 @@ export function LembarDisposisiModal({
 
   if (!letter) return null;
 
+  const savedInfo = letter.lembarDisposisi;
+  const isReadOnly = !canSave && Boolean(savedInfo);
+
   const toggleItem = (field: 'kepada' | 'petunjuk', value: string) => {
+    if (isReadOnly) return;
     setOpts((prev) => {
       const exists = prev[field].includes(value);
       return {
@@ -873,6 +881,17 @@ export function LembarDisposisiModal({
         [field]: exists ? prev[field].filter((v) => v !== value) : [...prev[field], value],
       };
     });
+  };
+
+  const handleSave = async () => {
+    if (!canSave || !onSave) return;
+    setSaving(true);
+    try {
+      await onSave(letter, opts);
+      onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   const handleDownload = async () => {
@@ -897,7 +916,7 @@ export function LembarDisposisiModal({
           <div>
             <h2 id="lembar-disp-title" className="text-base sm:text-lg font-extrabold flex items-center gap-2">
               <Printer className="w-5 h-5 text-lime-200" />
-              Cetak Lembar Disposisi
+              {isReadOnly ? 'Lihat Lembar Disposisi' : 'Lembar Disposisi'}
             </h2>
             <p className="text-xs text-emerald-100/80 font-mono mt-0.5">
               No. Agenda: {letter.nomorMadrasah || letter.noSurat} · {letter.pengirim}
@@ -914,6 +933,26 @@ export function LembarDisposisiModal({
         </div>
 
         <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5 text-xs">
+          {savedInfo && (
+            <div className="flex items-start gap-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-emerald-950">
+              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              <div className="leading-relaxed">
+                <strong>Lembar Disposisi tersimpan</strong> oleh{' '}
+                <strong>{savedInfo.disimpanOleh}</strong> ({savedInfo.disimpanJabatan}) pada{' '}
+                <span className="font-mono">{savedInfo.disimpanWaktu}</span>.
+              </div>
+            </div>
+          )}
+
+          {isReadOnly && (
+            <div className="flex items-start gap-2 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-amber-900">
+              <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+              <span>
+                Mode lihat saja. Anda dapat meninjau isi lembar disposisi yang disimpan Kepala Madrasah/Admin dan mengunduhnya sebagai PDF.
+              </span>
+            </div>
+          )}
+
           {/* Status / Sifat / Lampiran */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
             <div>
@@ -922,11 +961,12 @@ export function LembarDisposisiModal({
               </label>
               <select
                 id="disp-status"
+                disabled={isReadOnly}
                 value={opts.statusSurat}
                 onChange={(e) =>
                   setOpts((p) => ({ ...p, statusSurat: e.target.value as DisposisiStatusSurat }))
                 }
-                className="w-full px-3 py-2 field-input rounded-lg bg-white text-xs"
+                className="w-full px-3 py-2 field-input rounded-lg bg-white text-xs disabled:bg-slate-100 disabled:text-slate-600"
               >
                 <option value="Asli">Asli</option>
                 <option value="Tembusan">Tembusan</option>
@@ -939,11 +979,12 @@ export function LembarDisposisiModal({
               </label>
               <select
                 id="disp-sifat"
+                disabled={isReadOnly}
                 value={opts.sifatSurat}
                 onChange={(e) =>
                   setOpts((p) => ({ ...p, sifatSurat: e.target.value as DisposisiSifatSurat }))
                 }
-                className="w-full px-3 py-2 field-input rounded-lg bg-white text-xs"
+                className="w-full px-3 py-2 field-input rounded-lg bg-white text-xs disabled:bg-slate-100 disabled:text-slate-600"
               >
                 <option value="Biasa">Biasa</option>
                 <option value="Penting">Penting</option>
@@ -958,10 +999,11 @@ export function LembarDisposisiModal({
               <input
                 id="disp-lampiran"
                 type="text"
+                disabled={isReadOnly}
                 value={opts.lampiran}
                 onChange={(e) => setOpts((p) => ({ ...p, lampiran: e.target.value }))}
                 placeholder="Cth: 1 Berkas atau -"
-                className="w-full px-3 py-2 field-input rounded-lg text-xs"
+                className="w-full px-3 py-2 field-input rounded-lg text-xs disabled:bg-slate-100 disabled:text-slate-600"
               />
             </div>
           </div>
@@ -974,12 +1016,16 @@ export function LembarDisposisiModal({
               </div>
               <div className="space-y-1.5">
                 {DISPOSISI_KEPADA_LIST.map((item) => (
-                  <label key={item} className="flex items-center gap-2 cursor-pointer text-slate-700">
+                  <label
+                    key={item}
+                    className={`flex items-center gap-2 text-slate-700 ${isReadOnly ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
+                  >
                     <input
                       type="checkbox"
+                      disabled={isReadOnly}
                       checked={opts.kepada.includes(item)}
                       onChange={() => toggleItem('kepada', item)}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:accent-emerald-600"
                     />
                     <span>{item}</span>
                   </label>
@@ -987,10 +1033,11 @@ export function LembarDisposisiModal({
               </div>
               <input
                 type="text"
+                disabled={isReadOnly}
                 value={opts.kepadaLainnya}
                 onChange={(e) => setOpts((p) => ({ ...p, kepadaLainnya: e.target.value }))}
                 placeholder="Tujuan lainnya (opsional)"
-                className="w-full px-3 py-1.5 field-input rounded-lg text-xs mt-1"
+                className="w-full px-3 py-1.5 field-input rounded-lg text-xs mt-1 disabled:bg-slate-100 disabled:text-slate-600"
               />
             </div>
 
@@ -1001,12 +1048,16 @@ export function LembarDisposisiModal({
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5">
                 {[...PETUNJUK_LEFT_LIST, ...PETUNJUK_RIGHT_LIST].map((item) => (
-                  <label key={item} className="flex items-center gap-2 cursor-pointer text-slate-700">
+                  <label
+                    key={item}
+                    className={`flex items-center gap-2 text-slate-700 ${isReadOnly ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
+                  >
                     <input
                       type="checkbox"
+                      disabled={isReadOnly}
                       checked={opts.petunjuk.includes(item)}
                       onChange={() => toggleItem('petunjuk', item)}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
+                      className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:accent-emerald-600"
                     />
                     <span>{item}</span>
                   </label>
@@ -1014,10 +1065,11 @@ export function LembarDisposisiModal({
               </div>
               <input
                 type="text"
+                disabled={isReadOnly}
                 value={opts.petunjukLainnya}
                 onChange={(e) => setOpts((p) => ({ ...p, petunjukLainnya: e.target.value }))}
                 placeholder="Petunjuk lainnya (opsional)"
-                className="w-full px-3 py-1.5 field-input rounded-lg text-xs mt-1"
+                className="w-full px-3 py-1.5 field-input rounded-lg text-xs mt-1 disabled:bg-slate-100 disabled:text-slate-600"
               />
             </div>
           </div>
@@ -1030,10 +1082,11 @@ export function LembarDisposisiModal({
             <textarea
               id="disp-catatan"
               rows={3}
+              disabled={isReadOnly}
               value={opts.catatan}
               onChange={(e) => setOpts((p) => ({ ...p, catatan: e.target.value }))}
               placeholder="Catatan tambahan pada lembar disposisi..."
-              className="w-full px-3.5 py-2.5 field-input rounded-xl text-xs"
+              className="w-full px-3.5 py-2.5 field-input rounded-xl text-xs disabled:bg-slate-100 disabled:text-slate-600"
             />
           </div>
 
@@ -1048,11 +1101,22 @@ export function LembarDisposisiModal({
             onClick={onClose}
             className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer"
           >
-            Batal
+            {isReadOnly ? 'Tutup' : 'Batal'}
           </button>
+          {canSave && onSave && (
+            <button
+              type="button"
+              disabled={saving || downloading}
+              onClick={handleSave}
+              className="inline-flex items-center gap-1.5 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-xs font-bold rounded-lg cursor-pointer"
+            >
+              <Save className="w-3.5 h-3.5" />
+              {saving ? 'Menyimpan...' : 'Simpan Lembar Disposisi'}
+            </button>
+          )}
           <button
             type="button"
-            disabled={downloading}
+            disabled={downloading || saving}
             onClick={handleDownload}
             className="inline-flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs font-bold rounded-lg cursor-pointer"
           >

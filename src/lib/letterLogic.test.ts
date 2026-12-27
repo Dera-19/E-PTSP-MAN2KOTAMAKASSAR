@@ -425,7 +425,7 @@ test('getTrackingStageNumber and computeNextTrackingStages support 4-stage KELUA
   );
 });
 
-test('disposition RBAC restricts form strictly to Kepala Madrasah and Wakil Kepala Madrasah', () => {
+test('disposition RBAC grants access to Admin, Kepala Madrasah, and Wakil Kepala Madrasah', () => {
   assert.equal(isKepalaMadrasahRole('pejabat', 'Kepala Madrasah'), true);
   assert.equal(isKepalaMadrasahRole('pejabat', 'Wakil Kepala Madrasah Humas'), false);
   assert.equal(isKepalaMadrasahRole('pejabat', 'Kepala Tata Usaha'), false);
@@ -434,10 +434,12 @@ test('disposition RBAC restricts form strictly to Kepala Madrasah and Wakil Kepa
   assert.equal(isDispositionAuthorized('pejabat', 'Kepala Madrasah'), true);
   assert.equal(isDispositionAuthorized('pejabat', 'Wakil Kepala Madrasah Kesiswaan'), true);
   assert.equal(isDispositionAuthorized('pejabat', 'Wakamad Humas'), true);
-  assert.equal(isDispositionAuthorized('admin', 'Admin PTSP'), false);
+  assert.equal(isDispositionAuthorized('admin', 'Admin PTSP'), true);
+  assert.equal(isDispositionAuthorized('admin', 'Admin TU'), true);
   assert.equal(isDispositionAuthorized('pejabat', 'Kepala Tata Usaha'), false);
   assert.equal(isDispositionAuthorized('pejabat', 'Staf Kurikulum'), false);
 
+  assert.equal(getDispositionRoleLabel('Admin TU', 'admin'), 'Admin PTSP');
   assert.equal(getDispositionRoleLabel('Kepala Madrasah'), 'Kepala Madrasah');
   assert.equal(getDispositionRoleLabel('Wakil Kepala Madrasah Humas'), 'Wakil Kepala Madrasah Humas');
   assert.equal(getDispositionRoleLabel('Wakamad Kurikulum'), 'Wakil Kepala Madrasah');
@@ -479,6 +481,28 @@ test('disposition RBAC restricts form strictly to Kepala Madrasah and Wakil Kepa
     true
   );
   assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Admin TU' }, 'Kepala Tata Usaha'), false);
+
+  // Saved lembarDisposisi.kepada routes letter to matching Wakil Kepala Madrasah account
+  const withSavedLembar = {
+    ...baseLetter,
+    tujuan: 'Admin TU',
+    lembarDisposisi: {
+      statusSurat: 'Asli' as const,
+      sifatSurat: 'Segera' as const,
+      lampiran: '1 Berkas',
+      kepada: ['Waka Humas'],
+      kepadaLainnya: '',
+      petunjuk: ['Setuju', 'Selesaikan'],
+      petunjukLainnya: '',
+      catatan: 'Harap segera ditindaklanjuti',
+      disimpanOleh: 'Dr. Hj. Darmawati',
+      disimpanJabatan: 'Kepala Madrasah',
+      disimpanWaktu: '27 Desember 2026, 10.00 WITA',
+      timestamp: 2000,
+    },
+  };
+  assert.equal(isSuratForPejabat(withSavedLembar, 'Wakil Kepala Madrasah Humas'), true);
+  assert.equal(isSuratForPejabat(withSavedLembar, 'Wakil Kepala Madrasah Sarpras'), false);
 
   // Status label reflects 'Telah Didisposisikan' clearly while keeping PERLU_BALASAN code
   const rek = getStatusRekapanSuratMasuk({

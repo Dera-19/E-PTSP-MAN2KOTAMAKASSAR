@@ -36,6 +36,7 @@ import {
   getStaffMemberByEmail,
   getStaffProfileByEmail,
   saveCustomTemplate,
+  saveLembarDisposisi,
   saveStaffProfile,
   saveTtdConfig,
   subscribeIncomingLetters,
@@ -70,6 +71,7 @@ import {
   getTanggalJamSekarangIndo,
   hasAtasanAcc,
   isDispositionAuthorized,
+  isKepalaMadrasahRole,
   isLegalisasiJenis,
   isRequestDone,
   isSuratForPejabat,
@@ -148,7 +150,7 @@ function EptspApp() {
   const [detailLetterId, setDetailLetterId] = useState<string | null>(null);
   const [rekapanOpen, setRekapanOpen] = useState(false);
   const [arsipOpen, setArsipOpen] = useState(false);
-  const [disposisiTarget, setDisposisiTarget] = useState<IncomingLetter | null>(null);
+  const [disposisiTargetId, setDisposisiTargetId] = useState<string | null>(null);
   const [proofModalTarget, setProofModalTarget] = useState<LetterRequest | null>(null);
   const [trackingWaPrefill, setTrackingWaPrefill] = useState('');
 
@@ -232,10 +234,17 @@ function EptspApp() {
   const isAdmin = staffRole === 'admin';
   const isPejabat = staffRole === 'pejabat';
   const canDispose = Boolean(session && isDispositionAuthorized(staffRole || 'unauthorized', session.staffName));
+  const canSaveLembarDisposisi = Boolean(
+    isAdmin || (session && isKepalaMadrasahRole(staffRole || 'unauthorized', session.staffName))
+  );
 
   const detailLetter = useMemo(
     () => (detailLetterId ? letters.find((l) => l.id === detailLetterId) || null : null),
     [detailLetterId, letters]
+  );
+  const disposisiTarget = useMemo(
+    () => (disposisiTargetId ? letters.find((l) => l.id === disposisiTargetId) || null : null),
+    [disposisiTargetId, letters]
   );
   const previewDocLetter = useMemo(
     () => (previewDoc?.letterId ? letters.find((l) => l.id === previewDoc.letterId) || null : null),
@@ -526,10 +535,10 @@ function EptspApp() {
 
     if (aksi === 'DISPOSISI') {
       if (!canDispose) {
-        addToast('Hanya Kepala Madrasah dan Wakil Kepala Madrasah yang dapat mendisposisikan surat.', 'error');
+        addToast('Hanya Admin, Kepala Madrasah, dan Wakil Kepala Madrasah yang dapat mendisposisikan surat.', 'error');
         return;
       }
-      const jabatan = getDispositionRoleLabel(session.staffName);
+      const jabatan = getDispositionRoleLabel(session.staffName, session.role);
       nextTujuan = tujuan || 'Admin TU';
       nextStatus = 'Telah Didisposisikan';
       nextNote = catatan;
@@ -567,17 +576,17 @@ function EptspApp() {
       );
     } else if (aksi === 'ACC') {
       if (!canDispose) {
-        addToast('Hanya Kepala Madrasah dan Wakil Kepala Madrasah yang dapat memberikan ACC.', 'error');
+        addToast('Hanya Admin, Kepala Madrasah, dan Wakil Kepala Madrasah yang dapat memberikan ACC.', 'error');
         return;
       }
-      nextTujuan = 'Admin TU';
+      nextTujuan = isAdmin ? letter.tujuan : 'Admin TU';
       nextStatus = `Disetujui (${namaLengkap})`;
       nextNote = catatan;
       riwayat.push({ oleh: namaLengkap, aksi: 'ACC / Disetujui', ke: 'Admin TU', catatan, tanggal: tgl });
       await updateLetterTindakLanjut(
         letter.id,
         {
-          tujuan: nextTujuan,
+          ...(isAdmin ? {} : { tujuan: nextTujuan }),
           status: nextStatus,
           keputusanStatus: 'DISETUJUI',
           keputusanOleh: namaLengkap,
@@ -595,7 +604,7 @@ function EptspApp() {
       await updateLetterTindakLanjut(
         letter.id,
         {
-          ...(canDispose ? { tujuan: 'Admin TU' } : {}),
+          ...(!isAdmin && canDispose ? { tujuan: 'Admin TU' } : {}),
           status: nextStatus,
           keputusanStatus: 'DITOLAK',
           keputusanOleh: isAdmin ? oleh : namaLengkap,
@@ -650,6 +659,30 @@ function EptspApp() {
       aksi === 'DISPOSISI'
         ? 'Disposisi tersimpan. Status surat otomatis berubah menjadi Telah Didisposisikan.'
         : 'Tindak lanjut berhasil disimpan.',
+      'success'
+    );
+  };
+
+  const handleSaveLembarDisposisi = async (
+    letter: IncomingLetter,
+    opts: LembarDisposisiOptions
+  ) => {
+    if (!session || !canSaveLembarDisposisi) {
+      addToast('Hanya Kepala Madrasah dan Admin yang dapat menyimpan lembar disposisi.', 'error');
+      return;
+    }
+    const nowTs = Date.now();
+    const namaLengkap = (myProfile?.namaLengkap || session.displayName || session.staffName).trim();
+    const jabatan = getDispositionRoleLabel(session.staffName, session.role);
+    await saveLembarDisposisi(letter.id, {
+      ...opts,
+      disimpanOleh: namaLengkap,
+      disimpanJabatan: jabatan,
+      disimpanWaktu: getTanggalJamSekarangIndo(new Date(nowTs)),
+      timestamp: nowTs,
+    });
+    addToast(
+      'Lembar disposisi berhasil disimpan dan dapat dilihat oleh Wakil Kepala Madrasah.',
       'success'
     );
   };
@@ -1058,7 +1091,7 @@ function EptspApp() {
                 setTindakLanjutTarget({ letter, preset })
               }
               onOpenRiwayat={(letter) => setDetailLetterId(letter.id)}
-              onPrintDisposisi={(letter) => setDisposisiTarget(letter)}
+              onPrintDisposisi={(letter) => setDisposisiTargetId(letter.id)}
               onOpenRekapan={() => setRekapanOpen(true)}
               onExportCSV={() => exportIncomingCSV(letters)}
               onExportPDF={() => exportIncomingPDF(letters)}
@@ -1155,7 +1188,7 @@ function EptspApp() {
                 setTindakLanjutTarget({ letter, preset: '' })
               }
               onOpenRiwayat={(letter) => setDetailLetterId(letter.id)}
-              onPrintDisposisi={(letter) => setDisposisiTarget(letter)}
+              onPrintDisposisi={(letter) => setDisposisiTargetId(letter.id)}
             />
           )}
 
@@ -1214,6 +1247,7 @@ function EptspApp() {
         canDispose={canDispose}
         onClose={() => setDetailLetterId(null)}
         onOpenDisposisi={(letter) => setTindakLanjutTarget({ letter, preset: 'DISPOSISI' })}
+        onOpenLembarDisposisi={(letter) => setDisposisiTargetId(letter.id)}
       />
 
       <TindakLanjutModal
@@ -1233,7 +1267,7 @@ function EptspApp() {
         onClose={() => setRekapanOpen(false)}
         onExportCSV={() => exportIncomingCSV(letters)}
         onExportPDF={() => exportIncomingPDF(letters)}
-        onPrintDisposisi={(letter) => setDisposisiTarget(letter)}
+        onPrintDisposisi={(letter) => setDisposisiTargetId(letter.id)}
         onExportBatchDisposisi={async (filteredLetters) => {
           await exportBatchLembarDisposisiPDF(filteredLetters);
           addToast(`PDF ${filteredLetters.length} Lembar Disposisi berhasil diunduh.`, 'success');
@@ -1242,7 +1276,9 @@ function EptspApp() {
 
       <LembarDisposisiModal
         letter={disposisiTarget}
-        onClose={() => setDisposisiTarget(null)}
+        canSave={canSaveLembarDisposisi}
+        onClose={() => setDisposisiTargetId(null)}
+        onSave={handleSaveLembarDisposisi}
         onDownload={async (letter: IncomingLetter, opts: LembarDisposisiOptions) => {
           await exportLembarDisposisiPDF(letter, opts);
           addToast(`Lembar Disposisi ${letter.noSurat} berhasil diunduh.`, 'success');

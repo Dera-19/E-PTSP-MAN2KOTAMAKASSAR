@@ -66,6 +66,10 @@
         "balasanAdminTanggal": { "type": "string", "maxLength": 40 },
         "riwayat": { "type": "array", "description": "Bounded general activity history up to 20 entries" },
         "riwayat_disposisi": { "type": "array", "description": "Bounded leadership disposition log (namaLengkap, jabatan, tujuan, catatan, waktu, timestamp) up to 20 entries" },
+        "lembarDisposisi": {
+          "type": "object",
+          "description": "Saved Lembar Disposisi form filled by Kepala Madrasah or Admin, readable by Wakil Kepala Madrasah and staff"
+        },
         "noUrut": { "type": "string", "maxLength": 12 },
         "kodeKlasifikasi": { "type": "string", "maxLength": 30 },
         "bulanTahun": { "type": "string", "maxLength": 12 },

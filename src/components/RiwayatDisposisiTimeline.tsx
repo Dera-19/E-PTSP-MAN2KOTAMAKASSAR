@@ -1,4 +1,4 @@
-import { Clock, Gavel, History, ShieldCheck, UserCheck, X } from 'lucide-react';
+import { CheckCircle2, Clock, Gavel, History, Printer, ShieldCheck, UserCheck, X } from 'lucide-react';
 import { IncomingLetter, RiwayatDisposisiEntry } from '../types';
 import { formatRiwayatDisposisiLine, getStatusRekapanSuratMasuk } from '../lib/letterLogic';
 
@@ -85,11 +85,13 @@ export function RiwayatDisposisiModal({
   canDispose,
   onClose,
   onOpenDisposisi,
+  onOpenLembarDisposisi,
 }: {
   letter: IncomingLetter | null;
   canDispose: boolean;
   onClose: () => void;
   onOpenDisposisi?: (letter: IncomingLetter) => void;
+  onOpenLembarDisposisi?: (letter: IncomingLetter) => void;
 }) {
   if (!letter) return null;
   const rek = getStatusRekapanSuratMasuk(letter);
@@ -171,8 +173,41 @@ export function RiwayatDisposisiModal({
               <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <span>
                 Mode lihat saja. Formulir disposisi surat hanya dapat diakses dan dikirimkan oleh{' '}
-                <strong>Kepala Madrasah</strong> dan <strong>Wakil Kepala Madrasah</strong>.
+                <strong>Admin</strong>, <strong>Kepala Madrasah</strong>, dan <strong>Wakil Kepala Madrasah</strong>.
               </span>
+            </div>
+          )}
+
+          {/* Saved Lembar Disposisi preview link */}
+          {letter.lembarDisposisi && (
+            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="min-w-0 flex items-start gap-2.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="text-xs leading-relaxed">
+                  <div className="font-bold text-emerald-950">Lembar Disposisi Tersimpan</div>
+                  <div className="text-[11px] text-emerald-800 mt-0.5">
+                    Oleh <strong>{letter.lembarDisposisi.disimpanOleh}</strong> ({letter.lembarDisposisi.disimpanJabatan}) · {letter.lembarDisposisi.disimpanWaktu}
+                  </div>
+                  {letter.lembarDisposisi.kepada.length > 0 && (
+                    <div className="text-[11px] text-emerald-900 mt-1">
+                      Kepada: <strong>{letter.lembarDisposisi.kepada.join(', ')}</strong>
+                    </div>
+                  )}
+                </div>
+              </div>
+              {onOpenLembarDisposisi && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenLembarDisposisi(letter);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Lihat Lembar Disposisi
+                </button>
+              )}
             </div>
           )}
 

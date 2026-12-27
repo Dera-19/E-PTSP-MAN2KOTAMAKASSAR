@@ -86,6 +86,21 @@ export interface StaffProfile {
   updatedAt?: unknown;
 }
 
+export interface SavedLembarDisposisi {
+  statusSurat: 'Asli' | 'Tembusan' | '';
+  sifatSurat: 'Rahasia' | 'Segera' | 'Penting' | 'Biasa';
+  lampiran: string;
+  kepada: string[];
+  kepadaLainnya: string;
+  petunjuk: string[];
+  petunjukLainnya: string;
+  catatan: string;
+  disimpanOleh: string;
+  disimpanJabatan: string;
+  disimpanWaktu: string;
+  timestamp: number;
+}
+
 export interface IncomingLetter {
   id: string;
   noSurat: string;
@@ -109,6 +124,7 @@ export interface IncomingLetter {
   balasanAdminTanggal: string;
   riwayat: RiwayatEntry[];
   riwayat_disposisi?: RiwayatDisposisiEntry[];
+  lembarDisposisi?: SavedLembarDisposisi;
   noUrut?: string;
   kodeKlasifikasi?: string;
   bulanTahun?: string;

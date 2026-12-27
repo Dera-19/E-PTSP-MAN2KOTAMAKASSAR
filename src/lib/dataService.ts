@@ -21,6 +21,7 @@ import {
   RequestStatus,
   RiwayatDisposisiEntry,
   RiwayatEntry,
+  SavedLembarDisposisi,
   StaffMember,
   StaffProfile,
   StaffRole,
@@ -359,6 +360,42 @@ export async function updateLetterTindakLanjut(
 
   try {
     await updateDoc(doc(db, 'letters', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function saveLembarDisposisi(
+  id: string,
+  data: SavedLembarDisposisi
+): Promise<void> {
+  const path = `letters/${id}`;
+  const clean: SavedLembarDisposisi = {
+    statusSurat: data.statusSurat === 'Asli' || data.statusSurat === 'Tembusan' ? data.statusSurat : '',
+    sifatSurat:
+      data.sifatSurat === 'Rahasia' ||
+      data.sifatSurat === 'Segera' ||
+      data.sifatSurat === 'Penting' ||
+      data.sifatSurat === 'Biasa'
+        ? data.sifatSurat
+        : 'Biasa',
+    lampiran: truncate(data.lampiran, 100),
+    kepada: (Array.isArray(data.kepada) ? data.kepada : []).slice(0, 20).map((k) => truncate(k, 100)),
+    kepadaLainnya: truncate(data.kepadaLainnya, 150),
+    petunjuk: (Array.isArray(data.petunjuk) ? data.petunjuk : []).slice(0, 20).map((p) => truncate(p, 100)),
+    petunjukLainnya: truncate(data.petunjukLainnya, 150),
+    catatan: truncate(data.catatan, FIELD_LIMITS.catatan),
+    disimpanOleh: truncate(data.disimpanOleh, FIELD_LIMITS.nama) || 'Pimpinan',
+    disimpanJabatan: truncate(data.disimpanJabatan, FIELD_LIMITS.jabatan) || 'Kepala Madrasah',
+    disimpanWaktu: truncate(data.disimpanWaktu, FIELD_LIMITS.tanggal),
+    timestamp: typeof data.timestamp === 'number' && Number.isFinite(data.timestamp) ? data.timestamp : Date.now(),
+  };
+
+  try {
+    await updateDoc(doc(db, 'letters', id), {
+      lembarDisposisi: clean,
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }

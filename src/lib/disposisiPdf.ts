@@ -66,6 +66,19 @@ function matchKepadaFromText(text: string): string[] {
 }
 
 export function buildDefaultDisposisiOptions(letter: IncomingLetter): LembarDisposisiOptions {
+  if (letter.lembarDisposisi) {
+    const saved = letter.lembarDisposisi;
+    return {
+      statusSurat: saved.statusSurat ?? 'Asli',
+      sifatSurat: saved.sifatSurat ?? 'Biasa',
+      lampiran: saved.lampiran ?? '',
+      kepada: Array.isArray(saved.kepada) ? [...saved.kepada] : [],
+      kepadaLainnya: saved.kepadaLainnya ?? '',
+      petunjuk: Array.isArray(saved.petunjuk) ? [...saved.petunjuk] : [],
+      petunjukLainnya: saved.petunjukLainnya ?? '',
+      catatan: saved.catatan ?? '',
+    };
+  }
   const kepadaSet = new Set<string>();
   const rawTargets = [
     letter.tujuan,

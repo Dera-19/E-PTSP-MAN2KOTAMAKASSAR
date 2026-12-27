@@ -50,6 +50,12 @@ service cloud.firestore {
         && get(staffDocPath(request.auth.token.email)).data.role == 'pejabat';
     }
 
+    function isKepalaMadrasah() {
+      return isPejabat()
+        && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*kepala[ ]+madrasah.*')
+        && !get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*(wakil[ ]+kepala|wakamad|tata[ ]+usaha).*');
+    }
+
     function isDispositionLeader() {
       return isPejabat()
         && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*(kepala[ ]+madrasah|wakil[ ]+kepala|wakamad).*')
@@ -150,6 +156,34 @@ service cloud.firestore {
         ));
     }
 
+    function isValidLembarDisposisi(d) {
+      return d is map
+        && d.keys().hasAll([
+          'statusSurat', 'sifatSurat', 'lampiran',
+          'kepada', 'kepadaLainnya', 'petunjuk', 'petunjukLainnya', 'catatan',
+          'disimpanOleh', 'disimpanJabatan', 'disimpanWaktu', 'timestamp'
+        ])
+        && d.keys().hasOnly([
+          'statusSurat', 'sifatSurat', 'lampiran',
+          'kepada', 'kepadaLainnya', 'petunjuk', 'petunjukLainnya', 'catatan',
+          'disimpanOleh', 'disimpanJabatan', 'disimpanWaktu', 'timestamp'
+        ])
+        && d.statusSurat in ['Asli', 'Tembusan', '']
+        && d.sifatSurat in ['Rahasia', 'Segera', 'Penting', 'Biasa']
+        && isOptString(d.lampiran, 100)
+        && d.kepada is list && d.kepada.size() <= 20
+        && (d.kepada.size() == 0 || (d.kepada[0] is string && d.kepada[0].size() <= 100))
+        && isOptString(d.kepadaLainnya, 150)
+        && d.petunjuk is list && d.petunjuk.size() <= 20
+        && (d.petunjuk.size() == 0 || (d.petunjuk[0] is string && d.petunjuk[0].size() <= 100))
+        && isOptString(d.petunjukLainnya, 150)
+        && isOptString(d.catatan, 500)
+        && isReqString(d.disimpanOleh, 1, 120)
+        && isReqString(d.disimpanJabatan, 1, 100)
+        && isReqString(d.disimpanWaktu, 3, 40)
+        && d.timestamp is number;
+    }
+
     function isValidLetterBase(data) {
       return isValidId(data.id)
         && isReqString(data.noSurat, 1, 64)
@@ -173,6 +207,7 @@ service cloud.firestore {
         && isOptString(data.balasanAdminTanggal, 40)
         && isValidRiwayat(data.riwayat)
         && (!('riwayat_disposisi' in data) || isValidRiwayatDisposisi(data.riwayat_disposisi))
+        && (!('lembarDisposisi' in data) || isValidLembarDisposisi(data.lembarDisposisi))
         && (!('noUrut' in data) || isOptString(data.noUrut, 12))
         && (!('kodeKlasifikasi' in data) || isOptString(data.kodeKlasifikasi, 30))
         && (!('bulanTahun' in data) || isOptString(data.bulanTahun, 12))
@@ -492,10 +527,13 @@ service cloud.firestore {
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'noSurat', 'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'nomorMadrasah',
-            'status',
+            'tujuan', 'status',
             'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
             'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
-            'riwayat', 'updatedAt'
+            'riwayat', 'riwayat_disposisi', 'lembarDisposisi', 'updatedAt'
+          ])) ||
+          (isKepalaMadrasah() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lembarDisposisi', 'updatedAt'
           ])) ||
           (isDispositionLeader() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly([
             'tujuan', 'status',

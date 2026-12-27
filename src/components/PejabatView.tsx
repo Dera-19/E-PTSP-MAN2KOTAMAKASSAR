@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Bell, Eye, Gavel, History, Printer, ShieldCheck } from 'lucide-react';
+import { Bell, CheckCircle2, Eye, Gavel, History, Printer, ShieldCheck } from 'lucide-react';
 import { IncomingLetter } from '../types';
 import {
   formatRiwayatDisposisiLine,
@@ -59,7 +59,7 @@ export function PejabatView({
           <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Akun ini hanya dapat melihat hasil dan riwayat disposisi. Pengisian disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong> dan <strong>Wakil Kepala Madrasah</strong>.
+              Akun ini hanya dapat melihat hasil dan riwayat disposisi. Pengisian disposisi hanya tersedia untuk <strong>Admin</strong>, <strong>Kepala Madrasah</strong>, dan <strong>Wakil Kepala Madrasah</strong>.
             </span>
           </div>
         )}
@@ -139,9 +139,15 @@ export function PejabatView({
                             </div>
                           )
                         )}
+                        {l.lembarDisposisi && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mt-1.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            Lembar Disposisi Tersimpan
+                          </div>
+                        )}
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <div className="flex flex-col gap-1.5 items-center min-w-[130px]">
+                        <div className="flex flex-col gap-1.5 items-center min-w-[140px]">
                           {canDispose ? (
                             <button
                               type="button"
@@ -168,10 +174,14 @@ export function PejabatView({
                           <button
                             type="button"
                             onClick={() => onPrintDisposisi(l)}
-                            className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                            className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full ${
+                              l.lembarDisposisi
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-white'
+                            }`}
                           >
                             <Printer className="w-3 h-3" />
-                            Lembar Disposisi
+                            {l.lembarDisposisi ? 'Lihat Lembar Disposisi' : 'Lembar Disposisi'}
                           </button>
                         </div>
                       </td>

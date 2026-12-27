@@ -366,9 +366,15 @@ export function AdminInboxView({
                       <td className="py-3 px-4">
                         <div className="font-semibold text-teal-800 mb-1">{l.tujuan || 'Admin TU'}</div>
                         {(l.riwayat_disposisi || []).length > 0 && (
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 mr-1 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
                             <History className="w-3 h-3 shrink-0" />
                             {(l.riwayat_disposisi || []).length} disposisi
+                          </div>
+                        )}
+                        {l.lembarDisposisi && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            Lembar Tersimpan
                           </div>
                         )}
                         {(l.riwayat || []).slice(-2).map((r, idx) => (

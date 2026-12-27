@@ -697,13 +697,15 @@ export function isDispositionAuthorized(
   role: StaffRole | 'unauthorized' | string,
   staffName: string
 ): boolean {
+  if (role === 'admin') return true;
   if (role !== 'pejabat') return false;
   const s = String(staffName || '').trim().toLowerCase();
   if (!s || s.includes('tata usaha')) return false;
   return /(kepala\s+madrasah|wakil\s+kepala|wakamad)/.test(s);
 }
 
-export function getDispositionRoleLabel(staffName: string): string {
+export function getDispositionRoleLabel(staffName: string, role?: string): string {
+  if (role === 'admin') return 'Admin PTSP';
   const clean = String(staffName || '').trim();
   const s = clean.toLowerCase();
   if (s.includes('wakil kepala') || s.includes('wakamad')) {
@@ -753,6 +755,28 @@ export function getStatusRekapanSuratMasuk(letter: IncomingLetter): StatusRekapa
   };
 }
 
+const DISPOSISI_UNIT_KEYWORDS = [
+  ['tata usaha', 'ktu'],
+  ['kurikulum'],
+  ['kesiswaan'],
+  ['sarpras'],
+  ['humas'],
+  ['p2mm'],
+  ["ma'had", 'mahad', 'qalam'],
+  ['ldc'],
+];
+
+function doesTargetMatchPejabat(target: string, pejabatNameLower: string): boolean {
+  const t = String(target || '').trim().toLowerCase();
+  if (!t || !pejabatNameLower) return false;
+  if (t === pejabatNameLower) return true;
+  return DISPOSISI_UNIT_KEYWORDS.some(
+    (keys) =>
+      keys.some((k) => t.includes(k)) &&
+      keys.some((k) => pejabatNameLower.includes(k))
+  );
+}
+
 export function isSuratForPejabat(letter: IncomingLetter, pejabatName: string): boolean {
   const me = String(pejabatName || '').trim().toLowerCase();
   if (!me) return false;
@@ -769,7 +793,19 @@ export function isSuratForPejabat(letter: IncomingLetter, pejabatName: string): 
     return true;
   }
   const disposisi = Array.isArray(letter.riwayat_disposisi) ? letter.riwayat_disposisi : [];
-  return disposisi.some((d) => String(d.tujuan || '').trim().toLowerCase() === me);
+  if (disposisi.some((d) => String(d.tujuan || '').trim().toLowerCase() === me)) {
+    return true;
+  }
+  if (letter.lembarDisposisi) {
+    const savedTargets = [
+      ...(Array.isArray(letter.lembarDisposisi.kepada) ? letter.lembarDisposisi.kepada : []),
+      letter.lembarDisposisi.kepadaLainnya || '',
+    ];
+    if (savedTargets.some((target) => doesTargetMatchPejabat(target, me))) {
+      return true;
+    }
+  }
+  return false;
 }
 
 export function parsePPLStudentsList(
