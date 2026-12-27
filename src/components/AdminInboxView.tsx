@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import { IncomingLetter, LetterRequest } from '../types';
 import {
+  formatDisplayRoleOrName,
   formatWhatsAppUrl,
   getStatusRekapanSuratMasuk,
   hasAdminBalasSelesai,
@@ -398,7 +399,7 @@ export function AdminInboxView({
                         <div className={`font-bold ${rek.textClass}`}>{rek.keterangan}</div>
                         {l.keputusanStatus !== 'NONE' && (
                           <div className="text-[11px] text-slate-600 mt-1">
-                            <strong>{l.keputusanOleh}</strong>: {l.keputusanCatatan || l.keputusanStatus}
+                            <strong>{formatDisplayRoleOrName(l.keputusanOleh)}</strong>: {l.keputusanCatatan || l.keputusanStatus}
                           </div>
                         )}
                         {l.balasanAdminPesan && (

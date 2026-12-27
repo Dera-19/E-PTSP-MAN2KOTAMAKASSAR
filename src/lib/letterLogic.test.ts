@@ -10,6 +10,7 @@ import {
   computeNextTrackingStages,
   emailToStaffId,
   formatCompactTrackingTime,
+  formatDisplayRoleOrName,
   formatNomorSuratLengkap,
   formatRiwayatDisposisiLine,
   formatTrackingTimestamp,
@@ -30,6 +31,7 @@ import {
   isDispositionAuthorized,
   isKepalaMadrasahRole,
   isKurirPengambilan,
+  isLetterReadyForPejabatDisposition,
   isRequestDone,
   isSuratForPejabat,
   maskApplicantName,
@@ -503,6 +505,33 @@ test('disposition RBAC grants access to Admin, Kepala Madrasah, and Wakil Kepala
   };
   assert.equal(isSuratForPejabat(withSavedLembar, 'Wakil Kepala Madrasah Humas'), true);
   assert.equal(isSuratForPejabat(withSavedLembar, 'Wakil Kepala Madrasah Sarpras'), false);
+
+  // Role name capitalization normalizer
+  assert.equal(formatDisplayRoleOrName('kepala madrasah'), 'Kepala Madrasah');
+  assert.equal(formatDisplayRoleOrName('admin tu'), 'Admin TU');
+  assert.equal(formatDisplayRoleOrName('Dr. Hj. Darmawati, M.Pd.'), 'Dr. Hj. Darmawati, M.Pd.');
+
+  // Admin ACC / forward gating for Kepala Madrasah and Wakil Kepala Madrasah
+  assert.equal(
+    isLetterReadyForPejabatDisposition({ ...baseLetter, tujuan: 'Admin TU', keputusanStatus: 'NONE' }),
+    false
+  );
+  assert.equal(
+    isLetterReadyForPejabatDisposition({ ...baseLetter, tujuan: 'Admin TU', keputusanStatus: 'DISETUJUI' }),
+    true
+  );
+  assert.equal(
+    isLetterReadyForPejabatDisposition({ ...baseLetter, tujuan: 'Kepala Madrasah', keputusanStatus: 'NONE' }),
+    true
+  );
+  assert.equal(
+    isLetterReadyForPejabatDisposition({ ...baseLetter, tujuan: 'Wakil Kepala Madrasah Humas', keputusanStatus: 'NONE' }),
+    true
+  );
+  assert.equal(
+    isLetterReadyForPejabatDisposition({ ...baseLetter, status: 'Selesai', keputusanStatus: 'DISETUJUI' }),
+    false
+  );
 
   // Status label reflects 'Telah Didisposisikan' clearly while keeping PERLU_BALASAN code
   const rek = getStatusRekapanSuratMasuk({

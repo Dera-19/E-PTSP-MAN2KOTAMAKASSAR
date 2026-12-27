@@ -718,9 +718,48 @@ export function getDispositionRoleLabel(staffName: string, role?: string): strin
   return clean || 'Pimpinan';
 }
 
+export function formatDisplayRoleOrName(raw: string): string {
+  const clean = String(raw || '').trim();
+  if (!clean) return '';
+  if (clean !== clean.toLowerCase()) return clean;
+  return clean
+    .split(/\s+/)
+    .map((word) => {
+      const upperMap: Record<string, string> = {
+        tu: 'TU',
+        ptsp: 'PTSP',
+        ldc: 'LDC',
+        p2mm: 'P2MM',
+        ktu: 'KTU',
+      };
+      if (upperMap[word]) return upperMap[word];
+      if (word.includes("'")) {
+        return word
+          .split("'")
+          .map((p) => (p ? p.charAt(0).toUpperCase() + p.slice(1) : p))
+          .join("'");
+      }
+      return word.charAt(0).toUpperCase() + word.slice(1);
+    })
+    .join(' ');
+}
+
+export function isLetterReadyForPejabatDisposition(
+  letter: Pick<IncomingLetter, 'status' | 'keputusanStatus' | 'tujuan' | 'riwayat_disposisi' | 'lembarDisposisi'>
+): boolean {
+  if (letter.status === 'Selesai') return false;
+  if (letter.keputusanStatus === 'DISETUJUI') return true;
+  if (String(letter.tujuan || '').trim().toLowerCase() !== 'admin tu') return true;
+  if (Array.isArray(letter.riwayat_disposisi) && letter.riwayat_disposisi.length > 0) return true;
+  if (letter.lembarDisposisi) return true;
+  return false;
+}
+
 export function formatRiwayatDisposisiLine(entry: RiwayatDisposisiEntry): string {
   const catatan = String(entry.catatan || '').trim() || '-';
-  return `Telah didisposisikan oleh ${entry.namaLengkap} (${entry.jabatan}) kepada ${entry.tujuan} pada ${entry.waktu} — Catatan: ${catatan}`;
+  const nama = formatDisplayRoleOrName(entry.namaLengkap);
+  const jabatan = formatDisplayRoleOrName(entry.jabatan);
+  return `Telah didisposisikan oleh ${nama} (${jabatan}) kepada ${entry.tujuan} pada ${entry.waktu} — Catatan: ${catatan}`;
 }
 
 export function getStatusRekapanSuratMasuk(letter: IncomingLetter): StatusRekapanInfo {

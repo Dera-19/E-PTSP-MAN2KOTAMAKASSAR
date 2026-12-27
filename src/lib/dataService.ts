@@ -101,6 +101,23 @@ export async function createStaffMember(email: string, name: string, role: Staff
   }
 }
 
+export async function updateStaffMemberRole(
+  id: string,
+  name: string,
+  role: StaffRole
+): Promise<void> {
+  const path = `staff/${id}`;
+  try {
+    await updateDoc(doc(db, 'staff', id), {
+      name: truncate(name, FIELD_LIMITS.staffName),
+      role,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function deleteStaffMember(id: string): Promise<void> {
   const path = `staff/${id}`;
   try {

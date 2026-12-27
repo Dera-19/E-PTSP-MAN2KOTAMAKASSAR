@@ -2,10 +2,12 @@ import { useMemo } from 'react';
 import { Bell, CheckCircle2, Eye, Gavel, History, Printer, ShieldCheck } from 'lucide-react';
 import { IncomingLetter } from '../types';
 import {
+  formatDisplayRoleOrName,
   formatRiwayatDisposisiLine,
   getStatusRekapanSuratMasuk,
   hasAdminBalasSelesai,
   hasAtasanAcc,
+  isLetterReadyForPejabatDisposition,
   isSuratForPejabat,
 } from '../lib/letterLogic';
 
@@ -45,7 +47,7 @@ export function PejabatView({
       <div className="mb-6">
         <p className="text-xs font-medium text-teal-700 mb-1">Portal Pimpinan</p>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Ruang {pejabatName}
+          Ruang {formatDisplayRoleOrName(pejabatName)}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
           {canDispose
@@ -102,6 +104,8 @@ export function PejabatView({
                   const rek = getStatusRekapanSuratMasuk(l);
                   const dispLogs = l.riwayat_disposisi || [];
                   const latestDisp = dispLogs.length > 0 ? dispLogs[dispLogs.length - 1] : null;
+                  const isSelesai = rek.code === 'SELESAI' || l.status === 'Selesai';
+                  const readyForDisposition = isLetterReadyForPejabatDisposition(l);
                   return (
                     <tr key={l.id} className="hover:bg-slate-50 align-top">
                       <td className="py-3 px-4">
@@ -135,9 +139,14 @@ export function PejabatView({
                         ) : (
                           l.keputusanStatus !== 'NONE' && (
                             <div className="text-[11px] text-slate-600 mt-1">
-                              {l.keputusanOleh}: {l.keputusanCatatan || l.keputusanStatus}
+                              {formatDisplayRoleOrName(l.keputusanOleh)}: {l.keputusanCatatan || l.keputusanStatus}
                             </div>
                           )
+                        )}
+                        {canDispose && !isSelesai && !readyForDisposition && (
+                          <div className="text-[11px] text-amber-700 mt-1 font-medium">
+                            Menunggu ACC / tindak lanjut Admin PTSP sebelum dapat didisposisikan.
+                          </div>
                         )}
                         {l.lembarDisposisi && (
                           <div className="inline-flex items-center gap-1 px-2 py-0.5 mt-1.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
@@ -151,12 +160,16 @@ export function PejabatView({
                           {canDispose ? (
                             <button
                               type="button"
-                              disabled={l.status === 'Selesai'}
+                              disabled={isSelesai || !readyForDisposition}
                               onClick={() => onOpenTindakLanjut(l)}
-                              className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                              className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:text-slate-600 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-full"
                             >
                               <Gavel className="w-3 h-3" />
-                              {l.status === 'Selesai' ? 'Selesai' : 'Tindak Lanjut'}
+                              {isSelesai
+                                ? 'Selesai'
+                                : !readyForDisposition
+                                  ? 'Menunggu ACC Admin'
+                                  : 'Tindak Lanjut'}
                             </button>
                           ) : (
                             <span className="inline-flex items-center justify-center px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-[10px] font-bold whitespace-nowrap w-full">

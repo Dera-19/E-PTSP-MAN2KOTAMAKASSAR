@@ -535,11 +535,19 @@ service cloud.firestore {
           (isKepalaMadrasah() && incoming().diff(existing()).affectedKeys().hasOnly([
             'lembarDisposisi', 'updatedAt'
           ])) ||
-          (isDispositionLeader() && existing().status != 'Selesai' && incoming().diff(existing()).affectedKeys().hasOnly([
-            'tujuan', 'status',
-            'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
-            'riwayat', 'riwayat_disposisi', 'updatedAt'
-          ]))
+          (isDispositionLeader()
+            && existing().status != 'Selesai'
+            && (
+              existing().keputusanStatus == 'DISETUJUI'
+              || existing().tujuan != 'Admin TU'
+              || ('lembarDisposisi' in existing())
+              || ('riwayat_disposisi' in existing() && existing().riwayat_disposisi.size() > 0)
+            )
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'tujuan', 'status',
+              'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
+              'riwayat', 'riwayat_disposisi', 'updatedAt'
+            ]))
         );
       allow delete: if isValidId(letterId) && isAdmin();
     }

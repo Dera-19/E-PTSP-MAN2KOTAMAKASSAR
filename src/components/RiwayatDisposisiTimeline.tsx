@@ -1,6 +1,10 @@
 import { CheckCircle2, Clock, Gavel, History, Printer, ShieldCheck, UserCheck, X } from 'lucide-react';
 import { IncomingLetter, RiwayatDisposisiEntry } from '../types';
-import { formatRiwayatDisposisiLine, getStatusRekapanSuratMasuk } from '../lib/letterLogic';
+import {
+  formatRiwayatDisposisiLine,
+  getStatusRekapanSuratMasuk,
+  isLetterReadyForPejabatDisposition,
+} from '../lib/letterLogic';
 
 export function RiwayatDisposisiTimeline({
   entries,
@@ -83,12 +87,14 @@ export function RiwayatDisposisiTimeline({
 export function RiwayatDisposisiModal({
   letter,
   canDispose,
+  isAdmin = false,
   onClose,
   onOpenDisposisi,
   onOpenLembarDisposisi,
 }: {
   letter: IncomingLetter | null;
   canDispose: boolean;
+  isAdmin?: boolean;
   onClose: () => void;
   onOpenDisposisi?: (letter: IncomingLetter) => void;
   onOpenLembarDisposisi?: (letter: IncomingLetter) => void;
@@ -97,6 +103,11 @@ export function RiwayatDisposisiModal({
   const rek = getStatusRekapanSuratMasuk(letter);
   const entries = letter.riwayat_disposisi || [];
   const isDisposed = letter.status === 'Telah Didisposisikan';
+  const canOpenDisposisiNow =
+    canDispose &&
+    rek.code !== 'SELESAI' &&
+    letter.status !== 'Selesai' &&
+    (isAdmin || isLetterReadyForPejabatDisposition(letter));
 
   return (
     <div
@@ -225,7 +236,7 @@ export function RiwayatDisposisiModal({
 
         <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
           <div>
-            {canDispose && onOpenDisposisi && letter.status !== 'Selesai' && (
+            {canOpenDisposisiNow && onOpenDisposisi && (
               <button
                 type="button"
                 onClick={() => {
@@ -237,6 +248,11 @@ export function RiwayatDisposisiModal({
                 <Gavel className="w-3.5 h-3.5" />
                 Isi Disposisi Surat
               </button>
+            )}
+            {canDispose && !isAdmin && rek.code !== 'SELESAI' && letter.status !== 'Selesai' && !isLetterReadyForPejabatDisposition(letter) && (
+              <span className="text-[11px] font-medium text-amber-700">
+                Menunggu ACC / tindak lanjut Admin PTSP sebelum dapat didisposisikan.
+              </span>
             )}
           </div>
           <button

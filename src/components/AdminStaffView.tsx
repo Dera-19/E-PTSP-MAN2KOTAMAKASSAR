@@ -14,12 +14,19 @@ interface Props {
   staffList: StaffMember[];
   profilesMap?: Record<string, StaffProfile>;
   onAddStaff: (email: string, name: string, role: StaffRole, password?: string) => Promise<boolean>;
+  onUpdateRole?: (staff: StaffMember, role: StaffRole) => Promise<void>;
   onDeleteStaff: (staff: StaffMember) => Promise<void>;
 }
 
 const ROLE_SUGGESTIONS = [...DEFAULT_TUJUAN_DISPOSISI, 'Admin PTSP 2'];
 
-export function AdminStaffView({ staffList, profilesMap = {}, onAddStaff, onDeleteStaff }: Props) {
+export function AdminStaffView({
+  staffList,
+  profilesMap = {},
+  onAddStaff,
+  onUpdateRole,
+  onDeleteStaff,
+}: Props) {
   const adminMainProfile = profilesMap[emailToStaffId(BOOTSTRAPPED_ADMIN_EMAIL)];
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -173,7 +180,7 @@ export function AdminStaffView({ staffList, profilesMap = {}, onAddStaff, onDele
               onChange={(e) => setRole(e.target.value as StaffRole)}
               className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
             >
-              <option value="pejabat">Pejabat (Desposisi Surat)</option>
+              <option value="pejabat">Pejabat (Disposisi Surat)</option>
               <option value="admin">Admin PTSP (Akses Penuh)</option>
             </select>
           </div>
@@ -191,7 +198,7 @@ export function AdminStaffView({ staffList, profilesMap = {}, onAddStaff, onDele
           <div className="pb-3 mb-4 border-b border-slate-100">
             <h2 className="text-base font-bold text-slate-900">Daftar Akun Pengelola Aktif</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Admin utama (<span className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</span>) selalu memiliki akses penuh.
+              Admin utama (<span className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</span>) dan seluruh akun berperan <strong>Admin</strong> memiliki akses penuh ke semua menu pengelola.
             </p>
           </div>
 
@@ -236,7 +243,19 @@ export function AdminStaffView({ staffList, profilesMap = {}, onAddStaff, onDele
                       </td>
                       <td className="py-3 px-4 font-mono text-slate-700">{s.email}</td>
                       <td className="py-3 px-4 font-semibold text-teal-800">
-                        {s.role === 'admin' ? 'Admin' : 'Pejabat'}
+                        {onUpdateRole ? (
+                          <select
+                            aria-label={`Ubah peran ${s.name}`}
+                            value={s.role}
+                            onChange={(e) => onUpdateRole(s, e.target.value as StaffRole)}
+                            className="px-2 py-1 border border-slate-300 rounded-lg bg-white text-xs font-semibold text-teal-900 cursor-pointer"
+                          >
+                            <option value="pejabat">Pejabat</option>
+                            <option value="admin">Admin (Penuh)</option>
+                          </select>
+                        ) : (
+                          s.role === 'admin' ? 'Admin (Penuh)' : 'Pejabat'
+                        )}
                       </td>
                     <td className="py-3 px-4 text-center">
                       <button

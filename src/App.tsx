@@ -50,6 +50,7 @@ import {
   updateLetterRequestNomor,
   updateLetterRequestStatus,
   updateLetterTindakLanjut,
+  updateStaffMemberRole,
 } from './lib/dataService';
 import {
   exportBackupJSON,
@@ -73,6 +74,7 @@ import {
   isDispositionAuthorized,
   isKepalaMadrasahRole,
   isLegalisasiJenis,
+  isLetterReadyForPejabatDisposition,
   isRequestDone,
   isSuratForPejabat,
   parseLegalisasiMeta,
@@ -538,6 +540,10 @@ function EptspApp() {
         addToast('Hanya Admin, Kepala Madrasah, dan Wakil Kepala Madrasah yang dapat mendisposisikan surat.', 'error');
         return;
       }
+      if (!isAdmin && !isLetterReadyForPejabatDisposition(letter)) {
+        addToast('Surat harus di-ACC atau diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
+        return;
+      }
       const jabatan = getDispositionRoleLabel(session.staffName, session.role);
       nextTujuan = tujuan || 'Admin TU';
       nextStatus = 'Telah Didisposisikan';
@@ -577,6 +583,10 @@ function EptspApp() {
     } else if (aksi === 'ACC') {
       if (!canDispose) {
         addToast('Hanya Admin, Kepala Madrasah, dan Wakil Kepala Madrasah yang dapat memberikan ACC.', 'error');
+        return;
+      }
+      if (!isAdmin && !isLetterReadyForPejabatDisposition(letter)) {
+        addToast('Surat harus di-ACC atau diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
         return;
       }
       nextTujuan = isAdmin ? letter.tujuan : 'Admin TU';
@@ -921,6 +931,17 @@ function EptspApp() {
     return true;
   };
 
+  const handleUpdateStaffRole = async (staff: StaffMember, nextRole: StaffRole) => {
+    if (staff.role === nextRole) return;
+    await updateStaffMemberRole(staff.id, staff.name, nextRole);
+    addToast(
+      nextRole === 'admin'
+        ? `Peran ${staff.name} diubah menjadi Admin (akses penuh).`
+        : `Peran ${staff.name} diubah menjadi Pejabat.`,
+      'success'
+    );
+  };
+
   const handleDeleteStaff = async (staff: StaffMember) => {
     await deleteStaffMember(staff.id);
     await deleteStaffProfile(staff.id);
@@ -1141,6 +1162,7 @@ function EptspApp() {
               staffList={staffList}
               profilesMap={profilesMap}
               onAddStaff={handleAddStaff}
+              onUpdateRole={handleUpdateStaffRole}
               onDeleteStaff={handleDeleteStaff}
             />
           )}
@@ -1245,6 +1267,7 @@ function EptspApp() {
       <RiwayatDisposisiModal
         letter={detailLetter}
         canDispose={canDispose}
+        isAdmin={isAdmin}
         onClose={() => setDetailLetterId(null)}
         onOpenDisposisi={(letter) => setTindakLanjutTarget({ letter, preset: 'DISPOSISI' })}
         onOpenLembarDisposisi={(letter) => setDisposisiTargetId(letter.id)}
