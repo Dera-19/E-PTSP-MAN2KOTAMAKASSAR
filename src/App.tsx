@@ -1860,7 +1860,6 @@ function EptspApp() {
               }
               onOpenRiwayat={(letter) => setDetailLetterId(letter.id)}
               onOpenKirimWaDirect={(letter) => setWaLetterId(letter.id)}
-              onPrintDisposisi={(letter) => setDisposisiTargetId(letter.id)}
             />
           )}
 

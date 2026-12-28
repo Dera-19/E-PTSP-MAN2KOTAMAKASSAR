@@ -9,7 +9,6 @@ import {
   Gavel,
   History,
   MessageCircle,
-  Printer,
   Send,
   ShieldCheck,
   Trophy,
@@ -47,7 +46,6 @@ interface Props {
   onOpenTindakLanjut: (letter: IncomingLetter, preset?: TindakLanjutAction | '') => void;
   onOpenRiwayat: (letter: IncomingLetter) => void;
   onOpenKirimWaDirect?: (letter: IncomingLetter) => void;
-  onPrintDisposisi: (letter: IncomingLetter) => void;
 }
 
 export function PejabatView({
@@ -60,7 +58,6 @@ export function PejabatView({
   onOpenTindakLanjut,
   onOpenRiwayat,
   onOpenKirimWaDirect,
-  onPrintDisposisi,
 }: Props) {
   const mine = useMemo(
     () => letters.filter((l) => isSuratForPejabat(l, pejabatName)),
@@ -340,18 +337,6 @@ export function PejabatView({
                           >
                             <History className="w-3 h-3" />
                             Riwayat Disposisi
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onPrintDisposisi(l)}
-                            className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full ${
-                              l.lembarDisposisi
-                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                                : 'bg-slate-900 hover:bg-slate-800 text-white'
-                            }`}
-                          >
-                            <Printer className="w-3 h-3" />
-                            {l.lembarDisposisi ? 'Lihat Lembar Disposisi' : 'Lembar Disposisi'}
                           </button>
                         </div>
                       </td>

@@ -52,6 +52,7 @@ service cloud.firestore {
 
     function isKepalaMadrasah() {
       return isPejabat()
+        && ('name' in get(staffDocPath(request.auth.token.email)).data)
         && get(staffDocPath(request.auth.token.email)).data.name is string
         && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('(?s).*kepala\\s+madrasah.*')
         && !get(staffDocPath(request.auth.token.email)).data.name.lower().matches('(?s).*(wakil\\s+kepala|wakamad|tata\\s+usaha|\\bwaka\\b|\\bktu\\b).*');
@@ -59,6 +60,7 @@ service cloud.firestore {
 
     function isDispositionLeader() {
       return isPejabat()
+        && ('name' in get(staffDocPath(request.auth.token.email)).data)
         && get(staffDocPath(request.auth.token.email)).data.name is string
         && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('(?s).*(kepala\\s+madrasah|wakil\\s+kepala|wakamad|\\bwaka\\b|kepala\\s+tata\\s+usaha|\\bktu\\b).*');
     }
@@ -242,42 +244,42 @@ service cloud.firestore {
     }
 
     function isValidLetterUpdate(data, affected) {
-      return (!('noSurat' in affected) || isReqString(data.noSurat, 1, 64))
-        && (!('noUrut' in affected) || isOptString(data.noUrut, 12))
-        && (!('kodeKlasifikasi' in affected) || isOptString(data.kodeKlasifikasi, 30))
-        && (!('bulanTahun' in affected) || isOptString(data.bulanTahun, 12))
-        && (!('nomorMadrasah' in affected) || isOptString(data.nomorMadrasah, 64))
-        && (!('tujuan' in affected) || isReqString(data.tujuan, 2, 100))
-        && (!('status' in affected) || isReqString(data.status, 2, 140))
-        && (!('keputusanStatus' in affected) || data.keputusanStatus in ['NONE', 'DISETUJUI', 'DITOLAK'])
-        && (!('keputusanOleh' in affected) || isOptString(data.keputusanOleh, 100))
-        && (!('keputusanTanggal' in affected) || isOptString(data.keputusanTanggal, 40))
-        && (!('keputusanCatatan' in affected) || isOptString(data.keputusanCatatan, 500))
-        && (!('balasanAdminOleh' in affected) || isOptString(data.balasanAdminOleh, 100))
-        && (!('balasanAdminPesan' in affected) || isOptString(data.balasanAdminPesan, 500))
-        && (!('balasanAdminTanggal' in affected) || isOptString(data.balasanAdminTanggal, 40))
-        && (!('instansi' in affected) || isOptString(data.instansi, 160))
-        && (!('kategoriSurat' in affected) || isOptString(data.kategoriSurat, 80))
-        && (!('kategoriSuratLainnya' in affected) || isOptString(data.kategoriSuratLainnya, 150))
-        && (!('bidangLomba' in affected) || isOptString(data.bidangLomba, 80))
-        && (!('bidangLombaLainnya' in affected) || isOptString(data.bidangLombaLainnya, 150))
-        && (!('tingkatLomba' in affected) || isOptString(data.tingkatLomba, 40))
-        && (!('batasPendaftaran' in affected) || isOptString(data.batasPendaftaran, 20))
-        && (!('guruWa' in affected) || isOptString(data.guruWa, 30))
-        && (!('guruWaSentAt' in affected) || isOptString(data.guruWaSentAt, 40))
-        && (!('shareToken' in affected) || isOptString(data.shareToken, 64))
-        && (!('guruStatus' in affected) || data.guruStatus in ['', 'Diterima', 'Siap Menyiapkan Peserta', 'Sedang Koordinasi', 'Tidak Dapat Mengikuti'])
-        && (!('guruAlasan' in affected) || isOptString(data.guruAlasan, 500))
-        && (!('guruKonfirmasiAt' in affected) || isOptString(data.guruKonfirmasiAt, 40))
-        && (!('riwayat' in affected) || isValidRiwayat(data.riwayat))
-        && (!('riwayat_disposisi' in affected) || isValidRiwayatDisposisi(data.riwayat_disposisi))
-        && (!('lembarDisposisi' in affected) || isValidLembarDisposisi(data.lembarDisposisi))
+      return (!affected.hasAny(['noSurat']) || isReqString(data.noSurat, 1, 64))
+        && (!affected.hasAny(['noUrut']) || isOptString(data.noUrut, 12))
+        && (!affected.hasAny(['kodeKlasifikasi']) || isOptString(data.kodeKlasifikasi, 30))
+        && (!affected.hasAny(['bulanTahun']) || isOptString(data.bulanTahun, 12))
+        && (!affected.hasAny(['nomorMadrasah']) || isOptString(data.nomorMadrasah, 64))
+        && (!affected.hasAny(['tujuan']) || isReqString(data.tujuan, 2, 100))
+        && (!affected.hasAny(['status']) || isReqString(data.status, 2, 140))
+        && (!affected.hasAny(['keputusanStatus']) || data.keputusanStatus in ['NONE', 'DISETUJUI', 'DITOLAK'])
+        && (!affected.hasAny(['keputusanOleh']) || isOptString(data.keputusanOleh, 100))
+        && (!affected.hasAny(['keputusanTanggal']) || isOptString(data.keputusanTanggal, 40))
+        && (!affected.hasAny(['keputusanCatatan']) || isOptString(data.keputusanCatatan, 500))
+        && (!affected.hasAny(['balasanAdminOleh']) || isOptString(data.balasanAdminOleh, 100))
+        && (!affected.hasAny(['balasanAdminPesan']) || isOptString(data.balasanAdminPesan, 500))
+        && (!affected.hasAny(['balasanAdminTanggal']) || isOptString(data.balasanAdminTanggal, 40))
+        && (!affected.hasAny(['instansi']) || isOptString(data.instansi, 160))
+        && (!affected.hasAny(['kategoriSurat']) || isOptString(data.kategoriSurat, 80))
+        && (!affected.hasAny(['kategoriSuratLainnya']) || isOptString(data.kategoriSuratLainnya, 150))
+        && (!affected.hasAny(['bidangLomba']) || isOptString(data.bidangLomba, 80))
+        && (!affected.hasAny(['bidangLombaLainnya']) || isOptString(data.bidangLombaLainnya, 150))
+        && (!affected.hasAny(['tingkatLomba']) || isOptString(data.tingkatLomba, 40))
+        && (!affected.hasAny(['batasPendaftaran']) || isOptString(data.batasPendaftaran, 20))
+        && (!affected.hasAny(['guruWa']) || isOptString(data.guruWa, 30))
+        && (!affected.hasAny(['guruWaSentAt']) || isOptString(data.guruWaSentAt, 40))
+        && (!affected.hasAny(['shareToken']) || isOptString(data.shareToken, 64))
+        && (!affected.hasAny(['guruStatus']) || data.guruStatus in ['', 'Diterima', 'Siap Menyiapkan Peserta', 'Sedang Koordinasi', 'Tidak Dapat Mengikuti'])
+        && (!affected.hasAny(['guruAlasan']) || isOptString(data.guruAlasan, 500))
+        && (!affected.hasAny(['guruKonfirmasiAt']) || isOptString(data.guruKonfirmasiAt, 40))
+        && (!affected.hasAny(['riwayat']) || isValidRiwayat(data.riwayat))
+        && (!affected.hasAny(['riwayat_disposisi']) || isValidRiwayatDisposisi(data.riwayat_disposisi))
+        && (!affected.hasAny(['lembarDisposisi']) || isValidLembarDisposisi(data.lembarDisposisi))
         && data.updatedAt == request.time;
     }
 
     function isLetterReadyForLeader(prev) {
-      return prev.keputusanStatus == 'DISETUJUI'
-        || !(prev.tujuan is string && prev.tujuan.lower().matches('^[\\s]*admin[\\s]+tu[\\s]*$'))
+      return ('keputusanStatus' in prev && prev.keputusanStatus == 'DISETUJUI')
+        || !('tujuan' in prev && prev.tujuan is string && prev.tujuan.lower().matches('^[\\s]*admin[\\s]+tu[\\s]*$'))
         || ('lembarDisposisi' in prev)
         || ('riwayat_disposisi' in prev && prev.riwayat_disposisi is list && prev.riwayat_disposisi.size() > 0);
     }
@@ -717,9 +719,8 @@ service cloud.firestore {
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'lembarDisposisi', 'riwayat', 'updatedAt'
             ])) ||
-          (isDispositionLeader()
-            && existing().status != 'Selesai'
-            && isLetterReadyForLeader(existing())
+          ((isKepalaMadrasah() || (isDispositionLeader() && isLetterReadyForLeader(existing())))
+            && (!('status' in existing()) || existing().status != 'Selesai')
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'tujuan', 'status',
               'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
@@ -730,6 +731,7 @@ service cloud.firestore {
               'lembarDisposisi', 'riwayat', 'riwayat_disposisi', 'updatedAt'
             ])) ||
           (isDispositionLeader()
+            && ('status' in existing())
             && existing().status == 'Selesai'
             && isLetterReadyForLeader(existing())
             && incoming().diff(existing()).affectedKeys().hasOnly([
