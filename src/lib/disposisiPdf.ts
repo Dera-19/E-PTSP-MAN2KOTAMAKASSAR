@@ -523,6 +523,16 @@ async function renderLembarDisposisiPage(
   doc.text('E-PTSP MAN 2 Kota Makassar', col3X + col3W / 2, y + 52.5, { align: 'center' });
 }
 
+export async function generateLembarDisposisiPdfDataUrl(
+  letter: IncomingLetter,
+  customOptions?: LembarDisposisiOptions
+): Promise<string> {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  const opts = customOptions || buildDefaultDisposisiOptions(letter);
+  await renderLembarDisposisiPage(doc, letter, opts);
+  return doc.output('datauristring');
+}
+
 export async function exportLembarDisposisiPDF(
   letter: IncomingLetter,
   customOptions?: LembarDisposisiOptions

@@ -5,7 +5,6 @@ import { createLetterRequest } from '../lib/dataService';
 import { readFileAsDataURL } from '../lib/documentExport';
 import {
   composeTtl,
-  generatePublicRegCode,
   getKodeBulanTahunSekarang,
   getTanggalHariIniIndo,
   isKurirPengambilan,
@@ -135,16 +134,16 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
     try {
       const buktiData = await readFileAsDataURL(file);
       const now = new Date();
-      const kodeReg = generatePublicRegCode('LGL', now);
       const tglNow = getTanggalHariIniIndo(now);
       const id = `LG-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const jenisLabel = isRapor ? 'Legalisasi Rapor' : 'Legalisasi Ijazah';
       const isDelivery = isKurirPengambilan(mekanismePengambilan);
 
-      await createLetterRequest({
-        id,
-        kodeReg,
-        noUrut: '001',
+      const kodeReg = await createLetterRequest(
+        {
+          id,
+          kodeReg: '',
+          noUrut: '001',
         kodeKlasifikasi: 'LEGALISASI',
         bulanTahun: getKodeBulanTahunSekarang(now),
         jenis: jenisLabel,
@@ -181,7 +180,7 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
         tanggalCetak: tglNow,
         timestamp: now.getTime(),
         status: 'Menunggu Verifikasi',
-      });
+      }, { serviceCode: 'LGL', date: now });
 
       const savedWa = kontak.trim();
       const savedIsRapor = isRapor;

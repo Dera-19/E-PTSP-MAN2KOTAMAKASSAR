@@ -75,6 +75,7 @@ import {
   emailToStaffId,
   formatAdminForwardMessage,
   formatJenisLower,
+  formatLembarDisposisiRiwayatMessage,
   getDispositionRoleLabel,
   getLegalisasiCatatanPublik,
   getLegalisasiStageText,
@@ -83,10 +84,10 @@ import {
   hasAtasanAcc,
   isDispositionAuthorized,
   isDownloadableKeluarJenis,
-  isKepalaMadrasahRole,
   isLegalisasiJenis,
   isLetterReadyForPejabatDisposition,
   isLetterWaitingAdminForward,
+  isMutasiMasuk,
   isRequestDone,
   isRequestEffectivelyDone,
   isSuratForPejabat,
@@ -103,6 +104,7 @@ import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { IncomingFormView } from './components/IncomingFormView';
 import { RequestFormView } from './components/RequestFormView';
 import { LegalisirFormView } from './components/LegalisirFormView';
+import { MutasiMasukFormView } from './components/MutasiMasukFormView';
 import { LegalisasiProofModal } from './components/LegalisasiProofModal';
 import { HasilSuratModal } from './components/HasilSuratModal';
 import { TrackingView } from './components/TrackingView';
@@ -317,9 +319,7 @@ function EptspApp() {
   const canDispose = Boolean(session && isDispositionAuthorized(staffRole || 'unauthorized', session.staffName));
   const isWakaOrKtu = Boolean(session && isWakaOrKtuRole(staffRole || 'unauthorized', session.staffName));
   const canForwardWa = isAdmin || isWakaOrKtu;
-  const canSaveLembarDisposisi = Boolean(
-    session && isKepalaMadrasahRole(staffRole || 'unauthorized', session.staffName)
-  );
+  const canSaveLembarDisposisi = canDispose;
 
   const mergedLetters = useMemo(
     () =>
@@ -753,7 +753,9 @@ function EptspApp() {
     meta?: TindakLanjutMeta
   ) => {
     if (!tindakLanjutTarget || !session) return;
-    const { letter } = tindakLanjutTarget;
+    const letter =
+      mergedLetters.find((l) => l.id === tindakLanjutTarget.letter.id) ||
+      tindakLanjutTarget.letter;
     const actorJabatan = isAdmin
       ? 'Admin PTSP'
       : (session.staffName || getDispositionRoleLabel(session.staffName, session.role)).trim();
@@ -834,7 +836,7 @@ function EptspApp() {
           keputusanOleh: namaLengkap,
           keputusanTanggal: tgl,
           keputusanCatatan: catatan,
-          ...(meta
+          ...(meta && meta.instansi !== undefined
             ? {
                 instansi: meta.instansi,
                 bidangLomba: meta.bidangLomba,
@@ -911,10 +913,41 @@ function EptspApp() {
         return;
       }
       const jabatan = getDispositionRoleLabel(session.staffName, session.role);
+      const leaderFullName = (myProfile?.namaLengkap || session.displayName || session.staffName).trim();
       const isLomba = isSuratLomba(letter);
       nextTujuan = tujuan || 'Admin TU';
       nextStatus = isLomba ? STATUS_DISPOSISI_LOMBA : 'Telah Didisposisikan';
       nextNote = catatan;
+      const dispOpts = meta?.lembarDisposisi;
+      const savedDisp = dispOpts
+        ? {
+            ...dispOpts,
+            disimpanOleh: leaderFullName,
+            disimpanJabatan: jabatan,
+            disimpanWaktu: tgl,
+            timestamp: nowTs,
+          }
+        : undefined;
+      if (dispOpts) {
+        const tujuanSummary =
+          [...dispOpts.kepada, dispOpts.kepadaLainnya.trim()].filter(Boolean).join(', ') || nextTujuan;
+        const instruksiSummary = [...dispOpts.petunjuk, dispOpts.petunjukLainnya.trim()]
+          .filter(Boolean)
+          .join(', ');
+        const catatanParts = [
+          `Tujuan: ${tujuanSummary}`,
+          `Sifat: ${dispOpts.sifatSurat}`,
+          instruksiSummary ? `Petunjuk: ${instruksiSummary}` : '',
+          dispOpts.catatan.trim() ? `Catatan: ${dispOpts.catatan.trim()}` : '',
+        ].filter(Boolean);
+        riwayat.push({
+          oleh: `${leaderFullName} (${jabatan})`,
+          aksi: formatLembarDisposisiRiwayatMessage(leaderFullName, jabatan, tgl),
+          ke: tujuanSummary,
+          catatan: catatanParts.join(' | '),
+          tanggal: tgl,
+        });
+      }
       const riwayatDisposisi = [
         ...(Array.isArray(letter.riwayat_disposisi) ? letter.riwayat_disposisi : []),
         {
@@ -928,7 +961,7 @@ function EptspApp() {
       ];
       riwayat.push({
         oleh: namaLengkap,
-        aksi: 'Disposisi',
+        aksi: 'Disposisi dan Teruskan',
         ke: nextTujuan,
         catatan,
         tanggal: tgl,
@@ -942,7 +975,7 @@ function EptspApp() {
           keputusanOleh: namaLengkap,
           keputusanTanggal: tgl,
           keputusanCatatan: catatan,
-          ...(meta
+          ...(isLomba && meta && meta.instansi !== undefined
             ? {
                 instansi: meta.instansi,
                 bidangLomba: meta.bidangLomba,
@@ -951,6 +984,7 @@ function EptspApp() {
                 batasPendaftaran: meta.batasPendaftaran,
               }
             : {}),
+          ...(savedDisp ? { lembarDisposisi: savedDisp } : {}),
           riwayat,
           riwayat_disposisi: riwayatDisposisi,
         },
@@ -1039,7 +1073,7 @@ function EptspApp() {
       kodeReg: letter.noSurat,
       waPhone: letter.kontak,
       kategori: 'MASUK',
-      jenis: 'Surat Masuk',
+      jenis: isMutasiMasuk(letter) ? 'Pengajuan Mutasi Masuk' : 'Surat Masuk',
       nama: letter.pengirim,
       tujuan: nextTujuan,
       status: nextStatus,
@@ -1116,7 +1150,7 @@ function EptspApp() {
           kodeReg: letter.noSurat,
           waPhone: letter.kontak,
           kategori: 'MASUK',
-          jenis: 'Surat Masuk',
+          jenis: isMutasiMasuk(letter) ? 'Pengajuan Mutasi Masuk' : 'Surat Masuk',
           nama: letter.pengirim,
           tujuan: letter.tujuan || 'Guru Tujuan',
           status: 'Selesai',
@@ -1160,21 +1194,42 @@ function EptspApp() {
     opts: LembarDisposisiOptions
   ) => {
     if (!session || !canSaveLembarDisposisi) {
-      addToast('Hanya Kepala Madrasah yang dapat menyimpan lembar disposisi.', 'error');
+      addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, atau Wakil Kepala Madrasah yang dapat menyimpan lembar disposisi.', 'error');
       return;
     }
     const nowTs = Date.now();
+    const waktu = getTanggalJamSekarangIndo(new Date(nowTs));
     const namaLengkap = (myProfile?.namaLengkap || session.displayName || session.staffName).trim();
     const jabatan = getDispositionRoleLabel(session.staffName, session.role);
-    await saveLembarDisposisi(letter.id, {
-      ...opts,
-      disimpanOleh: namaLengkap,
-      disimpanJabatan: jabatan,
-      disimpanWaktu: getTanggalJamSekarangIndo(new Date(nowTs)),
-      timestamp: nowTs,
-    });
+    const tujuanSummary = [...opts.kepada, opts.kepadaLainnya.trim()].filter(Boolean).join(', ') || '-';
+    const instruksiSummary = [...opts.petunjuk, opts.petunjukLainnya.trim()].filter(Boolean).join(', ');
+    const catatanParts = [
+      `Tujuan: ${tujuanSummary}`,
+      `Sifat: ${opts.sifatSurat}`,
+      instruksiSummary ? `Petunjuk: ${instruksiSummary}` : '',
+      opts.catatan.trim() ? `Catatan: ${opts.catatan.trim()}` : '',
+    ].filter(Boolean);
+    const newRiwayatEntry = {
+      oleh: `${namaLengkap} (${jabatan})`,
+      aksi: formatLembarDisposisiRiwayatMessage(namaLengkap, jabatan, waktu),
+      ke: tujuanSummary,
+      catatan: catatanParts.join(' | '),
+      tanggal: waktu,
+    };
+    const updatedRiwayat = [...(Array.isArray(letter.riwayat) ? letter.riwayat : []), newRiwayatEntry];
+    await saveLembarDisposisi(
+      letter.id,
+      {
+        ...opts,
+        disimpanOleh: namaLengkap,
+        disimpanJabatan: jabatan,
+        disimpanWaktu: waktu,
+        timestamp: nowTs,
+      },
+      updatedRiwayat
+    );
     addToast(
-      'Lembar disposisi berhasil disimpan dan dapat dilihat oleh Wakil Kepala Madrasah.',
+      'Lembar disposisi berhasil disimpan permanen dan tercatat di riwayat aktivitas surat.',
       'success'
     );
   };
@@ -1648,6 +1703,16 @@ function EptspApp() {
             />
           )}
 
+          {activeTab === 'mutasi-masuk' && (
+            <MutasiMasukFormView
+              onBack={() => navigate('home')}
+              onToast={addToast}
+              onSuccess={(title, kode, wa, subtitle) =>
+                setConfirmState({ open: true, title, kode, wa, subtitle })
+              }
+            />
+          )}
+
           {activeTab === 'tracking' && (
             <TrackingView
               key={trackingWaPrefill || 'manual'}
@@ -1849,7 +1914,7 @@ function EptspApp() {
       </div>
 
       {/* Floating WhatsApp Widget (public pages) */}
-      {['home', 'user', 'req-user', 'legalisir', 'tracking', 'login'].includes(activeTab) && (
+      {['home', 'user', 'req-user', 'legalisir', 'mutasi-masuk', 'tracking', 'login'].includes(activeTab) && (
         <FloatingWhatsApp onCopyPhone={handleCopyText} />
       )}
 
@@ -1875,6 +1940,9 @@ function EptspApp() {
         doc={previewDoc}
         letter={previewDocLetter}
         onClose={() => setPreviewDoc(null)}
+        onOpenDisposisi={
+          session ? (l) => { setPreviewDoc(null); setDisposisiTargetId(l.id); } : undefined
+        }
       />
 
       <RiwayatDisposisiModal
@@ -1882,6 +1950,9 @@ function EptspApp() {
         staffList={staffList}
         profilesMap={profilesMap}
         onClose={() => setDetailLetterId(null)}
+        onOpenDisposisi={
+          session ? (l) => { setDetailLetterId(null); setDisposisiTargetId(l.id); } : undefined
+        }
       />
 
       <KirimWaModal
@@ -1900,7 +1971,12 @@ function EptspApp() {
       />
 
       <TindakLanjutModal
-        letter={tindakLanjutTarget?.letter || null}
+        letter={
+          tindakLanjutTarget
+            ? mergedLetters.find((l) => l.id === tindakLanjutTarget.letter.id) ||
+              tindakLanjutTarget.letter
+            : null
+        }
         presetAction={tindakLanjutTarget?.preset || ''}
         isAdmin={isAdmin}
         canDispose={canDispose}
@@ -1908,6 +1984,7 @@ function EptspApp() {
         staffList={staffList}
         currentStaffEmail={session?.email || ''}
         onClose={() => setTindakLanjutTarget(null)}
+        onOpenDisposisi={(letter) => setDisposisiTargetId(letter.id)}
         onSave={handleSaveTindakLanjut}
       />
 
@@ -1927,6 +2004,8 @@ function EptspApp() {
       <LembarDisposisiModal
         letter={disposisiTarget}
         canSave={canSaveLembarDisposisi}
+        currentUserName={(myProfile?.namaLengkap || session?.displayName || session?.staffName || '').trim()}
+        currentUserJabatan={session ? getDispositionRoleLabel(session.staffName, session.role) : ''}
         onClose={() => setDisposisiTargetId(null)}
         onSave={handleSaveLembarDisposisi}
         onDownload={async (letter: IncomingLetter, opts: LembarDisposisiOptions) => {

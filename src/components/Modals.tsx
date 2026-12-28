@@ -5,9 +5,12 @@ import {
   Copy,
   Download,
   ExternalLink,
+  Eye,
   FileSpreadsheet,
   FileText,
+  FolderOpen,
   MessageCircle,
+  Pencil,
   Printer,
   Save,
   SearchCheck,
@@ -36,21 +39,26 @@ import {
   DISPOSISI_KEPADA_LIST,
   DisposisiSifatSurat,
   DisposisiStatusSurat,
+  generateLembarDisposisiPdfDataUrl,
   LembarDisposisiOptions,
   PETUNJUK_LEFT_LIST,
   PETUNJUK_RIGHT_LIST,
 } from '../lib/disposisiPdf';
 import {
+  canEditSavedLembarDisposisi,
   DispositionTargetCategory,
   formatDispositionTarget,
   formatNomorSuratLengkap,
   getKodeKategoriPrefix,
+  getSafeDriveHref,
   getStatusRekapanSuratMasuk,
   getWaLast4,
   hasAtasanAcc,
   isDispositionAuthorized,
   isLegalisasiJenis,
+  isMutasiMasuk,
   isSuratLomba,
+  parseMutasiMeta,
 } from '../lib/letterLogic';
 
 // ==================== CONFIRMATION MODAL ====================
@@ -168,10 +176,12 @@ export function DocPreviewModal({
   doc,
   letter,
   onClose,
+  onOpenDisposisi,
 }: {
   doc: { title: string; fileName: string; fileType: string; fileData: string } | null;
   letter?: IncomingLetter | null;
   onClose: () => void;
+  onOpenDisposisi?: (letter: IncomingLetter) => void;
 }) {
   const kind = doc ? detectPreviewKind(doc.fileName, doc.fileType, doc.fileData) : 'other';
 
@@ -189,6 +199,8 @@ export function DocPreviewModal({
 
   if (!doc) return null;
 
+  const savedDisp = letter?.lembarDisposisi;
+
   return (
     <div
       role="dialog"
@@ -198,20 +210,104 @@ export function DocPreviewModal({
     >
       <div className="bg-white rounded-3xl shadow-2xl max-w-4xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-200">
         <div className="flex justify-between items-center px-6 py-4 border-b border-slate-100 bg-slate-50">
-          <h2 id="preview-doc-title" className="text-base font-bold text-slate-900 truncate pr-4">
-            {doc.title}
-          </h2>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Tutup pratinjau"
-            className="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="min-w-0 pr-4">
+            <h2 id="preview-doc-title" className="text-base font-bold text-slate-900 truncate">
+              {doc.title}
+            </h2>
+            {savedDisp && (
+              <div className="inline-flex items-center gap-1 px-2 py-0.5 mt-1 rounded-md bg-emerald-100 text-emerald-900 border border-emerald-300 text-[10px] font-bold">
+                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                Lembar Disposisi Sudah Diisi oleh Pimpinan
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            {letter && savedDisp && onOpenDisposisi && (
+              <button
+                type="button"
+                onClick={() => onOpenDisposisi(letter)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold cursor-pointer whitespace-nowrap"
+              >
+                <Printer className="w-3.5 h-3.5" />
+                Lihat Lembar Disposisi
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Tutup pratinjau"
+              className="w-8 h-8 rounded-lg hover:bg-slate-200 text-slate-500 flex items-center justify-center cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
         <div className="p-4 bg-slate-100 flex-1 overflow-auto flex flex-col items-center justify-start gap-3">
-          {!doc.fileData ? (
+          {letter && isMutasiMasuk(letter) ? (() => {
+            const mutasiMeta = parseMutasiMeta(letter);
+            const safeDrive = getSafeDriveHref(mutasiMeta.driveLink);
+            return (
+              <div className="w-full max-w-2xl my-2 p-5 sm:p-6 bg-white rounded-2xl border border-emerald-200 shadow-xs space-y-4">
+                <div className="flex items-start gap-3">
+                  <div className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                    <FolderOpen className="w-5 h-5" />
+                  </div>
+                  <div>
+                    <h3 className="text-sm sm:text-base font-extrabold text-slate-900">
+                      Detail Berkas Pengajuan Mutasi Masuk
+                    </h3>
+                    <p className="text-xs text-slate-500 mt-0.5">
+                      Seluruh 7 berkas persyaratan disimpan di folder Google Drive pemohon.
+                    </p>
+                  </div>
+                </div>
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs border-t border-slate-100 pt-3">
+                  <div>
+                    <dt className="text-slate-500 font-medium">Nama Murid</dt>
+                    <dd className="font-bold text-slate-900 mt-0.5">{letter.pengirim || '-'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500 font-medium">Kelas Tujuan</dt>
+                    <dd className="font-bold text-emerald-800 mt-0.5">{mutasiMeta.kelasTujuan || '-'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500 font-medium">Asal Sekolah</dt>
+                    <dd className="font-semibold text-slate-800 mt-0.5">{letter.instansi || '-'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500 font-medium">Nama Orang Tua / Wali</dt>
+                    <dd className="font-semibold text-slate-800 mt-0.5">{mutasiMeta.namaOrtu || '-'}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-slate-500 font-medium">Nomor WhatsApp</dt>
+                    <dd className="font-mono font-semibold text-slate-800 mt-0.5">{letter.kontak || '-'}</dd>
+                  </div>
+                  <div className="sm:col-span-2">
+                    <dt className="text-slate-500 font-medium">Alamat Lengkap</dt>
+                    <dd className="font-semibold text-slate-800 mt-0.5 whitespace-pre-wrap">{mutasiMeta.alamatPemohon || '-'}</dd>
+                  </div>
+                </dl>
+                {safeDrive ? (
+                  <div className="pt-2 flex flex-wrap items-center gap-2">
+                    <a
+                      href={safeDrive}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs"
+                    >
+                      <ExternalLink className="w-4 h-4" />
+                      Buka Folder Google Drive
+                    </a>
+                    <span className="text-[11px] text-slate-500 break-all">{safeDrive}</span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-rose-600 font-semibold">
+                    Tautan Google Drive tidak tersedia atau tidak valid.
+                  </p>
+                )}
+              </div>
+            );
+          })() : !doc.fileData ? (
             <p className="text-sm text-slate-500 py-10">Tidak ada lampiran dokumen.</p>
           ) : kind === 'pdf' ? (
             <>
@@ -320,11 +416,12 @@ export type TindakLanjutAction =
   | 'TOLAK';
 
 export interface TindakLanjutMeta {
-  instansi: string;
-  bidangLomba: string;
-  bidangLombaLainnya: string;
-  tingkatLomba: string;
-  batasPendaftaran: string;
+  instansi?: string;
+  bidangLomba?: string;
+  bidangLombaLainnya?: string;
+  tingkatLomba?: string;
+  batasPendaftaran?: string;
+  lembarDisposisi?: LembarDisposisiOptions;
 }
 
 export function TindakLanjutModal({
@@ -336,6 +433,7 @@ export function TindakLanjutModal({
   staffList,
   currentStaffEmail,
   onClose,
+  onOpenDisposisi,
   onSave,
 }: {
   letter: IncomingLetter | null;
@@ -346,6 +444,7 @@ export function TindakLanjutModal({
   staffList: StaffMember[];
   currentStaffEmail: string;
   onClose: () => void;
+  onOpenDisposisi?: (letter: IncomingLetter) => void;
   onSave: (
     aksi: TindakLanjutAction,
     tujuan: string,
@@ -363,6 +462,7 @@ export function TindakLanjutModal({
   const [bidangLainnyaDraft, setBidangLainnyaDraft] = useState('');
   const [tingkatDraft, setTingkatDraft] = useState('');
   const [batasDraft, setBatasDraft] = useState('');
+  const [dispError, setDispError] = useState('');
   const [saving, setSaving] = useState(false);
 
   const tujuanOptions = useMemo(() => {
@@ -453,29 +553,78 @@ export function TindakLanjutModal({
     setBidangLainnyaDraft(letter.bidangLombaLainnya || '');
     setTingkatDraft(letter.tingkatLomba || '');
     setBatasDraft(letter.batasPendaftaran || '');
-  }, [letter, presetAction, tujuanOptions, canDispose, isAdmin, isWakaOrKtu]);
+    setDispError('');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [letter?.id, presetAction, canDispose, isAdmin, isWakaOrKtu]);
+
+  useEffect(() => {
+    if (letter?.lembarDisposisi) {
+      setDispError('');
+    }
+  }, [letter?.lembarDisposisi]);
 
   if (!letter) return null;
 
   const isLomba = isSuratLomba(letter);
-  const needsTargetAndMeta = aksi === 'DISPOSISI' || aksi === 'TERUSKAN_ADMIN';
+  const isDisposisiAction = aksi === 'DISPOSISI';
+  const isTeruskanAdminAction = aksi === 'TERUSKAN_ADMIN';
   const isNoteOptional = aksi === 'TERUSKAN';
-  const isCustomTarget = needsTargetAndMeta && targetCategory !== 'pejabat';
+  const isCustomTarget = isTeruskanAdminAction && targetCategory !== 'pejabat';
   const resolvedTujuan = isCustomTarget
     ? formatDispositionTarget(targetCategory, customTujuan)
     : tujuan;
+  const hasSavedDisposisi = Boolean(letter.lembarDisposisi);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!aksi) return;
+    if (isDisposisiAction) {
+      if (!canDispose || !tujuan) return;
+      if (!letter.lembarDisposisi) {
+        setDispError(
+          'Silakan klik tombol Lembar Disposisi di atas untuk mengisi dan menyimpan disposisi terlebih dahulu.'
+        );
+        return;
+      }
+      if (isLomba && bidangDraft === 'Lainnya' && !bidangLainnyaDraft.trim()) {
+        return;
+      }
+      setDispError('');
+      const saved = letter.lembarDisposisi;
+      const petunjukSummary = [...(saved.petunjuk || []), (saved.petunjukLainnya || '').trim()]
+        .filter(Boolean)
+        .join(', ');
+      const derivedNote =
+        (saved.catatan || '').trim() ||
+        (petunjukSummary ? `Petunjuk: ${petunjukSummary}` : 'Sesuai Lembar Disposisi');
+      setSaving(true);
+      try {
+        const meta: TindakLanjutMeta | undefined = isLomba
+          ? {
+              instansi: instansiDraft.trim(),
+              bidangLomba: bidangDraft,
+              bidangLombaLainnya: bidangDraft === 'Lainnya' ? bidangLainnyaDraft.trim() : '',
+              tingkatLomba: tingkatDraft,
+              batasPendaftaran: batasDraft,
+            }
+          : undefined;
+        await onSave('DISPOSISI', tujuan, derivedNote, meta);
+      } catch {
+        // Error feedback is already displayed via toast in App.tsx
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     if (!isNoteOptional && !catatan.trim()) return;
     if (aksi === 'TERUSKAN' && (!isAdmin || !tujuan)) return;
-    if ((aksi === 'DISPOSISI' || aksi === 'TERUSKAN_ADMIN') && (!canDispose || !resolvedTujuan)) return;
+    if (isTeruskanAdminAction && (!canDispose || !resolvedTujuan)) return;
     if (aksi === 'SELESAI_LANGSUNG' && !isWakaOrKtu) return;
     if (aksi === 'ACC' && !canDispose) return;
     if (
       isLomba &&
-      needsTargetAndMeta &&
+      isTeruskanAdminAction &&
       bidangDraft === 'Lainnya' &&
       !bidangLainnyaDraft.trim()
     ) {
@@ -484,7 +633,7 @@ export function TindakLanjutModal({
     setSaving(true);
     try {
       const meta: TindakLanjutMeta | undefined =
-        isLomba && needsTargetAndMeta
+        isLomba && isTeruskanAdminAction
           ? {
               instansi: instansiDraft.trim(),
               bidangLomba: bidangDraft,
@@ -549,9 +698,8 @@ export function TindakLanjutModal({
                 }
                 if (next === 'TERUSKAN_ADMIN') {
                   setTargetCategory('guru');
-                } else if (next === 'DISPOSISI' && isLomba && !isAdmin) {
-                  setTargetCategory('guru');
                 }
+                setDispError('');
               }}
               className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
             >
@@ -570,13 +718,13 @@ export function TindakLanjutModal({
                   <option value="SELESAI_LANGSUNG">
                     Opsi B — Tandai Sudah Diinfokan / Selesai
                   </option>
-                  <option value="DISPOSISI">Disposisikan Langsung (Pejabat / Pembina / Guru)</option>
+                  <option value="DISPOSISI">Disposisi dan Teruskan</option>
                   <option value="TOLAK">Tolak Surat</option>
                 </>
               ) : canDispose ? (
                 <>
                   <option value="ACC">Setujui / ACC Surat</option>
-                  <option value="DISPOSISI">ACC &amp; Teruskan / Disposisikan</option>
+                  <option value="DISPOSISI">Disposisi dan Teruskan</option>
                   <option value="TOLAK">Tolak Surat</option>
                 </>
               ) : (
@@ -605,7 +753,71 @@ export function TindakLanjutModal({
             </div>
           )}
 
-          {needsTargetAndMeta && (
+          {isDisposisiAction && (
+            <div className="space-y-4">
+              <div className="space-y-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDispError('');
+                    onOpenDisposisi?.(letter);
+                  }}
+                  className={`w-full inline-flex items-center justify-center gap-2 px-4 py-3 rounded-xl text-sm font-bold border transition-colors cursor-pointer ${
+                    hasSavedDisposisi
+                      ? 'bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border-emerald-300'
+                      : 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
+                  }`}
+                >
+                  {hasSavedDisposisi ? (
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <Printer className="w-4 h-4 text-lime-200 shrink-0" />
+                  )}
+                  <span>Lembar Disposisi</span>
+                  {hasSavedDisposisi && (
+                    <span className="ml-1 inline-flex items-center px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold">
+                      Sudah Diisi
+                    </span>
+                  )}
+                </button>
+                {hasSavedDisposisi && letter.lembarDisposisi && (
+                  <p className="text-[11px] text-emerald-800 leading-snug px-1">
+                    Sudah diisi oleh <strong>{letter.lembarDisposisi.disimpanOleh}</strong> pada{' '}
+                    {letter.lembarDisposisi.disimpanWaktu}.
+                  </p>
+                )}
+                {dispError && (
+                  <div
+                    role="alert"
+                    className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs font-semibold text-rose-800"
+                  >
+                    {dispError}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <label htmlFor="tl-tujuan-select" className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Teruskan ke <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  id="tl-tujuan-select"
+                  required
+                  value={tujuan}
+                  onChange={(e) => setTujuan(e.target.value)}
+                  className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
+                >
+                  {tujuanOptions.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {(isDisposisiAction || isTeruskanAdminAction) && (
             <div className="space-y-3">
               {isLomba && (
                 <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 space-y-2.5">
@@ -699,78 +911,82 @@ export function TindakLanjutModal({
                 </div>
               )}
 
-              <div>
-                <label htmlFor="tl-target-cat" className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Tujuan Disposisi <span className="text-rose-600">*</span>
-                </label>
-                <select
-                  id="tl-target-cat"
-                  value={targetCategory}
-                  onChange={(e) => {
-                    setTargetCategory(e.target.value as DispositionTargetCategory);
-                    setCustomTujuan('');
-                  }}
-                  className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
-                >
-                  <option value="guru">Guru Mata Pelajaran / Pembina / Staf</option>
-                  <option value="organisasi">Pembina Organisasi (OSIS, Pramuka, PMR, dll.)</option>
-                  <option value="klub">Pembina Klub (Sains, Olahraga, Bahasa, dll.)</option>
-                  <option value="pejabat">Pimpinan / Wakamad / Kepala TU</option>
-                </select>
-              </div>
+              {isTeruskanAdminAction && (
+                <>
+                  <div>
+                    <label htmlFor="tl-target-cat" className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Tujuan Disposisi <span className="text-rose-600">*</span>
+                    </label>
+                    <select
+                      id="tl-target-cat"
+                      value={targetCategory}
+                      onChange={(e) => {
+                        setTargetCategory(e.target.value as DispositionTargetCategory);
+                        setCustomTujuan('');
+                      }}
+                      className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
+                    >
+                      <option value="guru">Guru Mata Pelajaran / Pembina / Staf</option>
+                      <option value="organisasi">Pembina Organisasi (OSIS, Pramuka, PMR, dll.)</option>
+                      <option value="klub">Pembina Klub (Sains, Olahraga, Bahasa, dll.)</option>
+                      <option value="pejabat">Pimpinan / Wakamad / Kepala TU</option>
+                    </select>
+                  </div>
 
-              {targetCategory === 'pejabat' ? (
-                <div>
-                  <label htmlFor="tl-tujuan-select" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Teruskan Ke <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    id="tl-tujuan-select"
-                    required
-                    value={tujuan}
-                    onChange={(e) => setTujuan(e.target.value)}
-                    className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
-                  >
-                    {tujuanOptions.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              ) : (
-                <div>
-                  <label htmlFor="tl-custom-tujuan" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {targetCategory === 'organisasi'
-                      ? 'Nama Pembina / Organisasi'
-                      : targetCategory === 'klub'
-                        ? 'Nama Pembina / Klub'
-                        : 'Guru Mapel / Nama Guru'}{' '}
-                    <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="tl-custom-tujuan"
-                    type="text"
-                    required
-                    maxLength={80}
-                    list="tl-custom-suggestions"
-                    value={customTujuan}
-                    onChange={(e) => setCustomTujuan(e.target.value)}
-                    placeholder={
-                      targetCategory === 'organisasi'
-                        ? 'Cth: Pembina OSIS / Pembina PMR'
-                        : targetCategory === 'klub'
-                          ? 'Cth: Pembina Klub Sains / Olahraga'
-                          : 'Cth: Guru Mapel Matematika (Nama Guru)'
-                    }
-                    className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
-                  />
-                  <datalist id="tl-custom-suggestions">
-                    {registeredCustomSuggestions.map((item) => (
-                      <option key={item} value={item} />
-                    ))}
-                  </datalist>
-                </div>
+                  {targetCategory === 'pejabat' ? (
+                    <div>
+                      <label htmlFor="tl-tujuan-select" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Teruskan Ke <span className="text-rose-600">*</span>
+                      </label>
+                      <select
+                        id="tl-tujuan-select"
+                        required
+                        value={tujuan}
+                        onChange={(e) => setTujuan(e.target.value)}
+                        className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
+                      >
+                        {tujuanOptions.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  ) : (
+                    <div>
+                      <label htmlFor="tl-custom-tujuan" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        {targetCategory === 'organisasi'
+                          ? 'Nama Pembina / Organisasi'
+                          : targetCategory === 'klub'
+                            ? 'Nama Pembina / Klub'
+                            : 'Guru Mapel / Nama Guru'}{' '}
+                        <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="tl-custom-tujuan"
+                        type="text"
+                        required
+                        maxLength={80}
+                        list="tl-custom-suggestions"
+                        value={customTujuan}
+                        onChange={(e) => setCustomTujuan(e.target.value)}
+                        placeholder={
+                          targetCategory === 'organisasi'
+                            ? 'Cth: Pembina OSIS / Pembina PMR'
+                            : targetCategory === 'klub'
+                              ? 'Cth: Pembina Klub Sains / Olahraga'
+                              : 'Cth: Guru Mapel Matematika (Nama Guru)'
+                        }
+                        className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
+                      />
+                      <datalist id="tl-custom-suggestions">
+                        {registeredCustomSuggestions.map((item) => (
+                          <option key={item} value={item} />
+                        ))}
+                      </datalist>
+                    </div>
+                  )}
+                </>
               )}
             </div>
           )}
@@ -796,38 +1012,40 @@ export function TindakLanjutModal({
             </div>
           )}
 
-          <div>
-            <label htmlFor="tl-catatan-input" className="block text-xs font-bold text-slate-700 mb-1.5">
-              {aksi === 'TERUSKAN'
-                ? 'Catatan Pengantar (Opsional)'
-                : aksi === 'TERUSKAN_ADMIN'
-                  ? 'Arahan Lanjutan untuk Guru / Admin PTSP'
-                  : aksi === 'SELESAI_LANGSUNG'
-                    ? 'Catatan Penyelesaian / Koordinasi Langsung'
-                    : aksi === 'BALAS_SELESAI'
-                      ? 'Balasan Admin (Wajib memuat kata "Selesai")'
-                      : 'Catatan / Instruksi / Balasan'}{' '}
-              {!isNoteOptional && <span className="text-rose-600">*</span>}
-            </label>
-            <textarea
-              id="tl-catatan-input"
-              rows={3}
-              required={!isNoteOptional}
-              maxLength={500}
-              value={catatan}
-              onChange={(e) => setCatatan(e.target.value)}
-              placeholder={
-                aksi === 'TERUSKAN'
-                  ? 'Tambahkan catatan pengantar singkat jika perlu...'
+          {!isDisposisiAction && (
+            <div>
+              <label htmlFor="tl-catatan-input" className="block text-xs font-bold text-slate-700 mb-1.5">
+                {aksi === 'TERUSKAN'
+                  ? 'Catatan Pengantar (Opsional)'
                   : aksi === 'TERUSKAN_ADMIN'
-                    ? 'Tuliskan arahan lanjutan agar Admin PTSP segera meneruskan ke WhatsApp guru tujuan...'
+                    ? 'Arahan Lanjutan untuk Guru / Admin PTSP'
                     : aksi === 'SELESAI_LANGSUNG'
-                      ? 'Contoh: Sudah diinfokan langsung kepada Guru Mapel / Pembina — Selesai.'
-                      : "Tulis alasan terima, tolak, instruksi, atau balasan 'Selesai'..."
-              }
-              className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm"
-            />
-          </div>
+                      ? 'Catatan Penyelesaian / Koordinasi Langsung'
+                      : aksi === 'BALAS_SELESAI'
+                        ? 'Balasan Admin (Wajib memuat kata "Selesai")'
+                        : 'Catatan / Instruksi / Balasan'}{' '}
+                {!isNoteOptional && <span className="text-rose-600">*</span>}
+              </label>
+              <textarea
+                id="tl-catatan-input"
+                rows={3}
+                required={!isNoteOptional}
+                maxLength={500}
+                value={catatan}
+                onChange={(e) => setCatatan(e.target.value)}
+                placeholder={
+                  aksi === 'TERUSKAN'
+                    ? 'Tambahkan catatan pengantar singkat jika perlu...'
+                    : aksi === 'TERUSKAN_ADMIN'
+                      ? 'Tuliskan arahan lanjutan agar Admin PTSP segera meneruskan ke WhatsApp guru tujuan...'
+                      : aksi === 'SELESAI_LANGSUNG'
+                        ? 'Contoh: Sudah diinfokan langsung kepada Guru Mapel / Pembina — Selesai.'
+                        : "Tulis alasan terima, tolak, instruksi, atau balasan 'Selesai'..."
+                }
+                className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm"
+              />
+            </div>
+          )}
 
           <div className="flex justify-end gap-2 pt-2">
             <button
@@ -1206,12 +1424,16 @@ export function ArsipNomorModal({
 export function LembarDisposisiModal({
   letter,
   canSave = false,
+  currentUserName = '',
+  currentUserJabatan = '',
   onClose,
   onSave,
   onDownload,
 }: {
   letter: IncomingLetter | null;
   canSave?: boolean;
+  currentUserName?: string;
+  currentUserJabatan?: string;
   onClose: () => void;
   onSave?: (letter: IncomingLetter, options: LembarDisposisiOptions) => Promise<void>;
   onDownload: (letter: IncomingLetter, options: LembarDisposisiOptions) => Promise<void>;
@@ -1226,18 +1448,33 @@ export function LembarDisposisiModal({
     petunjukLainnya: '',
     catatan: '',
   });
+  const [isEditing, setIsEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [downloading, setDownloading] = useState(false);
+  const [previewPdfUrl, setPreviewPdfUrl] = useState<string | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [previewError, setPreviewError] = useState('');
 
   useEffect(() => {
     if (!letter) return;
     setOpts(buildDefaultDisposisiOptions(letter));
-  }, [letter]);
+    // Default to read-only result view whenever Lembar Disposisi has already been saved
+    setIsEditing(!letter.lembarDisposisi && canSave);
+    setPreviewPdfUrl(null);
+    setLoadingPreview(false);
+    setPreviewError('');
+  }, [letter, canSave]);
 
   if (!letter) return null;
 
   const savedInfo = letter.lembarDisposisi;
-  const isReadOnly = !canSave && Boolean(savedInfo);
+  const canEditExisting = canEditSavedLembarDisposisi(
+    savedInfo,
+    canSave,
+    currentUserName,
+    currentUserJabatan
+  );
+  const isReadOnly = savedInfo ? !isEditing : !canSave;
 
   const toggleItem = (field: 'kepada' | 'petunjuk', value: string) => {
     if (isReadOnly) return;
@@ -1255,9 +1492,27 @@ export function LembarDisposisiModal({
     setSaving(true);
     try {
       await onSave(letter, opts);
-      onClose();
+      setIsEditing(false);
     } finally {
       setSaving(false);
+    }
+  };
+
+  const handleTogglePreview = async () => {
+    if (previewPdfUrl) {
+      setPreviewPdfUrl(null);
+      setPreviewError('');
+      return;
+    }
+    setLoadingPreview(true);
+    setPreviewError('');
+    try {
+      const dataUrl = await generateLembarDisposisiPdfDataUrl(letter, opts);
+      setPreviewPdfUrl(dataUrl);
+    } catch {
+      setPreviewError('Gagal menyiapkan pratinjau PDF Lembar Disposisi. Silakan gunakan tombol Unduh PDF.');
+    } finally {
+      setLoadingPreview(false);
     }
   };
 
@@ -1271,6 +1526,24 @@ export function LembarDisposisiModal({
     }
   };
 
+  const tujuanList = [
+    ...(savedInfo?.kepada || opts.kepada),
+    (savedInfo?.kepadaLainnya ?? opts.kepadaLainnya).trim(),
+  ].filter(Boolean);
+  const petunjukList = [
+    ...(savedInfo?.petunjuk || opts.petunjuk),
+    (savedInfo?.petunjukLainnya ?? opts.petunjukLainnya).trim(),
+  ].filter(Boolean);
+  const sifatValue = savedInfo?.sifatSurat || opts.sifatSurat;
+  const sifatClass =
+    sifatValue === 'Rahasia'
+      ? 'bg-rose-100 text-rose-800 border-rose-300'
+      : sifatValue === 'Segera'
+        ? 'bg-amber-100 text-amber-900 border-amber-300'
+        : sifatValue === 'Penting'
+          ? 'bg-sky-100 text-sky-900 border-sky-300'
+          : 'bg-slate-100 text-slate-700 border-slate-300';
+
   return (
     <div
       role="dialog"
@@ -1278,14 +1551,18 @@ export function LembarDisposisiModal({
       aria-labelledby="lembar-disp-title"
       className="fixed inset-0 z-[105] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="bg-white rounded-3xl shadow-2xl max-w-3xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+      <div
+        className={`bg-white rounded-3xl shadow-2xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200 transition-all ${
+          previewPdfUrl ? 'max-w-4xl' : 'max-w-3xl'
+        }`}
+      >
         <div className="flex justify-between items-center px-6 py-4 bg-gradient-to-r from-slate-900 to-emerald-950 text-white">
-          <div>
+          <div className="min-w-0 pr-3">
             <h2 id="lembar-disp-title" className="text-base sm:text-lg font-extrabold flex items-center gap-2">
-              <Printer className="w-5 h-5 text-lime-200" />
-              {isReadOnly ? 'Lihat Lembar Disposisi' : 'Lembar Disposisi'}
+              <Printer className="w-5 h-5 text-lime-200 shrink-0" />
+              {savedInfo && !isEditing ? 'Lihat Lembar Disposisi' : isEditing && savedInfo ? 'Edit Lembar Disposisi' : 'Lembar Disposisi'}
             </h2>
-            <p className="text-xs text-emerald-100/80 font-mono mt-0.5">
+            <p className="text-xs text-emerald-100/80 font-mono mt-0.5 truncate">
               No. Agenda: {letter.nomorMadrasah || 'Belum Bernomor'} · {letter.pengirim}
             </p>
           </div>
@@ -1293,169 +1570,291 @@ export function LembarDisposisiModal({
             type="button"
             onClick={onClose}
             aria-label="Tutup modal lembar disposisi"
-            className="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center cursor-pointer"
+            className="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5 text-xs">
+        <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-4 text-xs">
           {savedInfo && (
-            <div className="flex items-start gap-2 rounded-2xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-emerald-950">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              <div className="leading-relaxed">
-                <strong>Lembar Disposisi tersimpan</strong> oleh{' '}
-                <strong>{savedInfo.disimpanOleh}</strong> ({savedInfo.disimpanJabatan}) pada{' '}
-                <span className="font-mono">{savedInfo.disimpanWaktu}</span>.
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 border border-emerald-300 px-4 py-3 text-emerald-950">
+              <div className="flex items-start gap-2.5 min-w-0">
+                <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="leading-relaxed">
+                  <div className="font-extrabold text-emerald-900 text-xs sm:text-[13px]">
+                    Lembar Disposisi Sudah Diisi oleh Pimpinan
+                  </div>
+                  <div className="text-[11px] text-emerald-800 mt-0.5">
+                    Diisi oleh <strong>{savedInfo.disimpanOleh}</strong> ({savedInfo.disimpanJabatan}) pada{' '}
+                    <span className="font-mono font-semibold">{savedInfo.disimpanWaktu}</span>.
+                  </div>
+                </div>
               </div>
+              {isReadOnly && canEditExisting && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPreviewPdfUrl(null);
+                    setPreviewError('');
+                    setIsEditing(true);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
+                >
+                  <Pencil className="w-3.5 h-3.5" />
+                  Edit Disposisi
+                </button>
+              )}
             </div>
           )}
 
-          {isReadOnly && (
-            <div className="flex items-start gap-2 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-amber-900">
-              <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>
-                Mode lihat saja. Anda dapat meninjau isi lembar disposisi yang disimpan Kepala Madrasah dan mengunduhnya sebagai PDF.
-              </span>
+          {previewError && (
+            <div
+              role="alert"
+              className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-xs font-semibold text-rose-800"
+            >
+              {previewError}
             </div>
           )}
 
-          {/* Status / Sifat / Lampiran */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
-            <div>
-              <label htmlFor="disp-status" className="block font-bold text-slate-700 mb-1.5">
-                Status Surat
-              </label>
-              <select
-                id="disp-status"
-                disabled={isReadOnly}
-                value={opts.statusSurat}
-                onChange={(e) =>
-                  setOpts((p) => ({ ...p, statusSurat: e.target.value as DisposisiStatusSurat }))
-                }
-                className="w-full px-3 py-2 field-input rounded-lg bg-white text-xs disabled:bg-slate-100 disabled:text-slate-600"
-              >
-                <option value="Asli">Asli</option>
-                <option value="Tembusan">Tembusan</option>
-                <option value="">Kosongkan</option>
-              </select>
+          {previewPdfUrl ? (
+            <div className="rounded-2xl border border-slate-200 overflow-hidden bg-slate-100 h-[62vh] min-h-[380px]">
+              <PdfCanvasViewer fileData={previewPdfUrl} />
             </div>
-            <div>
-              <label htmlFor="disp-sifat" className="block font-bold text-slate-700 mb-1.5">
-                Sifat Surat
-              </label>
-              <select
-                id="disp-sifat"
-                disabled={isReadOnly}
-                value={opts.sifatSurat}
-                onChange={(e) =>
-                  setOpts((p) => ({ ...p, sifatSurat: e.target.value as DisposisiSifatSurat }))
-                }
-                className="w-full px-3 py-2 field-input rounded-lg bg-white text-xs disabled:bg-slate-100 disabled:text-slate-600"
-              >
-                <option value="Biasa">Biasa</option>
-                <option value="Penting">Penting</option>
-                <option value="Segera">Segera</option>
-                <option value="Rahasia">Rahasia</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="disp-lampiran" className="block font-bold text-slate-700 mb-1.5">
-                Lampiran
-              </label>
-              <input
-                id="disp-lampiran"
-                type="text"
-                disabled={isReadOnly}
-                value={opts.lampiran}
-                onChange={(e) => setOpts((p) => ({ ...p, lampiran: e.target.value }))}
-                placeholder="Cth: 1 Berkas atau -"
-                className="w-full px-3 py-2 field-input rounded-lg text-xs disabled:bg-slate-100 disabled:text-slate-600"
-              />
-            </div>
-          </div>
-
-          {/* Disposisi Kepala Kepada */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
-            <div className="md:col-span-5 p-4 rounded-2xl border border-slate-200 space-y-2">
-              <div className="font-bold text-slate-900 border-b border-slate-100 pb-1.5">
-                Disposisi Kepala Kepada:
+          ) : savedInfo && isReadOnly ? (
+            /* Print-ready read-only detail view */
+            <div className="rounded-2xl border border-slate-200 bg-white overflow-hidden">
+              <div className="px-5 py-3 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                <div>
+                  <div className="font-extrabold text-slate-900 text-sm">
+                    Rincian Lembar Disposisi
+                  </div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">
+                    Perihal: {letter.perihal || '-'}
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {savedInfo.statusSurat && (
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-100 text-slate-800 border border-slate-300 text-[11px] font-bold">
+                      {savedInfo.statusSurat}
+                    </span>
+                  )}
+                  <span className={`inline-flex items-center px-2.5 py-0.5 rounded-md border text-[11px] font-bold ${sifatClass}`}>
+                    Sifat: {sifatValue}
+                  </span>
+                </div>
               </div>
-              <div className="space-y-1.5">
-                {DISPOSISI_KEPADA_LIST.map((item) => (
-                  <label
-                    key={item}
-                    className={`flex items-center gap-2 text-slate-700 ${isReadOnly ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
-                  >
-                    <input
-                      type="checkbox"
-                      disabled={isReadOnly}
-                      checked={opts.kepada.includes(item)}
-                      onChange={() => toggleItem('kepada', item)}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:accent-emerald-600"
-                    />
-                    <span>{item}</span>
+
+              <dl className="p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
+                <div>
+                  <dt className="text-[11px] font-semibold text-slate-500">Pimpinan yang Mendisposisi</dt>
+                  <dd className="font-bold text-slate-900 mt-0.5">{savedInfo.disimpanOleh}</dd>
+                  <dd className="text-[11px] text-emerald-700 font-semibold">{savedInfo.disimpanJabatan}</dd>
+                </div>
+                <div>
+                  <dt className="text-[11px] font-semibold text-slate-500">Tanggal &amp; Jam Pengisian</dt>
+                  <dd className="font-mono font-bold text-slate-900 mt-0.5">{savedInfo.disimpanWaktu}</dd>
+                  {savedInfo.lampiran && (
+                    <dd className="text-[11px] text-slate-600 mt-0.5">Lampiran: {savedInfo.lampiran}</dd>
+                  )}
+                </div>
+                <div className="sm:col-span-2 pt-3 border-t border-slate-100">
+                  <dt className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                    Tujuan Disposisi / Unit Pelaksana
+                  </dt>
+                  {tujuanList.length > 0 ? (
+                    <dd className="flex flex-wrap gap-1.5">
+                      {tujuanList.map((t) => (
+                        <span
+                          key={t}
+                          className="inline-flex items-center px-2.5 py-1 rounded-lg bg-sky-50 text-sky-900 border border-sky-200 font-bold text-[11px]"
+                        >
+                          {t}
+                        </span>
+                      ))}
+                    </dd>
+                  ) : (
+                    <dd className="text-slate-500 italic">Belum ditentukan</dd>
+                  )}
+                </div>
+                <div className="sm:col-span-2 pt-3 border-t border-slate-100">
+                  <dt className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                    Petunjuk / Arahan Tindak Lanjut
+                  </dt>
+                  {petunjukList.length > 0 ? (
+                    <dd className="flex flex-wrap gap-1.5">
+                      {petunjukList.map((p) => (
+                        <span
+                          key={p}
+                          className="inline-flex items-center px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-900 border border-emerald-200 font-semibold text-[11px]"
+                        >
+                          {p}
+                        </span>
+                      ))}
+                    </dd>
+                  ) : (
+                    <dd className="text-slate-500 italic">Tidak ada petunjuk centang khusus</dd>
+                  )}
+                </div>
+                <div className="sm:col-span-2 pt-3 border-t border-slate-100">
+                  <dt className="text-[11px] font-semibold text-slate-500 mb-1.5">
+                    Isi Instruksi / Catatan Disposisi
+                  </dt>
+                  <dd className="rounded-xl bg-slate-50 border border-slate-200 px-4 py-3 text-slate-900 leading-relaxed whitespace-pre-wrap font-medium">
+                    {savedInfo.catatan?.trim() || 'Tidak ada catatan tambahan.'}
+                  </dd>
+                </div>
+              </dl>
+            </div>
+          ) : (
+            <>
+              {!canSave && !savedInfo && (
+                <div className="flex items-start gap-2 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-amber-900">
+                  <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <span>
+                    Lembar disposisi belum diisi oleh pimpinan. Anda dapat meninjau atau mencetak formulir sementara sebagai PDF.
+                  </span>
+                </div>
+              )}
+
+              {/* Status / Sifat / Lampiran */}
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 p-4 rounded-2xl bg-slate-50 border border-slate-200">
+                <div>
+                  <label htmlFor="disp-status" className="block font-bold text-slate-700 mb-1.5">
+                    Status Surat
                   </label>
-                ))}
-              </div>
-              <input
-                type="text"
-                disabled={isReadOnly}
-                value={opts.kepadaLainnya}
-                onChange={(e) => setOpts((p) => ({ ...p, kepadaLainnya: e.target.value }))}
-                placeholder="Tujuan lainnya (opsional)"
-                className="w-full px-3 py-1.5 field-input rounded-lg text-xs mt-1 disabled:bg-slate-100 disabled:text-slate-600"
-              />
-            </div>
-
-            {/* Petunjuk */}
-            <div className="md:col-span-7 p-4 rounded-2xl border border-slate-200 space-y-2">
-              <div className="font-bold text-slate-900 border-b border-slate-100 pb-1.5">
-                Petunjuk:
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5">
-                {[...PETUNJUK_LEFT_LIST, ...PETUNJUK_RIGHT_LIST].map((item) => (
-                  <label
-                    key={item}
-                    className={`flex items-center gap-2 text-slate-700 ${isReadOnly ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
+                  <select
+                    id="disp-status"
+                    disabled={isReadOnly}
+                    value={opts.statusSurat}
+                    onChange={(e) =>
+                      setOpts((p) => ({ ...p, statusSurat: e.target.value as DisposisiStatusSurat }))
+                    }
+                    className="w-full px-3 py-2 field-input rounded-lg bg-white text-xs disabled:bg-slate-100 disabled:text-slate-600"
                   >
-                    <input
-                      type="checkbox"
-                      disabled={isReadOnly}
-                      checked={opts.petunjuk.includes(item)}
-                      onChange={() => toggleItem('petunjuk', item)}
-                      className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:accent-emerald-600"
-                    />
-                    <span>{item}</span>
+                    <option value="Asli">Asli</option>
+                    <option value="Tembusan">Tembusan</option>
+                    <option value="">Kosongkan</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="disp-sifat" className="block font-bold text-slate-700 mb-1.5">
+                    Sifat Surat
                   </label>
-                ))}
+                  <select
+                    id="disp-sifat"
+                    disabled={isReadOnly}
+                    value={opts.sifatSurat}
+                    onChange={(e) =>
+                      setOpts((p) => ({ ...p, sifatSurat: e.target.value as DisposisiSifatSurat }))
+                    }
+                    className="w-full px-3 py-2 field-input rounded-lg bg-white text-xs disabled:bg-slate-100 disabled:text-slate-600"
+                  >
+                    <option value="Biasa">Biasa</option>
+                    <option value="Penting">Penting</option>
+                    <option value="Segera">Segera</option>
+                    <option value="Rahasia">Rahasia</option>
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="disp-lampiran" className="block font-bold text-slate-700 mb-1.5">
+                    Lampiran
+                  </label>
+                  <input
+                    id="disp-lampiran"
+                    type="text"
+                    disabled={isReadOnly}
+                    value={opts.lampiran}
+                    onChange={(e) => setOpts((p) => ({ ...p, lampiran: e.target.value }))}
+                    placeholder="Cth: 1 Berkas atau -"
+                    className="w-full px-3 py-2 field-input rounded-lg text-xs disabled:bg-slate-100 disabled:text-slate-600"
+                  />
+                </div>
               </div>
-              <input
-                type="text"
-                disabled={isReadOnly}
-                value={opts.petunjukLainnya}
-                onChange={(e) => setOpts((p) => ({ ...p, petunjukLainnya: e.target.value }))}
-                placeholder="Petunjuk lainnya (opsional)"
-                className="w-full px-3 py-1.5 field-input rounded-lg text-xs mt-1 disabled:bg-slate-100 disabled:text-slate-600"
-              />
-            </div>
-          </div>
 
-          {/* Catatan */}
-          <div>
-            <label htmlFor="disp-catatan" className="block font-bold text-slate-700 mb-1.5">
-              Catatan Lembar Disposisi
-            </label>
-            <textarea
-              id="disp-catatan"
-              rows={3}
-              disabled={isReadOnly}
-              value={opts.catatan}
-              onChange={(e) => setOpts((p) => ({ ...p, catatan: e.target.value }))}
-              placeholder="Catatan tambahan pada lembar disposisi..."
-              className="w-full px-3.5 py-2.5 field-input rounded-xl text-xs disabled:bg-slate-100 disabled:text-slate-600"
-            />
-          </div>
+              {/* Disposisi Kepada */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-4">
+                <div className="md:col-span-5 p-4 rounded-2xl border border-slate-200 space-y-2">
+                  <div className="font-bold text-slate-900 border-b border-slate-100 pb-1.5">
+                    Disposisi Kepala Kepada:
+                  </div>
+                  <div className="space-y-1.5">
+                    {DISPOSISI_KEPADA_LIST.map((item) => (
+                      <label
+                        key={item}
+                        className={`flex items-center gap-2 text-slate-700 ${isReadOnly ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={isReadOnly}
+                          checked={opts.kepada.includes(item)}
+                          onChange={() => toggleItem('kepada', item)}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:accent-emerald-600"
+                        />
+                        <span>{item}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    disabled={isReadOnly}
+                    value={opts.kepadaLainnya}
+                    onChange={(e) => setOpts((p) => ({ ...p, kepadaLainnya: e.target.value }))}
+                    placeholder="Tujuan lainnya (opsional)"
+                    className="w-full px-3 py-1.5 field-input rounded-lg text-xs mt-1 disabled:bg-slate-100 disabled:text-slate-600"
+                  />
+                </div>
+
+                {/* Petunjuk */}
+                <div className="md:col-span-7 p-4 rounded-2xl border border-slate-200 space-y-2">
+                  <div className="font-bold text-slate-900 border-b border-slate-100 pb-1.5">
+                    Petunjuk:
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-3 gap-y-1.5">
+                    {[...PETUNJUK_LEFT_LIST, ...PETUNJUK_RIGHT_LIST].map((item) => (
+                      <label
+                        key={item}
+                        className={`flex items-center gap-2 text-slate-700 ${isReadOnly ? 'cursor-default opacity-90' : 'cursor-pointer'}`}
+                      >
+                        <input
+                          type="checkbox"
+                          disabled={isReadOnly}
+                          checked={opts.petunjuk.includes(item)}
+                          onChange={() => toggleItem('petunjuk', item)}
+                          className="w-3.5 h-3.5 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500 disabled:accent-emerald-600"
+                        />
+                        <span>{item}</span>
+                      </label>
+                    ))}
+                  </div>
+                  <input
+                    type="text"
+                    disabled={isReadOnly}
+                    value={opts.petunjukLainnya}
+                    onChange={(e) => setOpts((p) => ({ ...p, petunjukLainnya: e.target.value }))}
+                    placeholder="Petunjuk lainnya (opsional)"
+                    className="w-full px-3 py-1.5 field-input rounded-lg text-xs mt-1 disabled:bg-slate-100 disabled:text-slate-600"
+                  />
+                </div>
+              </div>
+
+              {/* Catatan */}
+              <div>
+                <label htmlFor="disp-catatan" className="block font-bold text-slate-700 mb-1.5">
+                  Isi Instruksi / Catatan Lembar Disposisi
+                </label>
+                <textarea
+                  id="disp-catatan"
+                  rows={3}
+                  disabled={isReadOnly}
+                  value={opts.catatan}
+                  onChange={(e) => setOpts((p) => ({ ...p, catatan: e.target.value }))}
+                  placeholder="Tuliskan instruksi atau catatan tambahan pada lembar disposisi..."
+                  className="w-full px-3.5 py-2.5 field-input rounded-xl text-xs disabled:bg-slate-100 disabled:text-slate-600"
+                />
+              </div>
+            </>
+          )}
 
           <p className="text-[11px] text-slate-500 leading-relaxed">
             PDF dicetak ukuran A4 dengan kop MAN 2 Kota Makassar, kotak <strong>Disposisi 1 &amp; 2</strong> otomatis dari riwayat surat, serta <strong>QR Code</strong> status surat yang dapat dipindai.
@@ -1463,17 +1862,30 @@ export function LembarDisposisiModal({
         </div>
 
         <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer"
-          >
-            {isReadOnly ? 'Tutup' : 'Batal'}
-          </button>
-          {canSave && onSave && (
+          {savedInfo && isEditing ? (
             <button
               type="button"
-              disabled={saving || downloading}
+              onClick={() => {
+                setOpts(buildDefaultDisposisiOptions(letter));
+                setIsEditing(false);
+              }}
+              className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer"
+            >
+              Batal Edit
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 text-xs font-semibold rounded-lg cursor-pointer"
+            >
+              {isReadOnly ? 'Tutup' : 'Batal'}
+            </button>
+          )}
+          {!isReadOnly && !previewPdfUrl && canSave && onSave && (
+            <button
+              type="button"
+              disabled={saving || downloading || loadingPreview}
               onClick={handleSave}
               className="inline-flex items-center gap-1.5 px-5 py-2 bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white text-xs font-bold rounded-lg cursor-pointer"
             >
@@ -1483,7 +1895,22 @@ export function LembarDisposisiModal({
           )}
           <button
             type="button"
-            disabled={downloading || saving}
+            disabled={loadingPreview || downloading || saving}
+            onClick={handleTogglePreview}
+            className="inline-flex items-center gap-1.5 px-5 py-2 bg-sky-600 hover:bg-sky-700 disabled:bg-sky-400 text-white text-xs font-bold rounded-lg cursor-pointer"
+          >
+            <Eye className="w-3.5 h-3.5" />
+            {loadingPreview
+              ? 'Membuka Pratinjau...'
+              : previewPdfUrl
+                ? isReadOnly
+                  ? 'Kembali ke Ringkasan'
+                  : 'Kembali ke Form'
+                : 'Lihat Lembar Disposisi'}
+          </button>
+          <button
+            type="button"
+            disabled={downloading || saving || loadingPreview}
             onClick={handleDownload}
             className="inline-flex items-center gap-1.5 px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs font-bold rounded-lg cursor-pointer"
           >

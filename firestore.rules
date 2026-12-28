@@ -226,6 +226,17 @@ service cloud.firestore {
         && (!('guruStatus' in data) || data.guruStatus in ['', 'Diterima', 'Siap Menyiapkan Peserta', 'Sedang Koordinasi', 'Tidak Dapat Mengikuti'])
         && (!('guruAlasan' in data) || isOptString(data.guruAlasan, 500))
         && (!('guruKonfirmasiAt' in data) || isOptString(data.guruKonfirmasiAt, 40))
+        && (!('driveLink' in data) || (
+          isOptString(data.driveLink, 500)
+          && (
+            data.driveLink == ''
+            || data.driveLink.matches('^https://drive[.]google[.]com/.*')
+            || data.driveLink.matches('^https://docs[.]google[.]com/.*')
+          )
+        ))
+        && (!('kelasTujuan' in data) || isOptString(data.kelasTujuan, 20))
+        && (!('alamatPemohon' in data) || isOptString(data.alamatPemohon, 300))
+        && (!('namaOrtu' in data) || isOptString(data.namaOrtu, 120))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -286,6 +297,7 @@ service cloud.firestore {
           'keputusanCatatan', 'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
           'riwayat', 'instansi', 'kategoriSurat', 'kategoriSuratLainnya',
           'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
+          'driveLink', 'kelasTujuan', 'alamatPemohon', 'namaOrtu',
           'createdAt', 'updatedAt'
         ])
         && isValidLetterBase(data)
@@ -536,6 +548,27 @@ service cloud.firestore {
         && id.matches('^[A-Z0-9\\-]+$');
     }
 
+    function isValidDailyCounterId(id) {
+      return id is string && id.size() == 10
+        && id.matches('^(SRT|MSK|LGL|MTS)_[0-9]{6}$');
+    }
+
+    function isValidDailyCounterBase(data) {
+      return isValidDailyCounterId(data.id)
+        && data.prefix in ['SRT', 'MSK', 'LGL', 'MTS']
+        && data.dateKey is string && data.dateKey.size() == 6 && data.dateKey.matches('^[0-9]{6}$')
+        && data.id == data.prefix + '_' + data.dateKey
+        && data.lastNumber is int && data.lastNumber >= 1 && data.lastNumber <= 999999
+        && data.updatedAt == request.time;
+    }
+
+    function isValidDailyCounterCreate(data) {
+      return data.keys().hasAll(['id', 'prefix', 'dateKey', 'lastNumber', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'prefix', 'dateKey', 'lastNumber', 'updatedAt'])
+        && isValidDailyCounterBase(data)
+        && data.lastNumber == 1;
+    }
+
     function isValidTahapRiwayat(arr) {
       return arr is list
         && arr.size() <= 20
@@ -677,8 +710,13 @@ service cloud.firestore {
             'riwayat', 'updatedAt'
           ])) ||
           (isKepalaMadrasah() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'lembarDisposisi', 'updatedAt'
+            'lembarDisposisi', 'riwayat', 'updatedAt'
           ])) ||
+          (isDispositionLeader()
+            && isLetterReadyForLeader(existing())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lembarDisposisi', 'riwayat', 'updatedAt'
+            ])) ||
           (isDispositionLeader()
             && existing().status != 'Selesai'
             && isLetterReadyForLeader(existing())
@@ -689,7 +727,7 @@ service cloud.firestore {
               'instansi', 'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
               'guruWa', 'guruWaSentAt', 'shareToken',
               'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
-              'riwayat', 'riwayat_disposisi', 'updatedAt'
+              'lembarDisposisi', 'riwayat', 'riwayat_disposisi', 'updatedAt'
             ])) ||
           (isDispositionLeader()
             && existing().status == 'Selesai'
@@ -819,6 +857,23 @@ service cloud.firestore {
         && incoming().letterId == existing().letterId
         && incoming().createdAt == existing().createdAt;
       allow delete: if isValidShareToken(shareToken) && isAdmin();
+    }
+
+    // Atomic daily sequential registration counters (zero PII; strict +1 increment only)
+    match /dailyCounters/{counterId} {
+      allow get: if isValidDailyCounterId(counterId);
+      allow list: if false;
+      allow create: if isValidDailyCounterId(counterId)
+        && isValidDailyCounterCreate(incoming())
+        && incoming().id == counterId;
+      allow update: if isValidDailyCounterId(counterId)
+        && isValidDailyCounterBase(incoming())
+        && incoming().id == existing().id
+        && incoming().prefix == existing().prefix
+        && incoming().dateKey == existing().dateKey
+        && incoming().lastNumber == existing().lastNumber + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly(['lastNumber', 'updatedAt']);
+      allow delete: if false;
     }
   }
 }

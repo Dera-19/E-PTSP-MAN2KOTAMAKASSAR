@@ -1,8 +1,10 @@
 import {
   CheckCircle2,
   Clock,
+  FileCheck2,
   History,
   MessageCircle,
+  Printer,
   Send,
   UserCheck,
   X,
@@ -70,6 +72,15 @@ function getTimelineVisual(kind: TimelineItemKind) {
         card: 'bg-rose-50/70 border-rose-200',
         label: 'text-rose-800',
         icon: XCircle,
+      };
+    case 'lembar_disposisi':
+      return {
+        dot: 'bg-sky-600 text-white',
+        ring: 'ring-sky-100',
+        line: 'bg-sky-200',
+        card: 'bg-sky-50/80 border-sky-200',
+        label: 'text-sky-900',
+        icon: FileCheck2,
       };
     case 'disposisi':
       return {
@@ -199,11 +210,13 @@ export function RiwayatDisposisiModal({
   staffList = [],
   profilesMap = {},
   onClose,
+  onOpenDisposisi,
 }: {
   letter: IncomingLetter | null;
   staffList?: StaffMember[];
   profilesMap?: Record<string, StaffProfile>;
   onClose: () => void;
+  onOpenDisposisi?: (letter: IncomingLetter) => void;
 }) {
   if (!letter) return null;
   const totalLogs = buildUnifiedLetterTimeline({
@@ -251,6 +264,32 @@ export function RiwayatDisposisiModal({
         </div>
 
         <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-3">
+          {letter.lembarDisposisi && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-emerald-50 border border-emerald-300 px-4 py-3 text-emerald-950">
+              <div className="flex items-start gap-2 min-w-0">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <div className="text-xs">
+                  <div className="font-extrabold text-emerald-900">
+                    Lembar Disposisi Sudah Diisi oleh Pimpinan
+                  </div>
+                  <div className="text-[11px] text-emerald-800 mt-0.5">
+                    {letter.lembarDisposisi.disimpanOleh} ({letter.lembarDisposisi.disimpanJabatan}) · {letter.lembarDisposisi.disimpanWaktu}
+                  </div>
+                </div>
+              </div>
+              {onOpenDisposisi && (
+                <button
+                  type="button"
+                  onClick={() => onOpenDisposisi(letter)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-bold shrink-0 cursor-pointer"
+                >
+                  <Printer className="w-3.5 h-3.5" />
+                  Lihat Lembar Disposisi
+                </button>
+              )}
+            </div>
+          )}
+
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs font-bold text-slate-700">Linimasa Disposisi &amp; Progres</span>
             <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
@@ -269,7 +308,17 @@ export function RiwayatDisposisiModal({
           />
         </div>
 
-        <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end">
+        <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-2">
+          {letter.lembarDisposisi && onOpenDisposisi && (
+            <button
+              type="button"
+              onClick={() => onOpenDisposisi(letter)}
+              className="inline-flex items-center gap-1.5 px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Lihat Lembar Disposisi
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

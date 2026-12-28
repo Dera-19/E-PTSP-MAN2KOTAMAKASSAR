@@ -9,8 +9,10 @@ import {
   LetterRequest,
   LetterShare,
   MAX_DATA_URL_CHARS,
+  MUTASI_MASUK_KATEGORI,
   RiwayatDisposisiEntry,
   RiwayatEntry,
+  SavedLembarDisposisi,
   SignatoryKey,
   StaffRole,
   STATUS_DISPOSISI_LOMBA,
@@ -514,15 +516,57 @@ export function formatWhatsAppUrl(rawPhone: string, message = ''): string {
   return `https://wa.me/${digits}${query}`;
 }
 
-export function generatePublicRegCode(prefix: 'REG' | 'REQ' | 'LGL', now: Date = new Date(), randomSuffix?: string): string {
+export type PublicServiceCode = 'SRT' | 'MSK' | 'LGL' | 'MTS';
+
+export function getRegDateKey(
+  now: Date = new Date(),
+  timeZone = 'Asia/Makassar'
+): string {
+  try {
+    const parts = new Intl.DateTimeFormat('en-GB', {
+      timeZone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).formatToParts(now);
+    const get = (type: string) => parts.find((p) => p.type === type)?.value || '';
+    const year = get('year');
+    const month = get('month');
+    const day = get('day');
+    if (/^\d{4}$/.test(year) && /^\d{2}$/.test(month) && /^\d{2}$/.test(day)) {
+      return `${year.slice(-2)}${month}${day}`;
+    }
+  } catch {
+    // Fallback to local clock if Intl timeZone is unavailable
+  }
   const yy = String(now.getFullYear()).slice(-2);
   const mm = String(now.getMonth() + 1).padStart(2, '0');
   const dd = String(now.getDate()).padStart(2, '0');
-  const suffix = (
-    randomSuffix ||
-    Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, '0')
-  ).toUpperCase();
-  return `${prefix}-${yy}${mm}${dd}-${suffix}`;
+  return `${yy}${mm}${dd}`;
+}
+
+export function getDailyCounterDocId(prefix: PublicServiceCode, dateKey: string): string {
+  return `${prefix}_${dateKey}`;
+}
+
+export function formatSequentialRegCode(
+  prefix: PublicServiceCode,
+  dateKey: string,
+  seqNumber: number
+): string {
+  const safeSeq = Math.max(1, Math.floor(Number.isFinite(seqNumber) ? seqNumber : 1));
+  const padded = String(safeSeq).padStart(3, '0');
+  return `${prefix}-${dateKey}-${padded}`;
+}
+
+export function generatePublicRegCode(
+  prefix: PublicServiceCode,
+  now: Date = new Date(),
+  seqNumber = 1,
+  timeZone = 'Asia/Makassar'
+): string {
+  const dateKey = getRegDateKey(now, timeZone);
+  return formatSequentialRegCode(prefix, dateKey, seqNumber);
 }
 
 export function getWaLast4(rawPhone: string): string {
@@ -1012,6 +1056,7 @@ export function isSuratForPejabat(letter: IncomingLetter, pejabatName: string): 
     const savedTargets = [
       ...(Array.isArray(letter.lembarDisposisi.kepada) ? letter.lembarDisposisi.kepada : []),
       letter.lembarDisposisi.kepadaLainnya || '',
+      letter.lembarDisposisi.disimpanJabatan || '',
     ];
     if (savedTargets.some((target) => doesTargetMatchPejabat(target, me))) {
       return true;
@@ -1690,6 +1735,7 @@ export function formatMonthYearKeyLabel(key: string): string {
 export type TimelineItemKind =
   | 'forward'
   | 'disposisi'
+  | 'lembar_disposisi'
   | 'teruskan_admin'
   | 'wa_direct'
   | 'wa_admin'
@@ -1760,6 +1806,18 @@ export function buildUnifiedLetterTimeline(params: {
         id: `riw-${idx}-${waktu}`,
         kind: 'forward',
         badge: 'Diteruskan Admin PTSP',
+        waktu,
+        body: aksi,
+        catatan: catatan || undefined,
+      });
+      return;
+    }
+
+    if (/lembar disposisi telah diisi/i.test(aksiLower)) {
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'lembar_disposisi',
+        badge: 'Lembar Disposisi Diisi',
         waktu,
         body: aksi,
         catatan: catatan || undefined,
@@ -1943,4 +2001,177 @@ export function buildUnifiedLetterTimeline(params: {
 
   return items;
 }
+
+export function isMutasiMasuk(
+  letter: Pick<IncomingLetter, 'kategoriSurat'> | null | undefined
+): boolean {
+  return String(letter?.kategoriSurat || '').trim() === MUTASI_MASUK_KATEGORI;
+}
+
+export function validateGoogleDriveUrl(
+  raw: string
+): { valid: boolean; normalized: string; message?: string } {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      normalized: '',
+      message: 'Link Google Drive wajib diisi.',
+    };
+  }
+  let candidate = trimmed;
+  if (!/^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(candidate)) {
+    if (/^(drive|docs)\.google\.com\//i.test(candidate)) {
+      candidate = `https://${candidate}`;
+    } else {
+      return {
+        valid: false,
+        normalized: '',
+        message: 'Masukkan tautan Google Drive yang valid (contoh: https://drive.google.com/drive/folders/...).',
+      };
+    }
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(candidate);
+  } catch {
+    return {
+      valid: false,
+      normalized: '',
+      message: 'Format URL tidak valid. Pastikan diawali https://drive.google.com/...',
+    };
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return {
+      valid: false,
+      normalized: '',
+      message: 'Gunakan tautan https:// Google Drive yang aman.',
+    };
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (host !== 'drive.google.com' && host !== 'docs.google.com') {
+    return {
+      valid: false,
+      normalized: '',
+      message: 'Tautan harus berasal dari Google Drive (drive.google.com atau docs.google.com).',
+    };
+  }
+  const hasResource = parsed.pathname.length > 1 || parsed.search.includes('id=');
+  if (!hasResource) {
+    return {
+      valid: false,
+      normalized: '',
+      message: 'Tempelkan tautan folder atau file Google Drive yang spesifik, bukan halaman utama.',
+    };
+  }
+  parsed.protocol = 'https:';
+  const normalized = parsed.toString();
+  if (normalized.length > 500) {
+    return {
+      valid: false,
+      normalized: '',
+      message: 'Tautan terlalu panjang (maksimal 500 karakter).',
+    };
+  }
+  return { valid: true, normalized };
+}
+
+export function getSafeDriveHref(raw: string | null | undefined): string {
+  const res = validateGoogleDriveUrl(String(raw || ''));
+  return res.valid ? res.normalized : '';
+}
+
+export interface MutasiMasukMeta {
+  driveLink: string;
+  kelasTujuan: string;
+  namaOrtu: string;
+  alamatPemohon: string;
+}
+
+const MUTASI_META_PREFIX = 'MUTASI_META:';
+
+export function encodeMutasiMeta(meta: MutasiMasukMeta): string {
+  return `${MUTASI_META_PREFIX}${JSON.stringify({
+    driveLink: truncate(meta.driveLink, 500),
+    kelasTujuan: truncate(meta.kelasTujuan, 20),
+    namaOrtu: truncate(meta.namaOrtu, 120),
+    alamatPemohon: truncate(meta.alamatPemohon, 300),
+  })}`;
+}
+
+export function parseMutasiMeta(
+  letter:
+    | Partial<
+        Pick<
+          IncomingLetter,
+          'driveLink' | 'kelasTujuan' | 'namaOrtu' | 'alamatPemohon' | 'fileData'
+        >
+      >
+    | null
+    | undefined
+): MutasiMasukMeta {
+  let parsedDrive = '';
+  let parsedKelas = '';
+  let parsedOrtu = '';
+  let parsedAlamat = '';
+
+  const rawFileData = String(letter?.fileData || '').trim();
+  if (rawFileData.startsWith(MUTASI_META_PREFIX)) {
+    try {
+      const obj = JSON.parse(rawFileData.slice(MUTASI_META_PREFIX.length)) as Record<string, unknown>;
+      if (obj && typeof obj === 'object') {
+        parsedDrive = typeof obj.driveLink === 'string' ? obj.driveLink : '';
+        parsedKelas = typeof obj.kelasTujuan === 'string' ? obj.kelasTujuan : '';
+        parsedOrtu = typeof obj.namaOrtu === 'string' ? obj.namaOrtu : '';
+        parsedAlamat = typeof obj.alamatPemohon === 'string' ? obj.alamatPemohon : '';
+      }
+    } catch {
+      // Ignore malformed metadata
+    }
+  } else if (rawFileData) {
+    parsedDrive = getSafeDriveHref(rawFileData);
+  }
+
+  const driveCandidate = String(letter?.driveLink || parsedDrive || '').trim();
+  return {
+    driveLink: getSafeDriveHref(driveCandidate),
+    kelasTujuan: String(letter?.kelasTujuan || parsedKelas || '').trim(),
+    namaOrtu: String(letter?.namaOrtu || parsedOrtu || '').trim(),
+    alamatPemohon: String(letter?.alamatPemohon || parsedAlamat || '').trim(),
+  };
+}
+
+export function formatLembarDisposisiRiwayatMessage(
+  namaLengkap: string,
+  jabatan: string,
+  waktu: string
+): string {
+  const cleanNama = String(namaLengkap || '').trim();
+  const cleanJabatan = String(jabatan || '').trim();
+  const actor =
+    cleanNama && cleanJabatan && !cleanNama.toLowerCase().includes(cleanJabatan.toLowerCase())
+      ? `${cleanNama} (${cleanJabatan})`
+      : cleanNama || cleanJabatan || 'Pimpinan';
+  const cleanWaktu = String(waktu || '').trim() || '-';
+  return `Lembar disposisi telah diisi oleh ${actor} pada ${cleanWaktu}.`;
+}
+
+export function canEditSavedLembarDisposisi(
+  saved: Pick<SavedLembarDisposisi, 'disimpanOleh' | 'disimpanJabatan'> | null | undefined,
+  canSave: boolean,
+  currentNama: string,
+  currentJabatan: string
+): boolean {
+  if (!canSave) return false;
+  if (!saved) return true;
+  const savedOleh = String(saved.disimpanOleh || '').trim().toLowerCase();
+  const savedJab = String(saved.disimpanJabatan || '').trim().toLowerCase();
+  const meNama = String(currentNama || '').trim().toLowerCase();
+  const meJab = String(currentJabatan || '').trim().toLowerCase();
+  if (savedOleh && meNama && savedOleh === meNama) return true;
+  if (savedJab && meJab && savedJab === meJab) return true;
+  return false;
+}
+
+
 

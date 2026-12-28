@@ -1,11 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Bell,
   CheckCheck,
   CheckCircle2,
   Clock,
   Database,
+  ExternalLink,
   Eye,
   FileSignature,
   FileSpreadsheet,
@@ -35,12 +37,15 @@ import {
   getBidangLombaDisplay,
   getDeadlineBadgeInfo,
   getKategoriSuratDisplay,
+  getSafeDriveHref,
   getStatusRekapanSuratMasuk,
   hasAdminBalasSelesai,
   hasAtasanAcc,
   isLetterWaitingAdminForward,
+  isMutasiMasuk,
   isSuratLomba,
   normalizeTindakLanjutSpelling,
+  parseMutasiMeta,
   resolveActorJabatan,
 } from '../lib/letterLogic';
 import { TindakLanjutAction } from './Modals';
@@ -156,6 +161,7 @@ export function AdminInboxView({
     return letters.filter((l) => {
       if (posisiFilter !== 'ALL' && (l.tujuan || 'Admin TU') !== posisiFilter) return false;
       if (!q) return true;
+      const mutasiMeta = isMutasiMasuk(l) ? parseMutasiMeta(l) : null;
       return [
         l.noSurat,
         l.nomorMadrasah,
@@ -165,6 +171,9 @@ export function AdminInboxView({
         getKategoriSuratDisplay(l),
         getBidangLombaDisplay(l),
         l.tingkatLomba,
+        mutasiMeta?.kelasTujuan,
+        mutasiMeta?.namaOrtu,
+        mutasiMeta?.alamatPemohon,
         l.perihal,
         l.tujuan,
         l.status,
@@ -363,6 +372,7 @@ export function AdminInboxView({
                 filtered.map((l) => {
                   const rek = getStatusRekapanSuratMasuk(l);
                   const draftVal = getDraft(l);
+                  const mutasiMeta = isMutasiMasuk(l) ? parseMutasiMeta(l) : null;
                   const waUrl = formatWhatsAppUrl(
                     l.kontak,
                     `Assalamu'alaikum, terkait surat masuk No. ${l.noSuratAsli} (${l.nomorMadrasah || l.noSurat}) perihal ${l.perihal}. Status: ${rek.keterangan}.`
@@ -436,10 +446,22 @@ export function AdminInboxView({
                       <td className="py-3 px-4">
                         {getKategoriSuratDisplay(l) && (
                           <div className="flex flex-wrap gap-1 mb-1">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-900 border border-teal-200 text-[10px] font-bold">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                                isMutasiMasuk(l)
+                                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                  : 'bg-teal-50 text-teal-900 border-teal-200'
+                              }`}
+                            >
                               {isSuratLomba(l) && <Trophy className="w-2.5 h-2.5 text-amber-600 shrink-0" />}
+                              {isMutasiMasuk(l) && <ArrowRightLeft className="w-2.5 h-2.5 text-emerald-700 shrink-0" />}
                               {getKategoriSuratDisplay(l)}
                             </span>
+                            {mutasiMeta?.kelasTujuan && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
+                                {mutasiMeta.kelasTujuan}
+                              </span>
+                            )}
                             {isSuratLomba(l) && l.batasPendaftaran && (() => {
                               const dl = getDeadlineBadgeInfo(l.batasPendaftaran);
                               return dl.label ? (
@@ -462,15 +484,40 @@ export function AdminInboxView({
                             {[getBidangLombaDisplay(l), l.tingkatLomba].filter(Boolean).join(' · ')}
                           </div>
                         )}
+                        {mutasiMeta && (mutasiMeta.namaOrtu || mutasiMeta.alamatPemohon) && (
+                          <div className="text-[11px] text-slate-600 mb-1 max-w-[230px] space-y-0.5">
+                            {mutasiMeta.namaOrtu && (
+                              <div>
+                                Ortu/Wali: <strong className="text-slate-800">{mutasiMeta.namaOrtu}</strong>
+                              </div>
+                            )}
+                            {mutasiMeta.alamatPemohon && (
+                              <div className="text-[10px] text-slate-500 leading-snug">{mutasiMeta.alamatPemohon}</div>
+                            )}
+                          </div>
+                        )}
                         <div className="text-slate-800 mb-1.5 max-w-[220px]">{l.perihal}</div>
-                        <button
-                          type="button"
-                          onClick={() => onPreviewDoc(l)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-semibold cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3" />
-                          Lihat File
-                        </button>
+                        <div className="flex flex-wrap gap-1.5">
+                          {mutasiMeta && getSafeDriveHref(mutasiMeta.driveLink) && (
+                            <a
+                              href={getSafeDriveHref(mutasiMeta.driveLink)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              Buka Folder Drive
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onPreviewDoc(l)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            <Eye className="w-3 h-3" />
+                            {mutasiMeta ? 'Detail Berkas' : 'Lihat File'}
+                          </button>
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <div className={`font-bold ${rek.textClass}`}>{rek.keterangan}</div>
@@ -488,6 +535,12 @@ export function AdminInboxView({
                         {l.balasanAdminPesan && (
                           <div className="text-[11px] text-teal-800 mt-1">
                             Balasan: {normalizeTindakLanjutSpelling(l.balasanAdminPesan)}
+                          </div>
+                        )}
+                        {l.lembarDisposisi && (
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mt-1.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold">
+                            <CheckCircle2 className="w-3 h-3 shrink-0" />
+                            Lembar Disposisi Sudah Diisi oleh Pimpinan
                           </div>
                         )}
                       </td>
@@ -538,10 +591,14 @@ export function AdminInboxView({
                           <button
                             type="button"
                             onClick={() => onPrintDisposisi(l)}
-                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                            className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                              l.lembarDisposisi
+                                ? 'bg-sky-600 hover:bg-sky-700 text-white'
+                                : 'bg-slate-900 hover:bg-slate-800 text-white'
+                            }`}
                           >
                             <Printer className="w-3 h-3" />
-                            Lembar Disposisi
+                            {l.lembarDisposisi ? 'Lihat Lembar Disposisi' : 'Lembar Disposisi'}
                           </button>
                           <button
                             type="button"

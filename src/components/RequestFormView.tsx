@@ -11,7 +11,6 @@ import { readFileAsDataURL } from '../lib/documentExport';
 import {
   composeHariTanggalRange,
   composeTtl,
-  generatePublicRegCode,
   getDefaultKodeForJenis,
   getKodeBulanTahunSekarang,
   getTanggalHariIniIndo,
@@ -377,14 +376,14 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
 
       const now = new Date();
       const jenisLabel = selectedCustomTpl ? selectedCustomTpl.nama : jenisRaw;
-      const kodeReg = generatePublicRegCode('REQ', now);
       const tglNow = getTanggalHariIniIndo(now);
       const id = `RQ-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
-      await createLetterRequest({
-        id,
-        kodeReg,
-        noUrut: '001',
+      const kodeReg = await createLetterRequest(
+        {
+          id,
+          kodeReg: '',
+          noUrut: '001',
         kodeKlasifikasi: getDefaultKodeForJenis(jenisLabel, selectedCustomTpl),
         bulanTahun: getKodeBulanTahunSekarang(now),
         jenis: jenisLabel,
@@ -419,7 +418,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         tanggalCetak: tglNow,
         timestamp: now.getTime(),
         status: 'Menunggu Diproses',
-      });
+      }, { serviceCode: 'SRT', date: now });
 
       const savedWa = kontak.trim();
       resetForm();

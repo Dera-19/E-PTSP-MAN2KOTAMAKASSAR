@@ -1,4 +1,5 @@
 import {
+  ArrowRightLeft,
   BadgeCheck,
   Bell,
   BellOff,
@@ -58,6 +59,7 @@ export function Sidebar({
     { id: 'user', label: 'Pengiriman Surat/Proposal', shortLabel: 'Kirim', Icon: Send },
     { id: 'req-user', label: 'Permohonan Surat', shortLabel: 'Mohon', Icon: FileSignature },
     { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', shortLabel: 'Legalisasi', Icon: BadgeCheck },
+    { id: 'mutasi-masuk', label: 'Mutasi Masuk', shortLabel: 'Mutasi', Icon: ArrowRightLeft },
     { id: 'tracking', label: 'Lacak Layanan', shortLabel: 'Lacak', Icon: SearchCheck },
   ];
 
@@ -208,6 +210,14 @@ export function Sidebar({
               >
                 <BadgeCheck className={`w-4 h-4 shrink-0 ${iconClass('legalisir')}`} />
                 <span>Legalisasi Ijazah/Rapor</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectTab('mutasi-masuk')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-left leading-snug transition-colors ${navBtnClass('mutasi-masuk')}`}
+              >
+                <ArrowRightLeft className={`w-4 h-4 shrink-0 ${iconClass('mutasi-masuk')}`} />
+                <span>Mutasi Masuk</span>
               </button>
               <button
                 type="button"
@@ -432,29 +442,33 @@ export function MobileBottomNav({
     >
       {!isAdmin && !isPejabat && (
         <>
-          <button type="button" onClick={() => onSelectTab('home')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('home')}`}>
+          <button type="button" onClick={() => onSelectTab('home')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('home')}`}>
             <Home className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Beranda</span>
+            <span className="text-[9px] whitespace-nowrap">Beranda</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('user')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('user')}`}>
+          <button type="button" onClick={() => onSelectTab('user')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('user')}`}>
             <Send className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Kirim</span>
+            <span className="text-[9px] whitespace-nowrap">Kirim</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('req-user')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('req-user')}`}>
+          <button type="button" onClick={() => onSelectTab('req-user')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('req-user')}`}>
             <FileSignature className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Minta</span>
+            <span className="text-[9px] whitespace-nowrap">Minta</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('legalisir')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('legalisir')}`}>
+          <button type="button" onClick={() => onSelectTab('legalisir')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('legalisir')}`}>
             <BadgeCheck className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Legalisir</span>
+            <span className="text-[9px] whitespace-nowrap">Legalisir</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('tracking')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('tracking')}`}>
+          <button type="button" onClick={() => onSelectTab('mutasi-masuk')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('mutasi-masuk')}`}>
+            <ArrowRightLeft className="w-4 h-4 mb-0.5" />
+            <span className="text-[9px] whitespace-nowrap">Mutasi</span>
+          </button>
+          <button type="button" onClick={() => onSelectTab('tracking')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('tracking')}`}>
             <SearchCheck className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Lacak</span>
+            <span className="text-[9px] whitespace-nowrap">Lacak</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('login')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('login')}`}>
+          <button type="button" onClick={() => onSelectTab('login')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('login')}`}>
             <ShieldCheck className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Login</span>
+            <span className="text-[9px] whitespace-nowrap">Login</span>
           </button>
         </>
       )}

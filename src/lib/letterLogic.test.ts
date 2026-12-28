@@ -9,22 +9,27 @@ import {
   buildPenelitianContentData,
   buildTrackingKey,
   buildUnifiedLetterTimeline,
+  canEditSavedLembarDisposisi,
   composeHariTanggalRange,
   computeNextTrackingStages,
   emailToStaffId,
+  encodeMutasiMeta,
   formatAdminForwardMessage,
   formatCompactTrackingTime,
   formatDisplayRoleOrName,
   formatDispositionTarget,
   formatIsoDateIndo,
+  formatLembarDisposisiRiwayatMessage,
   formatMonthYearKeyLabel,
   formatNomorSuratLengkap,
   formatRiwayatDisposisiLine,
+  formatSequentialRegCode,
   formatTrackingTimestamp,
   formatWhatsAppUrl,
   generatePublicRegCode,
   generateShareToken,
   getBidangLombaDisplay,
+  getDailyCounterDocId,
   getDeadlineBadgeInfo,
   getDefaultKodeForJenis,
   getDispositionRoleLabel,
@@ -36,6 +41,8 @@ import {
   getLetterMonthYearKey,
   getNextReqUrut,
   getProfileInitials,
+  getRegDateKey,
+  getSafeDriveHref,
   getSignatoryInfo,
   getStatusRekapanSuratMasuk,
   getTanggalJamSekarangIndo,
@@ -48,6 +55,7 @@ import {
   isKurirPengambilan,
   isLetterReadyForPejabatDisposition,
   isLetterWaitingAdminForward,
+  isMutasiMasuk,
   isRequestDone,
   isRequestEffectivelyDone,
   isSuratForPejabat,
@@ -59,9 +67,11 @@ import {
   normalizeTrackingCode,
   normalizeWaTo62,
   parseLegalisasiMeta,
+  parseMutasiMeta,
   parsePPLStudentsList,
   parseRekomendasiStudentsList,
   resolveDefaultWaTarget,
+  validateGoogleDriveUrl,
 } from './letterLogic';
 import { BUILTIN_JENIS_SURAT, DEFAULT_TTD_CONFIG, IncomingLetter, LetterRequest } from '../types';
 
@@ -153,13 +163,34 @@ test('formatWhatsAppUrl normalizes Indonesian local numbers', () => {
 });
 
 test('numbering helpers format official codes accurately', () => {
-  assert.equal(generatePublicRegCode('REG', new Date(2026, 11, 25), 'ab12'), 'REG-261225-AB12');
+  // 2026-12-28 10:00 WITA (UTC+8) = 2026-12-28T02:00:00Z
+  const day1 = new Date('2026-12-28T02:00:00Z');
+  // 2026-12-29 00:05 WITA (UTC+8) = 2026-12-28T16:05:00Z (rollover test)
+  const day2 = new Date('2026-12-28T16:05:00Z');
+
+  assert.equal(getRegDateKey(day1, 'Asia/Makassar'), '261228');
+  assert.equal(getRegDateKey(day2, 'Asia/Makassar'), '261229');
+  assert.equal(getDailyCounterDocId('MTS', '261228'), 'MTS_261228');
+  assert.equal(getDailyCounterDocId('MSK', '261228'), 'MSK_261228');
+  assert.equal(getDailyCounterDocId('SRT', '261228'), 'SRT_261228');
+  assert.equal(getDailyCounterDocId('LGL', '261228'), 'LGL_261228');
+
+  assert.equal(formatSequentialRegCode('SRT', '261228', 1), 'SRT-261228-001');
+  assert.equal(formatSequentialRegCode('MSK', '261228', 2), 'MSK-261228-002');
+  assert.equal(formatSequentialRegCode('LGL', '261228', 12), 'LGL-261228-012');
+  assert.equal(formatSequentialRegCode('MTS', '261228', 1), 'MTS-261228-001');
+  assert.equal(formatSequentialRegCode('MTS', '261228', 2), 'MTS-261228-002');
+  assert.equal(formatSequentialRegCode('MTS', '261228', 1000), 'MTS-261228-1000');
+  assert.equal(generatePublicRegCode('MTS', day2, 1, 'Asia/Makassar'), 'MTS-261229-001');
+  assert.equal(generatePublicRegCode('MSK', day1, 3, 'Asia/Makassar'), 'MSK-261228-003');
+  assert.equal(generatePublicRegCode('SRT', day1, 1, 'Asia/Makassar'), 'SRT-261228-001');
+  assert.equal(generatePublicRegCode('LGL', day1, 1, 'Asia/Makassar'), 'LGL-261228-001');
+
   assert.equal(formatNomorSuratLengkap({ noUrut: '5', kodeKlasifikasi: 'HM.00', bulanTahun: '12/2026' }), 'B-005/Ma.21.12.02/HM.00/12/2026');
   assert.equal(getKodeKategoriPrefix('TL.001'), 'TL');
   assert.equal(getKodeKategoriPrefix('UNKNOWN.1'), 'PP');
   assert.equal(getDefaultKodeForJenis('Surat Keterangan Telah Melakukan PPL'), 'TL.001');
   assert.equal(getNextReqUrut([{ noUrut: '003' }, { noUrut: '012' }, { noUrut: '008' }]), '013');
-  assert.equal(generatePublicRegCode('LGL', new Date(2026, 11, 25), 'zz99'), 'LGL-261225-ZZ99');
 });
 
 test('tracking helpers derive deterministic lookup keys and mask applicant names', () => {
@@ -1095,5 +1126,139 @@ test('normalizeTindakLanjutSpelling corrects missing j typo to Tindaklanjuti', (
     'Selesai diproses dan ditindaklanjuti.'
   );
 });
+
+test('isMutasiMasuk and validateGoogleDriveUrl enforce safe Google Drive links', () => {
+  assert.equal(isMutasiMasuk({ kategoriSurat: 'Mutasi Masuk' }), true);
+  assert.equal(isMutasiMasuk({ kategoriSurat: 'Surat Kedinasan' }), false);
+
+  const validFolder = validateGoogleDriveUrl('https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp?usp=sharing');
+  assert.equal(validFolder.valid, true);
+  assert.equal(validFolder.normalized, 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp?usp=sharing');
+
+  const upgraded = validateGoogleDriveUrl('drive.google.com/file/d/12345/view');
+  assert.equal(upgraded.valid, true);
+  assert.equal(upgraded.normalized, 'https://drive.google.com/file/d/12345/view');
+
+  const validDocs = validateGoogleDriveUrl('http://docs.google.com/document/d/abc/edit');
+  assert.equal(validDocs.valid, true);
+  assert.equal(validDocs.normalized, 'https://docs.google.com/document/d/abc/edit');
+
+  assert.equal(validateGoogleDriveUrl('').valid, false);
+  assert.equal(validateGoogleDriveUrl('https://example.com/folder').valid, false);
+  assert.equal(validateGoogleDriveUrl('https://drive.google.com/').valid, false);
+  assert.equal(validateGoogleDriveUrl('javascript:alert(1)').valid, false);
+  assert.equal(getSafeDriveHref('javascript:alert(1)'), '');
+  assert.equal(
+    getSafeDriveHref('https://drive.google.com/drive/folders/xyz123'),
+    'https://drive.google.com/drive/folders/xyz123'
+  );
+});
+
+test('encodeMutasiMeta and parseMutasiMeta round-trip safely and prioritize top-level fields', () => {
+  const encoded = encodeMutasiMeta({
+    driveLink: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp?usp=sharing',
+    kelasTujuan: 'Kelas X',
+    namaOrtu: 'Ahmad Rahman',
+    alamatPemohon: 'Jl. Pettarani No. 12, Makassar',
+  });
+  assert.ok(encoded.startsWith('MUTASI_META:'));
+  assert.deepEqual(parseMutasiMeta({ fileData: encoded }), {
+    driveLink: 'https://drive.google.com/drive/folders/1AbCdEfGhIjKlMnOp?usp=sharing',
+    kelasTujuan: 'Kelas X',
+    namaOrtu: 'Ahmad Rahman',
+    alamatPemohon: 'Jl. Pettarani No. 12, Makassar',
+  });
+
+  // Top-level fields take precedence over encoded fileData
+  assert.deepEqual(
+    parseMutasiMeta({
+      fileData: encoded,
+      driveLink: 'https://docs.google.com/document/d/override/edit',
+      kelasTujuan: 'Kelas XI',
+      namaOrtu: 'Siti Aminah',
+      alamatPemohon: 'Jl. Alauddin No. 5',
+    }),
+    {
+      driveLink: 'https://docs.google.com/document/d/override/edit',
+      kelasTujuan: 'Kelas XI',
+      namaOrtu: 'Siti Aminah',
+      alamatPemohon: 'Jl. Alauddin No. 5',
+    }
+  );
+
+  // Plain Google Drive URL fallback works
+  assert.equal(
+    parseMutasiMeta({ fileData: 'https://drive.google.com/file/d/abc999/view' }).driveLink,
+    'https://drive.google.com/file/d/abc999/view'
+  );
+
+  // Malformed JSON and unsafe URLs safely yield empty driveLink
+  assert.deepEqual(parseMutasiMeta({ fileData: 'MUTASI_META:{not-json' }), {
+    driveLink: '',
+    kelasTujuan: '',
+    namaOrtu: '',
+    alamatPemohon: '',
+  });
+  assert.equal(
+    parseMutasiMeta({
+      fileData: encodeMutasiMeta({
+        driveLink: 'javascript:alert(1)',
+        kelasTujuan: 'Kelas XII',
+        namaOrtu: 'Budi',
+        alamatPemohon: 'Makassar',
+      }),
+    }).driveLink,
+    ''
+  );
+  assert.equal(
+    parseMutasiMeta({
+      fileData: encodeMutasiMeta({
+        driveLink: 'https://example.com/drive/folders/123',
+        kelasTujuan: 'Kelas XII',
+        namaOrtu: 'Budi',
+        alamatPemohon: 'Makassar',
+      }),
+    }).driveLink,
+    ''
+  );
+});
+
+test('Lembar Disposisi helpers format exact riwayat sentence, enforce edit ownership, and appear in timeline', () => {
+  const msg = formatLembarDisposisiRiwayatMessage(
+    'Dr. Hj. Darmawati',
+    'Kepala Madrasah',
+    '28 Desember 2026, 11.45 WITA'
+  );
+  assert.equal(
+    msg,
+    'Lembar disposisi telah diisi oleh Dr. Hj. Darmawati (Kepala Madrasah) pada 28 Desember 2026, 11.45 WITA.'
+  );
+
+  const saved = {
+    disimpanOleh: 'Dr. Hj. Darmawati',
+    disimpanJabatan: 'Kepala Madrasah',
+  };
+  assert.equal(canEditSavedLembarDisposisi(saved, true, 'Dr. Hj. Darmawati', 'Kepala Madrasah'), true);
+  assert.equal(canEditSavedLembarDisposisi(saved, true, 'Ahmad', 'Kepala Madrasah'), true);
+  assert.equal(canEditSavedLembarDisposisi(saved, true, 'Dewi Rahmah', 'Wakil Kepala Madrasah Humas'), false);
+  assert.equal(canEditSavedLembarDisposisi(saved, false, 'Dr. Hj. Darmawati', 'Kepala Madrasah'), false);
+  assert.equal(canEditSavedLembarDisposisi(null, true, 'Dewi Rahmah', 'Wakil Kepala Madrasah Humas'), true);
+
+  const timeline = buildUnifiedLetterTimeline({
+    riwayat: [
+      {
+        oleh: 'Dr. Hj. Darmawati (Kepala Madrasah)',
+        aksi: msg,
+        ke: 'Waka Humas',
+        catatan: 'Tujuan: Waka Humas | Sifat: Segera | Catatan: Mohon ditindaklanjuti',
+        tanggal: '28 Desember 2026, 11.45 WITA',
+      },
+    ],
+  });
+  assert.equal(timeline.length, 1);
+  assert.equal(timeline[0].kind, 'lembar_disposisi');
+  assert.equal(timeline[0].body, msg);
+});
+
 
 

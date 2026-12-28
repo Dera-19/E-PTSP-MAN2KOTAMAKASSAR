@@ -9,7 +9,7 @@ import {
 } from '../types';
 import { createIncomingLetter } from '../lib/dataService';
 import { readFileAsDataURL } from '../lib/documentExport';
-import { generatePublicRegCode, getTanggalHariIniIndo } from '../lib/letterLogic';
+import { getTanggalHariIniIndo } from '../lib/letterLogic';
 
 interface Props {
   onBack: () => void;
@@ -112,14 +112,14 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
     try {
       const fileData = await readFileAsDataURL(file);
       const now = new Date();
-      const noReg = generatePublicRegCode('REG', now);
       const tglNow = getTanggalHariIniIndo(now);
       const id = `SM-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
-      await createIncomingLetter({
-        id,
-        noSurat: noReg,
-        noSuratAsli: noSuratAsli.trim(),
+      const noReg = await createIncomingLetter(
+        {
+          id,
+          noSurat: '',
+          noSuratAsli: noSuratAsli.trim(),
         tanggal: tglNow,
         timestamp: now.getTime(),
         pengirim: pengirim.trim(),
@@ -153,7 +153,7 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
             tanggal: tglNow,
           },
         ],
-      });
+      }, { serviceCode: 'MSK', date: now });
 
       const savedWa = kontak.trim();
       setPengirim('');

@@ -1,8 +1,10 @@
 import { useMemo } from 'react';
 import {
   AlertTriangle,
+  ArrowRightLeft,
   Bell,
   CheckCircle2,
+  ExternalLink,
   Eye,
   Gavel,
   History,
@@ -22,13 +24,16 @@ import {
   getBidangLombaDisplay,
   getDeadlineBadgeInfo,
   getKategoriSuratDisplay,
+  getSafeDriveHref,
   getStatusRekapanSuratMasuk,
   hasAdminBalasSelesai,
   hasAtasanAcc,
   isLetterReadyForPejabatDisposition,
+  isMutasiMasuk,
   isSuratForPejabat,
   isSuratLomba,
   normalizeTindakLanjutSpelling,
+  parseMutasiMeta,
   resolveActorJabatan,
 } from '../lib/letterLogic';
 
@@ -140,6 +145,7 @@ export function PejabatView({
                   const latestDisp = dispLogs.length > 0 ? dispLogs[dispLogs.length - 1] : null;
                   const isSelesai = rek.code === 'SELESAI' || l.status === 'Selesai';
                   const readyForDisposition = isLetterReadyForPejabatDisposition(l);
+                  const mutasiMeta = isMutasiMasuk(l) ? parseMutasiMeta(l) : null;
                   return (
                     <tr key={l.id} className="hover:bg-slate-50 align-top">
                       <td className="py-3 px-4">
@@ -171,10 +177,22 @@ export function PejabatView({
                       <td className="py-3 px-4">
                         {getKategoriSuratDisplay(l) && (
                           <div className="flex flex-wrap gap-1 mb-1">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-900 border border-teal-200 text-[10px] font-bold">
+                            <span
+                              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                                isMutasiMasuk(l)
+                                  ? 'bg-emerald-50 text-emerald-900 border-emerald-300'
+                                  : 'bg-teal-50 text-teal-900 border-teal-200'
+                              }`}
+                            >
                               {isSuratLomba(l) && <Trophy className="w-2.5 h-2.5 text-amber-600 shrink-0" />}
+                              {isMutasiMasuk(l) && <ArrowRightLeft className="w-2.5 h-2.5 text-emerald-700 shrink-0" />}
                               {getKategoriSuratDisplay(l)}
                             </span>
+                            {mutasiMeta?.kelasTujuan && (
+                              <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold">
+                                {mutasiMeta.kelasTujuan}
+                              </span>
+                            )}
                             {isSuratLomba(l) && l.batasPendaftaran && (() => {
                               const dl = getDeadlineBadgeInfo(l.batasPendaftaran);
                               return dl.label ? (
@@ -197,15 +215,40 @@ export function PejabatView({
                             {[getBidangLombaDisplay(l), l.tingkatLomba].filter(Boolean).join(' · ')}
                           </div>
                         )}
+                        {mutasiMeta && (mutasiMeta.namaOrtu || mutasiMeta.alamatPemohon) && (
+                          <div className="text-[11px] text-slate-600 mb-1 space-y-0.5">
+                            {mutasiMeta.namaOrtu && (
+                              <div>
+                                Ortu/Wali: <strong className="text-slate-800">{mutasiMeta.namaOrtu}</strong>
+                              </div>
+                            )}
+                            {mutasiMeta.alamatPemohon && (
+                              <div className="text-[10px] text-slate-500 leading-snug">{mutasiMeta.alamatPemohon}</div>
+                            )}
+                          </div>
+                        )}
                         <div className="text-slate-800 mb-1.5">{l.perihal}</div>
-                        <button
-                          type="button"
-                          onClick={() => onPreviewDoc(l)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-semibold cursor-pointer"
-                        >
-                          <Eye className="w-3 h-3" />
-                          Lihat Dokumen
-                        </button>
+                        <div className="flex flex-wrap gap-1.5">
+                          {mutasiMeta && getSafeDriveHref(mutasiMeta.driveLink) && (
+                            <a
+                              href={getSafeDriveHref(mutasiMeta.driveLink)}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap"
+                            >
+                              <ExternalLink className="w-3 h-3" />
+                              Buka Folder Drive
+                            </a>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onPreviewDoc(l)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                          >
+                            <Eye className="w-3 h-3" />
+                            {mutasiMeta ? 'Detail Berkas' : 'Lihat Dokumen'}
+                          </button>
+                        </div>
                       </td>
                       <td className="py-3 px-4 max-w-[300px]">
                         <div className={`font-bold ${rek.textClass}`}>{rek.keterangan}</div>
@@ -232,9 +275,9 @@ export function PejabatView({
                           </div>
                         )}
                         {l.lembarDisposisi && (
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mt-1.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mt-1.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-300 text-[10px] font-bold">
                             <CheckCircle2 className="w-3 h-3 shrink-0" />
-                            Lembar Disposisi Tersimpan
+                            Lembar Disposisi Sudah Diisi oleh Pimpinan
                           </div>
                         )}
                       </td>

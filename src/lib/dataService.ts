@@ -7,6 +7,7 @@ import {
   limit,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -39,14 +40,19 @@ import {
   computeNextTrackingStages,
   emailToStaffId,
   formatJenisLower,
+  formatSequentialRegCode,
+  getDailyCounterDocId,
   getLegalisasiStageText,
+  getRegDateKey,
   getTanggalJamSekarangIndo,
   getWaLast4,
   isLegalisasiJenis,
+  isMutasiMasuk,
   maskApplicantName,
   normalizeTrackingCode,
   normalizeTtdConfig,
   parseLegalisasiMeta,
+  PublicServiceCode,
   truncate,
 } from './letterLogic';
 
@@ -251,12 +257,17 @@ export async function deleteStaffProfile(id: string): Promise<void> {
 
 // ==================== INCOMING LETTERS ====================
 export async function createIncomingLetter(
-  letter: Omit<IncomingLetter, 'createdAt' | 'updatedAt'>
-): Promise<void> {
+  letter: Omit<IncomingLetter, 'createdAt' | 'updatedAt'>,
+  options?: { serviceCode?: Extract<PublicServiceCode, 'MSK' | 'MTS'>; date?: Date }
+): Promise<string> {
   const path = `letters/${letter.id}`;
-  const payload = {
+  const isMutasi = isMutasiMasuk(letter);
+  const serviceCode: Extract<PublicServiceCode, 'MSK' | 'MTS'> =
+    options?.serviceCode || (isMutasi ? 'MTS' : 'MSK');
+  const dateKey = getRegDateKey(options?.date || new Date(letter.timestamp));
+  const counterId = getDailyCounterDocId(serviceCode, dateKey);
+  const basePayload: Record<string, unknown> = {
     id: truncate(letter.id, FIELD_LIMITS.id),
-    noSurat: truncate(letter.noSurat, FIELD_LIMITS.noSurat),
     noSuratAsli: truncate(letter.noSuratAsli, FIELD_LIMITS.noSuratAsli),
     tanggal: truncate(letter.tanggal, FIELD_LIMITS.tanggal),
     timestamp: letter.timestamp,
@@ -292,19 +303,63 @@ export async function createIncomingLetter(
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
+  if (letter.driveLink !== undefined) {
+    basePayload.driveLink = truncate(letter.driveLink, FIELD_LIMITS.driveLink);
+  }
+  if (letter.kelasTujuan !== undefined) {
+    basePayload.kelasTujuan = truncate(letter.kelasTujuan, FIELD_LIMITS.kelasTujuan);
+  }
+  if (letter.alamatPemohon !== undefined) {
+    basePayload.alamatPemohon = truncate(letter.alamatPemohon, FIELD_LIMITS.alamat);
+  }
+  if (letter.namaOrtu !== undefined) {
+    basePayload.namaOrtu = truncate(letter.namaOrtu, FIELD_LIMITS.nama);
+  }
   try {
-    await setDoc(doc(db, 'letters', letter.id), payload);
+    const counterRef = doc(db, 'dailyCounters', counterId);
+    const letterRef = doc(db, 'letters', letter.id);
+    const kodeReg = await runTransaction(db, async (tx) => {
+      const counterSnap = await tx.get(counterRef);
+      let nextSeq = 1;
+      if (counterSnap.exists()) {
+        const rawLast = Number((counterSnap.data() as { lastNumber?: unknown })?.lastNumber ?? 0);
+        nextSeq = Number.isInteger(rawLast) && rawLast >= 1 ? rawLast + 1 : 1;
+        tx.update(counterRef, {
+          lastNumber: nextSeq,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(counterRef, {
+          id: counterId,
+          prefix: serviceCode,
+          dateKey,
+          lastNumber: 1,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      const generatedCode = formatSequentialRegCode(serviceCode, dateKey, nextSeq);
+      tx.set(letterRef, {
+        ...basePayload,
+        noSurat: truncate(generatedCode, FIELD_LIMITS.noSurat),
+      });
+      return generatedCode;
+    });
+
     await createTrackingStub({
-      kodeReg: letter.noSurat,
+      kodeReg,
       waPhone: letter.kontak,
       kategori: 'MASUK',
-      jenis: 'Surat Masuk',
+      jenis: isMutasi ? 'Pengajuan Mutasi Masuk' : 'Surat Masuk',
       nama: letter.pengirim,
       tujuan: 'Admin TU',
       status: 'Menunggu Verifikasi',
+      tahap1Label: isMutasi
+        ? 'Pemohon telah mengirim pengajuan mutasi masuk'
+        : 'Menunggu Verifikasi',
       tanggalPengajuan: letter.tanggal,
       timestamp: letter.timestamp,
     });
+    return kodeReg;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -352,6 +407,29 @@ export async function updateLetterNomor(id: string, nomorAngka: string): Promise
   }
 }
 
+function sanitizeLembarDisposisi(data: SavedLembarDisposisi): SavedLembarDisposisi {
+  return {
+    statusSurat: data.statusSurat === 'Asli' || data.statusSurat === 'Tembusan' ? data.statusSurat : '',
+    sifatSurat:
+      data.sifatSurat === 'Rahasia' ||
+      data.sifatSurat === 'Segera' ||
+      data.sifatSurat === 'Penting' ||
+      data.sifatSurat === 'Biasa'
+        ? data.sifatSurat
+        : 'Biasa',
+    lampiran: truncate(data.lampiran, 100),
+    kepada: (Array.isArray(data.kepada) ? data.kepada : []).slice(0, 20).map((k) => truncate(k, 100)),
+    kepadaLainnya: truncate(data.kepadaLainnya, 150),
+    petunjuk: (Array.isArray(data.petunjuk) ? data.petunjuk : []).slice(0, 20).map((p) => truncate(p, 100)),
+    petunjukLainnya: truncate(data.petunjukLainnya, 150),
+    catatan: truncate(data.catatan, FIELD_LIMITS.catatan),
+    disimpanOleh: truncate(data.disimpanOleh, FIELD_LIMITS.nama) || 'Pimpinan',
+    disimpanJabatan: truncate(data.disimpanJabatan, FIELD_LIMITS.jabatan) || 'Kepala Madrasah',
+    disimpanWaktu: truncate(data.disimpanWaktu, FIELD_LIMITS.tanggal),
+    timestamp: typeof data.timestamp === 'number' && Number.isFinite(data.timestamp) ? data.timestamp : Date.now(),
+  };
+}
+
 export async function updateLetterTindakLanjut(
   id: string,
   changes: {
@@ -375,6 +453,7 @@ export async function updateLetterTindakLanjut(
     guruStatus?: GuruStatus;
     guruAlasan?: string;
     guruKonfirmasiAt?: string;
+    lembarDisposisi?: SavedLembarDisposisi;
     riwayat: RiwayatEntry[];
     riwayat_disposisi?: RiwayatDisposisiEntry[];
   },
@@ -451,6 +530,9 @@ export async function updateLetterTindakLanjut(
     payload.guruAlasan = truncate(changes.guruAlasan, FIELD_LIMITS.catatan);
     payload.guruKonfirmasiAt = truncate(changes.guruKonfirmasiAt, FIELD_LIMITS.tanggal);
   }
+  if (changes.lembarDisposisi !== undefined) {
+    payload.lembarDisposisi = sanitizeLembarDisposisi(changes.lembarDisposisi);
+  }
 
   try {
     await updateDoc(doc(db, 'letters', id), payload);
@@ -461,35 +543,28 @@ export async function updateLetterTindakLanjut(
 
 export async function saveLembarDisposisi(
   id: string,
-  data: SavedLembarDisposisi
+  data: SavedLembarDisposisi,
+  riwayat?: RiwayatEntry[]
 ): Promise<void> {
   const path = `letters/${id}`;
-  const clean: SavedLembarDisposisi = {
-    statusSurat: data.statusSurat === 'Asli' || data.statusSurat === 'Tembusan' ? data.statusSurat : '',
-    sifatSurat:
-      data.sifatSurat === 'Rahasia' ||
-      data.sifatSurat === 'Segera' ||
-      data.sifatSurat === 'Penting' ||
-      data.sifatSurat === 'Biasa'
-        ? data.sifatSurat
-        : 'Biasa',
-    lampiran: truncate(data.lampiran, 100),
-    kepada: (Array.isArray(data.kepada) ? data.kepada : []).slice(0, 20).map((k) => truncate(k, 100)),
-    kepadaLainnya: truncate(data.kepadaLainnya, 150),
-    petunjuk: (Array.isArray(data.petunjuk) ? data.petunjuk : []).slice(0, 20).map((p) => truncate(p, 100)),
-    petunjukLainnya: truncate(data.petunjukLainnya, 150),
-    catatan: truncate(data.catatan, FIELD_LIMITS.catatan),
-    disimpanOleh: truncate(data.disimpanOleh, FIELD_LIMITS.nama) || 'Pimpinan',
-    disimpanJabatan: truncate(data.disimpanJabatan, FIELD_LIMITS.jabatan) || 'Kepala Madrasah',
-    disimpanWaktu: truncate(data.disimpanWaktu, FIELD_LIMITS.tanggal),
-    timestamp: typeof data.timestamp === 'number' && Number.isFinite(data.timestamp) ? data.timestamp : Date.now(),
+  const clean = sanitizeLembarDisposisi(data);
+
+  const payload: Record<string, unknown> = {
+    lembarDisposisi: clean,
+    updatedAt: serverTimestamp(),
   };
+  if (Array.isArray(riwayat)) {
+    payload.riwayat = riwayat.slice(-20).map((r) => ({
+      oleh: truncate(r.oleh, 100),
+      aksi: truncate(r.aksi, 180),
+      ke: truncate(r.ke, 100),
+      catatan: truncate(r.catatan, FIELD_LIMITS.catatan),
+      tanggal: truncate(r.tanggal, FIELD_LIMITS.tanggal),
+    }));
+  }
 
   try {
-    await updateDoc(doc(db, 'letters', id), {
-      lembarDisposisi: clean,
-      updatedAt: serverTimestamp(),
-    });
+    await updateDoc(doc(db, 'letters', id), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -506,15 +581,19 @@ export async function deleteIncomingLetter(id: string): Promise<void> {
 
 // ==================== OUTGOING LETTER REQUESTS ====================
 export async function createLetterRequest(
-  req: Omit<LetterRequest, 'createdAt' | 'updatedAt'>
-): Promise<void> {
+  req: Omit<LetterRequest, 'createdAt' | 'updatedAt'>,
+  options?: { serviceCode?: Extract<PublicServiceCode, 'SRT' | 'LGL'>; date?: Date }
+): Promise<string> {
   const path = `requests/${req.id}`;
   const isLegalisasi = isLegalisasiJenis(req.jenis);
+  const serviceCode: Extract<PublicServiceCode, 'SRT' | 'LGL'> =
+    options?.serviceCode || (isLegalisasi ? 'LGL' : 'SRT');
+  const dateKey = getRegDateKey(options?.date || new Date(req.timestamp));
+  const counterId = getDailyCounterDocId(serviceCode, dateKey);
   const legMeta = isLegalisasi ? parseLegalisasiMeta(req) : null;
   const initialReqStatus: RequestStatus = isLegalisasi ? 'Menunggu Verifikasi' : 'Menunggu Diproses';
-  const payload: Record<string, unknown> = {
+  const basePayload: Record<string, unknown> = {
     id: truncate(req.id, FIELD_LIMITS.id),
-    kodeReg: truncate(req.kodeReg, FIELD_LIMITS.kodeReg),
     noUrut: truncate(req.noUrut, FIELD_LIMITS.noUrut),
     kodeKlasifikasi: truncate(req.kodeKlasifikasi, FIELD_LIMITS.kodeKlasifikasi),
     bulanTahun: truncate(req.bulanTahun, FIELD_LIMITS.bulanTahun),
@@ -554,14 +633,42 @@ export async function createLetterRequest(
     updatedAt: serverTimestamp(),
   };
   if (legMeta) {
-    payload.jumlahRangkap = truncate(legMeta.jumlahRangkap, FIELD_LIMITS.jumlahRangkap);
-    payload.mekanismePengambilan = truncate(legMeta.mekanismePengambilan, FIELD_LIMITS.mekanismePengambilan);
+    basePayload.jumlahRangkap = truncate(legMeta.jumlahRangkap, FIELD_LIMITS.jumlahRangkap);
+    basePayload.mekanismePengambilan = truncate(legMeta.mekanismePengambilan, FIELD_LIMITS.mekanismePengambilan);
   }
   try {
-    await setDoc(doc(db, 'requests', req.id), payload);
+    const counterRef = doc(db, 'dailyCounters', counterId);
+    const reqRef = doc(db, 'requests', req.id);
+    const kodeReg = await runTransaction(db, async (tx) => {
+      const counterSnap = await tx.get(counterRef);
+      let nextSeq = 1;
+      if (counterSnap.exists()) {
+        const rawLast = Number((counterSnap.data() as { lastNumber?: unknown })?.lastNumber ?? 0);
+        nextSeq = Number.isInteger(rawLast) && rawLast >= 1 ? rawLast + 1 : 1;
+        tx.update(counterRef, {
+          lastNumber: nextSeq,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        tx.set(counterRef, {
+          id: counterId,
+          prefix: serviceCode,
+          dateKey,
+          lastNumber: 1,
+          updatedAt: serverTimestamp(),
+        });
+      }
+      const generatedCode = formatSequentialRegCode(serviceCode, dateKey, nextSeq);
+      tx.set(reqRef, {
+        ...basePayload,
+        kodeReg: truncate(generatedCode, FIELD_LIMITS.kodeReg),
+      });
+      return generatedCode;
+    });
+
     const jenisLower = formatJenisLower(req.jenis);
     await createTrackingStub({
-      kodeReg: req.kodeReg,
+      kodeReg,
       waPhone: req.kontak,
       kategori: isLegalisasi ? 'LEGALISIR' : 'KELUAR',
       jenis: isLegalisasi ? 'Legalisasi Ijazah / Rapor' : req.jenis,
@@ -576,6 +683,7 @@ export async function createLetterRequest(
       jumlahRangkap: legMeta?.jumlahRangkap,
       mekanismePengambilan: legMeta?.mekanismePengambilan,
     });
+    return kodeReg;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }

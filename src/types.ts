@@ -12,6 +12,7 @@ export type AppTab =
   | 'user'
   | 'req-user'
   | 'legalisir'
+  | 'mutasi-masuk'
   | 'tracking'
   | 'login'
   | 'admin'
@@ -143,6 +144,10 @@ export interface IncomingLetter {
   guruStatus?: GuruStatus;
   guruAlasan?: string;
   guruKonfirmasiAt?: string;
+  driveLink?: string;
+  kelasTujuan?: string;
+  alamatPemohon?: string;
+  namaOrtu?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -402,6 +407,8 @@ export const FIELD_LIMITS = {
   tingkatLomba: 40,
   batasPendaftaran: 20,
   shareToken: 64,
+  driveLink: 500,
+  kelasTujuan: 20,
 } as const;
 
 export const KATEGORI_SURAT_OPTIONS = [
@@ -444,6 +451,20 @@ export const STATUS_DITERUSKAN_LANGSUNG_WA = 'Diteruskan Langsung (via WA)';
 export const LEGALISASI_MEKANISME_OPTIONS = [
   'Datang ke MAN 2 Kota Makassar',
   'Dikirimkan ke Alamat (Kurir / Ekspedisi)',
+] as const;
+
+export const MUTASI_MASUK_KATEGORI = 'Mutasi Masuk';
+
+export const KELAS_TUJUAN_MUTASI_OPTIONS = ['Kelas X', 'Kelas XI', 'Kelas XII'] as const;
+
+export const MUTASI_MASUK_REQUIREMENTS = [
+  'Surat permohonan pindah',
+  'Ijazah SMP/MTs/sederajat',
+  'Rapor sekolah sebelumnya',
+  'Kartu Keluarga',
+  'Akreditasi sekolah asal',
+  'Print out NISN online',
+  'Piagam prestasi (bila ada)',
 ] as const;
 
 export const BULAN_INDO = [

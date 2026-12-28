@@ -68,7 +68,7 @@
         "riwayat_disposisi": { "type": "array", "description": "Bounded leadership disposition log (namaLengkap, jabatan, tujuan, catatan, waktu, timestamp) up to 20 entries" },
         "lembarDisposisi": {
           "type": "object",
-          "description": "Saved Lembar Disposisi form filled by Kepala Madrasah, readable by selected leaders and staff"
+          "description": "Saved Lembar Disposisi form filled by Kepala Madrasah, Kepala Tata Usaha, or Wakil Kepala Madrasah, viewable and printable by internal staff"
         },
         "noUrut": { "type": "string", "maxLength": 12 },
         "kodeKlasifikasi": { "type": "string", "maxLength": 30 },
@@ -90,6 +90,10 @@
         },
         "guruAlasan": { "type": "string", "maxLength": 500 },
         "guruKonfirmasiAt": { "type": "string", "maxLength": 40 },
+        "driveLink": { "type": "string", "maxLength": 500 },
+        "kelasTujuan": { "type": "string", "maxLength": 20 },
+        "alamatPemohon": { "type": "string", "maxLength": 300 },
+        "namaOrtu": { "type": "string", "maxLength": 120 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -331,6 +335,19 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["token", "letterId", "fileName", "fileType", "fileData", "createdAt", "updatedAt"]
+    },
+    "DailyCounter": {
+      "title": "DailyCounter",
+      "description": "Atomic non-PII daily sequential counter per public service prefix (SRT, MSK, LGL, MTS) and WITA date (YYMMDD) to generate collision-free registration codes inside Firestore transactions.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 10, "maxLength": 10, "pattern": "^(SRT|MSK|LGL|MTS)_[0-9]{6}$" },
+        "prefix": { "type": "string", "enum": ["SRT", "MSK", "LGL", "MTS"] },
+        "dateKey": { "type": "string", "minLength": 6, "maxLength": 6, "pattern": "^[0-9]{6}$" },
+        "lastNumber": { "type": "integer", "description": "Latest sequential number issued on this date; must start at 1 on create and increment strictly by +1 on update." },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "prefix", "dateKey", "lastNumber", "updatedAt"]
     }
   },
   "firestore": {
@@ -369,6 +386,10 @@
     "/letterShareFiles/{shareToken}": {
       "schema": { "$ref": "#/entities/LetterShareFile" },
       "description": "Unguessable token-gated document attachment fetched lazily by the teacher share view."
+    },
+    "/dailyCounters/{counterId}": {
+      "schema": { "$ref": "#/entities/DailyCounter" },
+      "description": "Non-PII atomic daily sequence counters keyed by {PREFIX}_{YYMMDD} (e.g. MTS_261228)."
     }
   }
 }
