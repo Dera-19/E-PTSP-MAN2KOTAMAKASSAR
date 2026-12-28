@@ -3,6 +3,8 @@ import {
   ArrowRight,
   CheckCircle2,
   Clock,
+  Download,
+  FileText,
   ImageIcon,
   Loader2,
   MessageCircle,
@@ -14,6 +16,7 @@ import {
 } from 'lucide-react';
 import { NARAHUBUNG_WA, TrackingHistoryEntry, TrackingRecord } from '../types';
 import { lookupTrackingByWaLast4 } from '../lib/dataService';
+import { downloadDataUrl } from '../lib/documentExport';
 import {
   formatCompactTrackingTime,
   formatJenisDisplay,
@@ -23,6 +26,7 @@ import {
   getLegalisasiCatatanPublik,
   getLegalisasiStageText,
   getTrackingStageNumber,
+  isDownloadableKeluarJenis,
   parseLegalisasiMeta,
 } from '../lib/letterLogic';
 
@@ -683,6 +687,11 @@ export function TrackingView({
                             isLegalisir &&
                             entry.tahap === 4 &&
                             (Boolean(item.buktiKirimData) || Boolean(item.nomorResi));
+                          const isKeluarDoneStage =
+                            item.kategori === 'KELUAR' &&
+                            entry.tahap === 4 &&
+                            !meta.isRejected;
+                          const canDownloadKeluar = isDownloadableKeluarJenis(item.jenis);
                           const isFourStageFlow = item.kategori === 'KELUAR' || isLegalisir;
                           return (
                             <li
@@ -787,6 +796,55 @@ export function TrackingView({
                                         </div>
                                       </button>
                                     )}
+                                  </div>
+                                )}
+
+                                {isKeluarDoneStage && canDownloadKeluar && (
+                                  <div className="mt-3 pt-2.5 border-t border-emerald-200/70">
+                                    {item.hasilSuratData ? (
+                                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 rounded-xl bg-white border border-emerald-200 px-3 py-2.5">
+                                        <div className="flex items-center gap-2.5 min-w-0">
+                                          <span className="w-9 h-9 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center shrink-0">
+                                            <FileText className="w-4 h-4" />
+                                          </span>
+                                          <div className="min-w-0">
+                                            <div className="text-xs font-bold text-slate-900">
+                                              Surat sudah jadi &amp; siap diunduh
+                                            </div>
+                                            <div className="text-[11px] text-slate-500 truncate">
+                                              {item.hasilSuratName || `${item.jenis.replace(/\s+/g, '_')}.pdf`}
+                                            </div>
+                                          </div>
+                                        </div>
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            downloadDataUrl(
+                                              item.hasilSuratName ||
+                                                `${item.jenis.replace(/\s+/g, '_')}.pdf`,
+                                              item.hasilSuratData || '',
+                                              item.hasilSuratType || 'application/pdf'
+                                            )
+                                          }
+                                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold whitespace-nowrap cursor-pointer shrink-0 transition-colors"
+                                        >
+                                          <Download className="w-3.5 h-3.5" />
+                                          Unduh Surat
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <p className="text-[11px] text-slate-600">
+                                        File surat belum tersedia untuk diunduh — silakan hubungi Admin PTSP atau ambil di loket.
+                                      </p>
+                                    )}
+                                  </div>
+                                )}
+
+                                {isKeluarDoneStage && !canDownloadKeluar && (
+                                  <div className="mt-3 pt-2.5 border-t border-emerald-200/70">
+                                    <p className="text-[11px] text-slate-600">
+                                      Surat ini tidak tersedia untuk diunduh online. Silakan ambil berkas asli di loket PTSP MAN 2 Kota Makassar.
+                                    </p>
                                   </div>
                                 )}
                               </div>

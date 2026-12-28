@@ -18,7 +18,15 @@ interface Props {
   onDeleteStaff: (staff: StaffMember) => Promise<void>;
 }
 
-const ROLE_SUGGESTIONS = [...DEFAULT_TUJUAN_DISPOSISI, 'Admin PTSP 2'];
+const ROLE_SUGGESTIONS = [
+  ...DEFAULT_TUJUAN_DISPOSISI,
+  'Pembina OSIS',
+  'Pembina Pramuka',
+  'Pembina PMR',
+  'Pembina Klub',
+  'Guru Mapel',
+  'Admin PTSP 2',
+];
 
 export function AdminStaffView({
   staffList,

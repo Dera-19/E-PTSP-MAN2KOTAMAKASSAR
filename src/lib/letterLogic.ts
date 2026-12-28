@@ -7,10 +7,16 @@ import {
   KODE_KATEGORI_DEFAULT,
   LEGALISASI_MEKANISME_OPTIONS,
   LetterRequest,
+  LetterShare,
   MAX_DATA_URL_CHARS,
   RiwayatDisposisiEntry,
+  RiwayatEntry,
   SignatoryKey,
   StaffRole,
+  STATUS_DISPOSISI_LOMBA,
+  STATUS_DITERUSKAN_GURU_WA,
+  STATUS_DITERUSKAN_LANGSUNG_WA,
+  STATUS_MENUNGGU_PENERUSAN_ADMIN,
   TrackingHistoryEntry,
   TrackingKategori,
   TtdConfig,
@@ -133,6 +139,13 @@ export function isRequestDone(status: string): boolean {
     status === 'Selesai / Sudah Dicetak' ||
     status === 'Telah Dilegalisasi'
   );
+}
+
+export function isRequestEffectivelyDone(
+  req: Pick<LetterRequest, 'jenis' | 'status' | 'hasilSuratData'>
+): boolean {
+  if (isRequestDone(req.status)) return true;
+  return isDownloadableKeluarJenis(req.jenis) && Boolean(req.hasilSuratData);
 }
 
 export function isKurirPengambilan(mekanisme?: string): boolean {
@@ -663,6 +676,15 @@ export function isLegalisasiJenis(jenis: string): boolean {
   return s === 'legalisir ijazah' || s.startsWith('legalisasi');
 }
 
+export function isDownloadableKeluarJenis(jenis: string): boolean {
+  const s = String(jenis || '').trim().toLowerCase();
+  if (!s) return false;
+  if (isLegalisasiJenis(s)) return false;
+  if (/telah\s+melakukan\s+penelitian/.test(s)) return false;
+  if (/telah\s+melakukan\s+ppl/.test(s)) return false;
+  return true;
+}
+
 export function formatJenisDisplay(jenis: string): string {
   const clean = String(jenis || '').trim();
   if (/^legalisir ijazah$/i.test(clean)) return 'Legalisasi Ijazah';
@@ -687,7 +709,7 @@ export interface StatusRekapanInfo {
 export function isKepalaMadrasahRole(role: StaffRole | 'unauthorized' | string, staffName: string): boolean {
   if (role !== 'pejabat') return false;
   const s = String(staffName || '').trim().toLowerCase();
-  if (!s || s.includes('tata usaha') || s.includes('wakil kepala') || s.includes('wakamad')) {
+  if (!s || /(wakil\s+kepala|wakamad|tata\s+usaha|\bwaka\b|\bktu\b)/.test(s)) {
     return false;
   }
   return /kepala\s+madrasah/.test(s);
@@ -697,20 +719,45 @@ export function isDispositionAuthorized(
   role: StaffRole | 'unauthorized' | string,
   staffName: string
 ): boolean {
-  if (role === 'admin') return true;
   if (role !== 'pejabat') return false;
   const s = String(staffName || '').trim().toLowerCase();
-  if (!s || s.includes('tata usaha')) return false;
-  return /(kepala\s+madrasah|wakil\s+kepala|wakamad)/.test(s);
+  if (!s) return false;
+  return /(kepala\s+madrasah|wakil\s+kepala|wakamad|\bwaka\b|kepala\s+tata\s+usaha|\bktu\b)/.test(s);
+}
+
+export function isWakaOrKtuRole(
+  role: StaffRole | 'unauthorized' | string,
+  staffName: string
+): boolean {
+  return isDispositionAuthorized(role, staffName) && !isKepalaMadrasahRole(role, staffName);
+}
+
+export function isLetterWaitingAdminForward(
+  letter: Pick<IncomingLetter, 'status'> | null | undefined
+): boolean {
+  const status = String(letter?.status || '');
+  return status === STATUS_MENUNGGU_PENERUSAN_ADMIN || status === STATUS_DISPOSISI_LOMBA;
+}
+
+export function formatAdminForwardMessage(tujuan: string): string {
+  const recipient = String(tujuan || '').trim() || 'Penerima Terpilih';
+  return `Admin PTSP meneruskan surat kepada ${recipient} untuk didisposisikan.`;
+}
+
+export function isAdminForwardEntry(entry: Pick<RiwayatEntry, 'aksi'>): boolean {
+  return /meneruskan surat kepada/i.test(String(entry?.aksi || ''));
 }
 
 export function getDispositionRoleLabel(staffName: string, role?: string): string {
   if (role === 'admin') return 'Admin PTSP';
   const clean = String(staffName || '').trim();
   const s = clean.toLowerCase();
-  if (s.includes('wakil kepala') || s.includes('wakamad')) {
+  if (s.includes('wakil kepala') || s.includes('wakamad') || /\bwaka\b/.test(s)) {
     if (s.startsWith('wakil kepala madrasah')) return clean;
     return 'Wakil Kepala Madrasah';
+  }
+  if (/\bktu\b/.test(s) || s.includes('kepala tata usaha')) {
+    return 'Kepala Tata Usaha';
   }
   if (s.includes('kepala madrasah') && !s.includes('tata usaha')) {
     return 'Kepala Madrasah';
@@ -755,11 +802,53 @@ export function isLetterReadyForPejabatDisposition(
   return false;
 }
 
+function isLeadershipRoleLabel(raw: string): boolean {
+  const s = String(raw || '').trim().toLowerCase();
+  return /^(kepala\s+madrasah|wakil\s+kepala|wakamad|\bwaka\b|kepala\s+tata\s+usaha|\bktu\b|admin\s+ptsp)/.test(s);
+}
+
+export function resolveActorJabatan(
+  rawActor: string | undefined,
+  fallbackJabatan?: string,
+  staffList: Array<{ id: string; name: string }> = [],
+  profilesMap: Record<string, { namaLengkap?: string }> = {}
+): string {
+  const clean = String(rawActor || '').trim();
+  if (clean && isLeadershipRoleLabel(clean)) {
+    return formatDisplayRoleOrName(clean);
+  }
+  const cleanLower = clean.toLowerCase();
+  if (cleanLower && staffList.length > 0) {
+    const matched = staffList.find((s) => {
+      const profName = String(profilesMap[s.id]?.namaLengkap || '').trim().toLowerCase();
+      return profName && (profName === cleanLower || cleanLower.includes(profName));
+    });
+    if (matched?.name) return formatDisplayRoleOrName(matched.name);
+  }
+  const fallbackClean = String(fallbackJabatan || '').trim();
+  if (fallbackClean && isLeadershipRoleLabel(fallbackClean)) {
+    return formatDisplayRoleOrName(fallbackClean);
+  }
+  return formatDisplayRoleOrName(clean) || 'Pimpinan';
+}
+
+export function normalizeTindakLanjutSpelling(text: string): string {
+  return String(text || '')
+    .replace(/\b([Dd]i)tindak[\s-]+lanut(i)?\b/g, (_m, di, i) => `${di}tindaklanjut${i || ''}`)
+    .replace(/\b([Dd]i)tindaklanut(i)?\b/g, (_m, di, i) => `${di}tindaklanjut${i || ''}`)
+    .replace(/\b([Tt])indak[\s-]+lanut(i)?\b/g, (_m, t, i) => `${t}indaklanjut${i || ''}`)
+    .replace(/\b([Tt])indaklanut(i)?\b/g, (_m, t, i) => `${t}indaklanjut${i || ''}`);
+}
+
 export function formatRiwayatDisposisiLine(entry: RiwayatDisposisiEntry): string {
-  const catatan = String(entry.catatan || '').trim() || '-';
+  const catatan = normalizeTindakLanjutSpelling(String(entry.catatan || '').trim()) || '-';
   const nama = formatDisplayRoleOrName(entry.namaLengkap);
   const jabatan = formatDisplayRoleOrName(entry.jabatan);
-  return `Telah didisposisikan oleh ${nama} (${jabatan}) kepada ${entry.tujuan} pada ${entry.waktu} — Catatan: ${catatan}`;
+  const actor =
+    jabatan && nama && nama.toLowerCase() !== jabatan.toLowerCase()
+      ? `${nama} (${jabatan})`
+      : jabatan || nama || 'Pimpinan';
+  return `Telah didisposisikan oleh ${actor} kepada ${entry.tujuan} pada ${entry.waktu} — Catatan: ${catatan}`;
 }
 
 export function getStatusRekapanSuratMasuk(letter: IncomingLetter): StatusRekapanInfo {
@@ -770,27 +859,75 @@ export function getStatusRekapanSuratMasuk(letter: IncomingLetter): StatusRekapa
       textClass: 'text-rose-700',
     };
   }
-  if (hasAtasanAcc(letter) && hasAdminBalasSelesai(letter)) {
+  const isWaSentStatus =
+    letter.status === STATUS_DITERUSKAN_GURU_WA ||
+    letter.status === STATUS_DITERUSKAN_LANGSUNG_WA;
+  if (
+    isWaSentStatus ||
+    (hasAtasanAcc(letter) && (hasAdminBalasSelesai(letter) || letter.status === 'Selesai'))
+  ) {
+    if (letter.guruStatus) {
+      const label = letter.guruStatus === 'Diterima' ? 'Diterima Guru' : letter.guruStatus;
+      const cls =
+        letter.guruStatus === 'Tidak Dapat Mengikuti'
+          ? 'text-rose-700'
+          : 'text-emerald-700';
+      return {
+        code: 'SELESAI',
+        keterangan: label,
+        textClass: cls,
+      };
+    }
+    const balasanText = String(letter.balasanAdminPesan || '');
+    const isDirect =
+      letter.status === STATUS_DITERUSKAN_LANGSUNG_WA ||
+      /diinfokan langsung/i.test(balasanText);
+    const isAdminWa =
+      letter.status === STATUS_DITERUSKAN_GURU_WA ||
+      /diteruskan ke guru via wa/i.test(balasanText);
     return {
       code: 'SELESAI',
-      keterangan: 'Selesai',
+      keterangan: isDirect
+        ? 'Sudah Diinfokan / Selesai'
+        : isAdminWa
+          ? 'Diteruskan via WA · Selesai'
+          : 'Selesai',
       textClass: 'text-emerald-700',
     };
   }
   if (hasAtasanAcc(letter)) {
+    const isWaitAdmin = isLetterWaitingAdminForward(letter);
+    if (letter.guruStatus) {
+      const label = letter.guruStatus === 'Diterima' ? 'Diterima Guru' : letter.guruStatus;
+      const cls =
+        letter.guruStatus === 'Tidak Dapat Mengikuti'
+          ? 'text-rose-700'
+          : 'text-emerald-700';
+      return {
+        code: 'PERLU_BALASAN',
+        keterangan: label,
+        textClass: cls,
+      };
+    }
     return {
       code: 'PERLU_BALASAN',
       keterangan:
-        letter.status === 'Telah Didisposisikan'
-          ? 'Telah Didisposisikan'
+        isWaitAdmin || letter.status === 'Telah Didisposisikan'
+          ? letter.status
           : 'Sudah ACC (Perlu Balasan Admin)',
-      textClass: letter.status === 'Telah Didisposisikan' ? 'text-indigo-700' : 'text-amber-700',
+      textClass:
+        isWaitAdmin || letter.status === 'Telah Didisposisikan'
+          ? 'text-indigo-700'
+          : 'text-amber-700',
     };
   }
   return {
     code: 'BELUM',
     keterangan: letter.status || 'Dalam Proses',
-    textClass: letter.status === 'Telah Didisposisikan' ? 'text-indigo-700' : 'text-sky-700',
+    textClass:
+      letter.status === 'Telah Didisposisikan' || isLetterWaitingAdminForward(letter)
+        ? 'text-indigo-700'
+        : 'text-sky-700',
   };
 }
 
@@ -805,13 +942,50 @@ const DISPOSISI_UNIT_KEYWORDS = [
   ['ldc'],
 ];
 
+export type DispositionTargetCategory = 'pejabat' | 'organisasi' | 'klub' | 'guru';
+
+export function formatDispositionTarget(
+  category: DispositionTargetCategory,
+  value: string
+): string {
+  const clean = String(value || '').trim();
+  if (!clean) return '';
+  let formatted = clean;
+  if (category === 'organisasi') {
+    formatted = /^pembina\b/i.test(clean) ? clean : `Pembina Organisasi: ${clean}`;
+  } else if (category === 'klub') {
+    formatted = /^pembina\b/i.test(clean) ? clean : `Pembina Klub: ${clean}`;
+  } else if (category === 'guru') {
+    formatted = /^guru\b/i.test(clean) ? clean : `Guru Mapel: ${clean}`;
+  }
+  return formatted.slice(0, 100);
+}
+
+function stripTargetCategoryPrefix(targetLower: string): string {
+  return targetLower
+    .replace(/^(pembina\s+organisasi|pembina\s+klub|guru\s+mapel)\s*:\s*/i, '')
+    .trim();
+}
+
 function doesTargetMatchPejabat(target: string, pejabatNameLower: string): boolean {
-  const t = String(target || '').trim().toLowerCase();
-  if (!t || !pejabatNameLower) return false;
-  if (t === pejabatNameLower) return true;
+  const raw = String(target || '').trim().toLowerCase();
+  if (!raw || !pejabatNameLower) return false;
+  if (raw === pejabatNameLower) return true;
+  const stripped = stripTargetCategoryPrefix(raw);
+  if (stripped && stripped === pejabatNameLower) return true;
+  if (
+    stripped &&
+    stripped !== raw &&
+    (stripped.includes(pejabatNameLower) || pejabatNameLower.includes(stripped)) &&
+    Math.min(stripped.length, pejabatNameLower.length) >= 5 &&
+    !(pejabatNameLower.includes('kepala madrasah') && stripped.includes('wakil')) &&
+    !(stripped.includes('kepala madrasah') && pejabatNameLower.includes('wakil'))
+  ) {
+    return true;
+  }
   return DISPOSISI_UNIT_KEYWORDS.some(
     (keys) =>
-      keys.some((k) => t.includes(k)) &&
+      keys.some((k) => raw.includes(k)) &&
       keys.some((k) => pejabatNameLower.includes(k))
   );
 }
@@ -819,20 +993,19 @@ function doesTargetMatchPejabat(target: string, pejabatNameLower: string): boole
 export function isSuratForPejabat(letter: IncomingLetter, pejabatName: string): boolean {
   const me = String(pejabatName || '').trim().toLowerCase();
   if (!me) return false;
-  if (isKepalaMadrasahRole('pejabat', pejabatName)) return true;
-  if (String(letter.tujuan || '').trim().toLowerCase() === me) return true;
+  if (doesTargetMatchPejabat(letter.tujuan || '', me)) return true;
   const riwayat = Array.isArray(letter.riwayat) ? letter.riwayat : [];
   if (
     riwayat.some(
       (r) =>
-        String(r.ke || '').trim().toLowerCase() === me ||
-        String(r.oleh || '').trim().toLowerCase() === me
+        doesTargetMatchPejabat(r.ke || '', me) ||
+        doesTargetMatchPejabat(r.oleh || '', me)
     )
   ) {
     return true;
   }
   const disposisi = Array.isArray(letter.riwayat_disposisi) ? letter.riwayat_disposisi : [];
-  if (disposisi.some((d) => String(d.tujuan || '').trim().toLowerCase() === me)) {
+  if (disposisi.some((d) => doesTargetMatchPejabat(d.tujuan || '', me))) {
     return true;
   }
   if (letter.lembarDisposisi) {
@@ -1251,3 +1424,523 @@ export function buildLetterBodyContent(
     customIsi: '',
   };
 }
+
+// ==================== SURAT LOMBA, WA GURU & SHARE HELPERS ====================
+
+export function normalizeWaTo62(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('08')) return `62${digits.slice(1)}`;
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  if (digits.startsWith('8')) return `62${digits}`;
+  return digits;
+}
+
+export function isSuratLomba(letter: Pick<IncomingLetter, 'kategoriSurat'> | null | undefined): boolean {
+  return String(letter?.kategoriSurat || '').trim() === 'Undangan/Proposal Lomba';
+}
+
+export function getKategoriSuratDisplay(
+  letter: Pick<IncomingLetter, 'kategoriSurat' | 'kategoriSuratLainnya'> | null | undefined
+): string {
+  const kat = String(letter?.kategoriSurat || '').trim();
+  if (!kat) return '';
+  if (kat === 'Lainnya') {
+    const custom = String(letter?.kategoriSuratLainnya || '').trim();
+    return custom || 'Lainnya';
+  }
+  return kat;
+}
+
+export function getBidangLombaDisplay(
+  letter: Pick<IncomingLetter, 'bidangLomba' | 'bidangLombaLainnya'> | null | undefined
+): string {
+  const bid = String(letter?.bidangLomba || '').trim();
+  if (!bid) return '';
+  if (bid === 'Lainnya') {
+    const custom = String(letter?.bidangLombaLainnya || '').trim();
+    return custom || 'Lainnya';
+  }
+  return bid;
+}
+
+export function formatIsoDateIndo(dateStr: string): string {
+  const clean = String(dateStr || '').trim();
+  const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return clean || '-';
+  const year = Number(match[1]);
+  const monthIdx = Number(match[2]) - 1;
+  const day = Number(match[3]);
+  if (monthIdx < 0 || monthIdx > 11 || !day || !year) return clean;
+  return `${day} ${BULAN_INDO[monthIdx]} ${year}`;
+}
+
+export function getDaysUntilDeadline(dateStr: string, now: Date = new Date()): number | null {
+  const clean = String(dateStr || '').trim();
+  const match = clean.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!match) return null;
+  const target = new Date(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const diffMs = target.getTime() - today.getTime();
+  return Math.round(diffMs / 86400000);
+}
+
+export function getDeadlineBadgeInfo(
+  dateStr: string,
+  now: Date = new Date()
+): { label: string; isUrgent: boolean; isPast: boolean; days: number | null } {
+  const days = getDaysUntilDeadline(dateStr, now);
+  if (days === null) {
+    return { label: '', isUrgent: false, isPast: false, days: null };
+  }
+  if (days < 0) {
+    return { label: `Terlewat ${Math.abs(days)} hari`, isUrgent: true, isPast: true, days };
+  }
+  if (days === 0) {
+    return { label: 'Hari ini!', isUrgent: true, isPast: false, days };
+  }
+  if (days <= 3) {
+    return { label: `H-${days} (Segera)`, isUrgent: true, isPast: false, days };
+  }
+  return { label: `${days} hari lagi`, isUrgent: false, isPast: false, days };
+}
+
+export function generateShareToken(length = 28): string {
+  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_';
+  let out = '';
+  const globalCrypto = typeof crypto !== 'undefined' ? crypto : null;
+  if (globalCrypto && typeof globalCrypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(length);
+    globalCrypto.getRandomValues(bytes);
+    for (let i = 0; i < length; i++) {
+      out += alphabet[bytes[i] % alphabet.length];
+    }
+    return out;
+  }
+  for (let i = 0; i < length; i++) {
+    out += alphabet[Math.floor(Math.random() * alphabet.length)];
+  }
+  return out;
+}
+
+export function buildLombaShareUrl(token: string, origin?: string): string {
+  const base =
+    (origin || (typeof window !== 'undefined' ? window.location.origin : '')).replace(/\/+$/, '');
+  return `${base}/?share=${encodeURIComponent(token)}`;
+}
+
+export function buildGuruWaMessage(params: {
+  guruTujuan: string;
+  instansi: string;
+  pengirim: string;
+  perihal: string;
+  bidangLomba: string;
+  tingkatLomba: string;
+  batasPendaftaran: string;
+  instruksi: string;
+  shareUrl: string;
+}): string {
+  const batas = params.batasPendaftaran ? formatIsoDateIndo(params.batasPendaftaran) : '-';
+  const bidang = params.bidangLomba || '-';
+  const tingkat = params.tingkatLomba || '-';
+  const instansi = params.instansi || '-';
+  const pengirim = params.pengirim || '-';
+  const instruksi = params.instruksi || 'Mohon ditindaklanjuti sesuai arahan pimpinan.';
+  return [
+    '*PEMBERITAHUAN DISPOSISI SURAT LOMBA - MAN 2 KOTA MAKASSAR*',
+    '',
+    `Kepada Yth.: ${params.guruTujuan || '-'}`,
+    `Instansi Penyelenggara: ${instansi} (Kontak: ${pengirim})`,
+    `Perihal/Judul Lomba: ${params.perihal || '-'}`,
+    `Bidang & Tingkat: ${bidang} (${tingkat})`,
+    `Batas Pendaftaran: ${batas}`,
+    `Instruksi Waka Humas: ${instruksi}`,
+    `Tautan Akses Surat & Lampiran: ${params.shareUrl}`,
+  ].join('\n');
+}
+
+export function mergeLetterWithShare(
+  letter: IncomingLetter,
+  share?: LetterShare | null
+): IncomingLetter {
+  if (!share) return letter;
+  const hasNewerShareStatus = Boolean(share.guruStatus);
+  return {
+    ...letter,
+    shareToken: letter.shareToken || share.token,
+    guruWa: letter.guruWa || share.guruWa,
+    guruWaSentAt: letter.guruWaSentAt || share.guruWaSentAt,
+    guruStatus: hasNewerShareStatus ? share.guruStatus : letter.guruStatus,
+    guruAlasan: hasNewerShareStatus ? share.guruAlasan : letter.guruAlasan,
+    guruKonfirmasiAt: hasNewerShareStatus ? share.guruKonfirmasiAt : letter.guruKonfirmasiAt,
+  };
+}
+
+export interface DefaultWaTarget {
+  phone: string;
+  raw: string;
+  source: 'guru' | 'profile' | 'none';
+  label: string;
+}
+
+function isLeadershipOrAdminStaffName(staffName: string, role?: string): boolean {
+  if (role === 'admin') return true;
+  const s = String(staffName || '').trim().toLowerCase();
+  if (!s) return false;
+  return /(kepala\s+madrasah|wakil\s+kepala|wakamad|\bwaka\b|kepala\s+tata\s+usaha|\bktu\b|admin\s+ptsp)/.test(s);
+}
+
+export function resolveDefaultWaTarget(
+  letter: Pick<IncomingLetter, 'guruWa' | 'tujuan' | 'riwayat_disposisi'> & { kontak?: string },
+  staffList: Array<{ id: string; name: string; email?: string; role?: string }> = [],
+  profilesMap: Record<string, { noHp?: string; namaLengkap?: string }> = {}
+): DefaultWaTarget {
+  const savedGuru = normalizeWaTo62(letter.guruWa || '');
+  if (savedGuru.length >= 9) {
+    return {
+      phone: savedGuru,
+      raw: letter.guruWa || savedGuru,
+      source: 'guru',
+      label: 'Nomor WA pembina/guru tersimpan',
+    };
+  }
+
+  const latestDisp =
+    Array.isArray(letter.riwayat_disposisi) && letter.riwayat_disposisi.length > 0
+      ? letter.riwayat_disposisi[letter.riwayat_disposisi.length - 1]
+      : null;
+  const targetRaw = String(latestDisp?.tujuan || letter.tujuan || '').trim();
+  const targetLower = targetRaw.toLowerCase();
+  const strippedTarget = stripTargetCategoryPrefix(targetLower);
+
+  if (targetLower && staffList.length > 0 && !isLeadershipOrAdminStaffName(targetLower)) {
+    const matchedStaff = staffList.find((s) => {
+      const staffName = String(s.name || '').trim().toLowerCase();
+      if (!staffName || isLeadershipOrAdminStaffName(staffName, s.role)) return false;
+      const prof = profilesMap[s.id];
+      const profPhone = normalizeWaTo62(prof?.noHp || '');
+      if (profPhone.length < 9) return false;
+      if (staffName === targetLower || staffName === strippedTarget) return true;
+      const profName = String(prof?.namaLengkap || '').trim().toLowerCase();
+      if (profName && (profName === targetLower || profName === strippedTarget)) return true;
+      return doesTargetMatchPejabat(targetRaw, staffName);
+    });
+    if (matchedStaff) {
+      const prof = profilesMap[matchedStaff.id];
+      const raw = String(prof?.noHp || '').trim();
+      const phone = normalizeWaTo62(raw);
+      if (phone.length >= 9) {
+        return {
+          phone,
+          raw,
+          source: 'profile',
+          label: prof?.namaLengkap?.trim() || matchedStaff.name,
+        };
+      }
+    }
+  }
+
+  return {
+    phone: '',
+    raw: '',
+    source: 'none',
+    label: '',
+  };
+}
+
+export function getEffectiveLombaStatusLabel(
+  letter: Pick<IncomingLetter, 'status' | 'guruStatus' | 'balasanAdminPesan'>
+): string {
+  if (letter.guruStatus === 'Diterima') return 'Diterima Guru';
+  if (letter.guruStatus) return letter.guruStatus;
+  if (
+    letter.status === 'Selesai' ||
+    letter.status === STATUS_DITERUSKAN_GURU_WA ||
+    letter.status === STATUS_DITERUSKAN_LANGSUNG_WA ||
+    hasAdminBalasSelesai(letter)
+  ) {
+    return 'Sudah Diinfokan / Selesai';
+  }
+  return letter.status || 'Menunggu Verifikasi';
+}
+
+export function getLetterMonthYearKey(letter: Pick<IncomingLetter, 'timestamp' | 'tanggal'>): string {
+  const d = letter.timestamp ? new Date(letter.timestamp) : null;
+  if (d && !Number.isNaN(d.getTime())) {
+    const mm = String(d.getMonth() + 1).padStart(2, '0');
+    return `${d.getFullYear()}-${mm}`;
+  }
+  const parts = String(letter.tanggal || '').match(/([A-Za-z]+)\s+(\d{4})/);
+  if (parts) {
+    const idx = BULAN_INDO.findIndex((b) => b.toLowerCase() === parts[1].toLowerCase());
+    if (idx >= 0) {
+      return `${parts[2]}-${String(idx + 1).padStart(2, '0')}`;
+    }
+  }
+  return '';
+}
+
+export function formatMonthYearKeyLabel(key: string): string {
+  const match = String(key || '').match(/^(\d{4})-(\d{2})$/);
+  if (!match) return key;
+  const idx = Number(match[2]) - 1;
+  return `${BULAN_INDO[idx] || match[2]} ${match[1]}`;
+}
+
+export type TimelineItemKind =
+  | 'forward'
+  | 'disposisi'
+  | 'teruskan_admin'
+  | 'wa_direct'
+  | 'wa_admin'
+  | 'selesai_langsung'
+  | 'balas_selesai'
+  | 'acc'
+  | 'tolak'
+  | 'guru_confirm'
+  | 'other';
+
+export interface TimelineItem {
+  id: string;
+  kind: TimelineItemKind;
+  badge: string;
+  waktu: string;
+  body: string;
+  catatan?: string;
+}
+
+export function buildUnifiedLetterTimeline(params: {
+  entries?: RiwayatDisposisiEntry[];
+  riwayat?: RiwayatEntry[];
+  guruStatus?: string;
+  guruAlasan?: string;
+  guruKonfirmasiAt?: string;
+  fallbackJabatan?: string;
+  staffList?: Array<{ id: string; name: string }>;
+  profilesMap?: Record<string, { namaLengkap?: string }>;
+}): TimelineItem[] {
+  const rawRiwayat = Array.isArray(params.riwayat) ? params.riwayat : [];
+  const rawDisp = Array.isArray(params.entries)
+    ? [...params.entries].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0))
+    : [];
+  const usedDispIdx = new Set<number>();
+  const items: TimelineItem[] = [];
+  let dispCounter = 0;
+
+  const findMatchingDisp = (r: RiwayatEntry, predicate?: (d: RiwayatDisposisiEntry) => boolean) => {
+    const idx = rawDisp.findIndex((d, i) => {
+      if (usedDispIdx.has(i)) return false;
+      if (predicate && !predicate(d)) return false;
+      if (d.waktu && r.tanggal && d.waktu === r.tanggal) return true;
+      return false;
+    });
+    if (idx >= 0) {
+      usedDispIdx.add(idx);
+      return rawDisp[idx];
+    }
+    return null;
+  };
+
+  const resolveOleh = (rawOleh: string, keHint?: string) => {
+    const hint =
+      keHint && isLeadershipRoleLabel(keHint) ? keHint : params.fallbackJabatan;
+    return resolveActorJabatan(rawOleh, hint, params.staffList, params.profilesMap);
+  };
+
+  rawRiwayat.forEach((r, idx) => {
+    const aksi = String(r.aksi || '').trim();
+    const ke = String(r.ke || '').trim();
+    const oleh = resolveOleh(r.oleh || 'Sistem', ke);
+    const catatan = normalizeTindakLanjutSpelling(String(r.catatan || '').trim());
+    const waktu = String(r.tanggal || '').trim();
+    const aksiLower = aksi.toLowerCase();
+
+    if (isAdminForwardEntry(r)) {
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'forward',
+        badge: 'Diteruskan Admin PTSP',
+        waktu,
+        body: aksi,
+        catatan: catatan || undefined,
+      });
+      return;
+    }
+
+    if (/diteruskan langsung.*wa/i.test(aksiLower)) {
+      const waMatch = catatan.match(/WA:\s*([+\d]+)/i);
+      const waInfo = waMatch ? waMatch[1] : '';
+      const targetPart =
+        ke && !isLeadershipRoleLabel(ke)
+          ? ` kepada ${ke}`
+          : '';
+      const waSuffix = waInfo && !targetPart.includes(waInfo) ? ` ke ${waInfo}` : '';
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'wa_direct',
+        badge: 'Diteruskan Langsung via WA · Selesai',
+        waktu,
+        body: `${oleh} meneruskan surat langsung via WA${targetPart}${waSuffix} — Selesai.`,
+        catatan: catatan && !/^WA:\s*[+\d]+/i.test(catatan) ? catatan : undefined,
+      });
+      return;
+    }
+
+    if (/diteruskan ke guru.*wa/i.test(aksiLower)) {
+      const waMatch = catatan.match(/WA:\s*([+\d]+)/i);
+      const waInfo = waMatch ? waMatch[1] : '';
+      const targetPart = ke ? ` kepada ${ke}` : '';
+      const waSuffix = waInfo && !targetPart.includes(waInfo) ? ` ke ${waInfo}` : '';
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'wa_admin',
+        badge: 'Diteruskan Admin via WA · Selesai',
+        waktu,
+        body: `${oleh} meneruskan surat via WA${targetPart}${waSuffix} — Selesai.`,
+        catatan: catatan && !/^WA:\s*[+\d]+/i.test(catatan) ? catatan : undefined,
+      });
+      return;
+    }
+
+    if (/teruskan ke admin ptsp/i.test(aksiLower)) {
+      const matched = findMatchingDisp(r);
+      const actor = matched
+        ? resolveActorJabatan(matched.jabatan || matched.namaLengkap, params.fallbackJabatan, params.staffList, params.profilesMap)
+        : oleh;
+      const target = matched?.tujuan || ke || 'Guru / Pembina Tujuan';
+      const note = normalizeTindakLanjutSpelling(String(matched?.catatan || catatan || '').trim());
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'teruskan_admin',
+        badge: 'Teruskan ke Admin PTSP · Menunggu WA',
+        waktu: matched?.waktu || waktu,
+        body: `${actor} meneruskan kepada ${target} melalui Admin PTSP untuk diinfokan via WA — Catatan: ${note || '-'}`,
+      });
+      return;
+    }
+
+    if (/diinfokan.*selesai|selesai.*langsung/i.test(aksiLower)) {
+      const matched = findMatchingDisp(r, (d) =>
+        /diinfokan langsung \(selesai\)/i.test(d.tujuan || '')
+      );
+      const actor = matched
+        ? resolveActorJabatan(matched.jabatan || matched.namaLengkap, params.fallbackJabatan, params.staffList, params.profilesMap)
+        : oleh;
+      const note = normalizeTindakLanjutSpelling(String(matched?.catatan || catatan || '').trim());
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'selesai_langsung',
+        badge: 'Selesai · Diinfokan Langsung',
+        waktu: matched?.waktu || waktu,
+        body: `Sudah diinfokan langsung & diselesaikan oleh ${actor} pada ${matched?.waktu || waktu} — Catatan: ${note || '-'}`,
+      });
+      return;
+    }
+
+    if (aksiLower === 'disposisi') {
+      const matched = findMatchingDisp(
+        r,
+        (d) => !/diinfokan langsung \(selesai\)/i.test(d.tujuan || '')
+      );
+      dispCounter += 1;
+      if (matched) {
+        items.push({
+          id: `riw-${idx}-${waktu}`,
+          kind: 'disposisi',
+          badge: `Disposisi #${dispCounter}`,
+          waktu: matched.waktu || waktu,
+          body: formatRiwayatDisposisiLine(matched),
+        });
+      } else {
+        items.push({
+          id: `riw-${idx}-${waktu}`,
+          kind: 'disposisi',
+          badge: `Disposisi #${dispCounter}`,
+          waktu,
+          body: `Telah didisposisikan oleh ${oleh} kepada ${ke || '-'} pada ${waktu} — Catatan: ${catatan || '-'}`,
+        });
+      }
+      return;
+    }
+
+    if (/balasan admin/i.test(aksiLower)) {
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'balas_selesai',
+        badge: 'Balasan Admin · Selesai',
+        waktu,
+        body: `${oleh} menandai surat selesai${catatan ? ` — ${catatan}` : '.'}`,
+      });
+      return;
+    }
+
+    if (/\bacc\b|disetujui/i.test(aksiLower)) {
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'acc',
+        badge: 'Disetujui / ACC',
+        waktu,
+        body: `${oleh} menyetujui surat${ke ? ` (diteruskan ke ${ke})` : ''}${catatan ? ` — Catatan: ${catatan}` : '.'}`,
+      });
+      return;
+    }
+
+    if (/ditolak|\btolak\b/i.test(aksiLower)) {
+      items.push({
+        id: `riw-${idx}-${waktu}`,
+        kind: 'tolak',
+        badge: 'Ditolak',
+        waktu,
+        body: `${oleh} menolak surat${catatan ? ` — Alasan: ${catatan}` : '.'}`,
+      });
+      return;
+    }
+
+    items.push({
+      id: `riw-${idx}-${waktu}`,
+      kind: 'other',
+      badge: aksi || 'Progres Surat',
+      waktu,
+      body: `${oleh}${ke ? ` → ${ke}` : ''}${catatan ? ` — ${catatan}` : ''}`,
+    });
+  });
+
+  // Legacy entries present only in riwayat_disposisi without a matching riwayat entry
+  rawDisp.forEach((d, idx) => {
+    if (usedDispIdx.has(idx)) return;
+    const isDirectDone = /diinfokan langsung \(selesai\)/i.test(d.tujuan || '');
+    if (isDirectDone) {
+      items.push({
+        id: `disp-${d.timestamp}-${idx}`,
+        kind: 'selesai_langsung',
+        badge: 'Selesai · Diinfokan Langsung',
+        waktu: d.waktu,
+        body: `Sudah diinfokan langsung & diselesaikan oleh ${formatDisplayRoleOrName(d.namaLengkap)} (${formatDisplayRoleOrName(d.jabatan)}) pada ${d.waktu} — Catatan: ${String(d.catatan || '').trim() || '-'}`,
+      });
+      return;
+    }
+    dispCounter += 1;
+    items.push({
+      id: `disp-${d.timestamp}-${idx}`,
+      kind: 'disposisi',
+      badge: `Disposisi #${dispCounter}`,
+      waktu: d.waktu,
+      body: formatRiwayatDisposisiLine(d),
+    });
+  });
+
+  if (params.guruStatus) {
+    const label =
+      params.guruStatus === 'Diterima' ? 'Telah Diterima' : params.guruStatus;
+    items.push({
+      id: `guru-confirm-${params.guruKonfirmasiAt || 'latest'}`,
+      kind: 'guru_confirm',
+      badge: `Konfirmasi Guru · ${label}`,
+      waktu: params.guruKonfirmasiAt || '',
+      body: `Guru/pembina mengonfirmasi: ${label}.${params.guruAlasan ? ` Alasan/Catatan: ${params.guruAlasan}` : ''}`,
+    });
+  }
+
+  return items;
+}
+

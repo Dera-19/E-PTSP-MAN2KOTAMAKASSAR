@@ -15,11 +15,15 @@ import {
   DEFAULT_TTD_CONFIG,
   IncomingLetter,
   LetterRequest,
+  LetterShare,
   RequestStatus,
   SignatoryKey,
   StaffMember,
   StaffProfile,
   StaffRole,
+  STATUS_DISPOSISI_LOMBA,
+  STATUS_DITERUSKAN_LANGSUNG_WA,
+  STATUS_MENUNGGU_PENERUSAN_ADMIN,
   ToastItem,
   TtdConfig,
 } from './types';
@@ -35,12 +39,14 @@ import {
   fetchTemplatesOnce,
   getStaffMemberByEmail,
   getStaffProfileByEmail,
+  publishLetterShareAndForward,
   saveCustomTemplate,
   saveLembarDisposisi,
   saveStaffProfile,
   saveTtdConfig,
   subscribeIncomingLetters,
   subscribeLetterRequests,
+  subscribeLetterShares,
   subscribeStaff,
   subscribeStaffProfiles,
   subscribeTemplates,
@@ -53,17 +59,21 @@ import {
   updateStaffMemberRole,
 } from './lib/dataService';
 import {
+  buildLetterRequestPdfDataUrl,
   exportBackupJSON,
   exportIncomingCSV,
   exportIncomingPDF,
   exportLetterRequestPDF,
   exportLetterRequestWord,
+  exportRekapLombaCSV,
+  exportRekapLombaPDF,
   exportRequestsCSV,
   exportRequestsPDF,
   previewTemplatePDF,
 } from './lib/documentExport';
 import {
   emailToStaffId,
+  formatAdminForwardMessage,
   formatJenisLower,
   getDispositionRoleLabel,
   getLegalisasiCatatanPublik,
@@ -72,11 +82,17 @@ import {
   getTanggalJamSekarangIndo,
   hasAtasanAcc,
   isDispositionAuthorized,
+  isDownloadableKeluarJenis,
   isKepalaMadrasahRole,
   isLegalisasiJenis,
   isLetterReadyForPejabatDisposition,
+  isLetterWaitingAdminForward,
   isRequestDone,
+  isRequestEffectivelyDone,
   isSuratForPejabat,
+  isSuratLomba,
+  isWakaOrKtuRole,
+  mergeLetterWithShare,
   parseLegalisasiMeta,
 } from './lib/letterLogic';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -88,6 +104,7 @@ import { IncomingFormView } from './components/IncomingFormView';
 import { RequestFormView } from './components/RequestFormView';
 import { LegalisirFormView } from './components/LegalisirFormView';
 import { LegalisasiProofModal } from './components/LegalisasiProofModal';
+import { HasilSuratModal } from './components/HasilSuratModal';
 import { TrackingView } from './components/TrackingView';
 import { LoginView } from './components/LoginView';
 import { AdminInboxView } from './components/AdminInboxView';
@@ -96,13 +113,22 @@ import { AdminStaffView } from './components/AdminStaffView';
 import { AdminTemplatesView } from './components/AdminTemplatesView';
 import { AdminTtdView } from './components/AdminTtdView';
 import { PejabatView } from './components/PejabatView';
+import { RekapSuratLombaView } from './components/RekapSuratLombaView';
+import { TeacherShareView } from './components/TeacherShareView';
 import { ProfileView } from './components/ProfileView';
 import { RiwayatDisposisiModal } from './components/RiwayatDisposisiTimeline';
+import { KirimWaModal } from './components/GuruWaForwardBox';
 import {
   exportBatchLembarDisposisiPDF,
   exportLembarDisposisiPDF,
   LembarDisposisiOptions,
 } from './lib/disposisiPdf';
+import {
+  isAdminSoundEnabled,
+  playChatNotificationSound,
+  setAdminSoundEnabled,
+  unlockNotificationAudio,
+} from './lib/notificationSound';
 import {
   ArsipNomorModal,
   ConfirmServiceModal,
@@ -110,6 +136,7 @@ import {
   LembarDisposisiModal,
   RekapanMasukModal,
   TindakLanjutAction,
+  TindakLanjutMeta,
   TindakLanjutModal,
 } from './components/Modals';
 
@@ -120,6 +147,7 @@ function EptspApp() {
   const [signingIn, setSigningIn] = useState(false);
 
   const [letters, setLetters] = useState<IncomingLetter[]>([]);
+  const [letterShares, setLetterShares] = useState<Record<string, LetterShare>>({});
   const [requests, setRequests] = useState<LetterRequest[]>([]);
   const [staffList, setStaffList] = useState<StaffMember[]>([]);
   const [staffProfiles, setStaffProfiles] = useState<StaffProfile[]>([]);
@@ -150,13 +178,30 @@ function EptspApp() {
     preset: TindakLanjutAction | '';
   } | null>(null);
   const [detailLetterId, setDetailLetterId] = useState<string | null>(null);
+  const [waLetterId, setWaLetterId] = useState<string | null>(null);
   const [rekapanOpen, setRekapanOpen] = useState(false);
   const [arsipOpen, setArsipOpen] = useState(false);
   const [disposisiTargetId, setDisposisiTargetId] = useState<string | null>(null);
   const [proofModalTarget, setProofModalTarget] = useState<LetterRequest | null>(null);
+  const [hasilSuratModalTarget, setHasilSuratModalTarget] = useState<LetterRequest | null>(null);
   const [trackingWaPrefill, setTrackingWaPrefill] = useState('');
+  const [soundEnabled, setSoundEnabled] = useState<boolean>(() => isAdminSoundEnabled());
 
   const mainRef = useRef<HTMLElement>(null);
+  const seenLetterIdsRef = useRef<Set<string> | null>(null);
+  const seenAdminDispKeysRef = useRef<Set<string> | null>(null);
+  const seenPejabatLetterIdsRef = useRef<Set<string> | null>(null);
+  const seenRequestIdsRef = useRef<Set<string> | null>(null);
+  const soundEnabledRef = useRef<boolean>(soundEnabled);
+  const staffNameRef = useRef<string>('');
+
+  useEffect(() => {
+    soundEnabledRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    staffNameRef.current = session?.staffName || '';
+  }, [session?.staffName]);
 
   const addToast = useCallback(
     (message: string, type: ToastItem['type'] = 'info') => {
@@ -184,8 +229,16 @@ function EptspApp() {
 
   // Auth state observer + RBAC resolution
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      if (!user || !user.email) {
+    let onlineRetryHandler: (() => void) | null = null;
+    const clearOnlineRetry = () => {
+      if (onlineRetryHandler) {
+        window.removeEventListener('online', onlineRetryHandler);
+        onlineRetryHandler = null;
+      }
+    };
+
+    const resolveSession = async (user: NonNullable<typeof auth.currentUser>) => {
+      if (!user.email) {
         setSession(null);
         setAuthLoading(false);
         return;
@@ -205,7 +258,20 @@ function EptspApp() {
             role = staffDoc.role;
             staffName = staffDoc.name;
           }
-        } catch {
+          clearOnlineRetry();
+        } catch (err) {
+          const msg = String(err instanceof Error ? err.message : err || '').toLowerCase();
+          if (msg.includes('client is offline') || msg.includes('unavailable')) {
+            addToast(
+              'Koneksi ke server sedang terputus. Periksa jaringan internet Anda, sistem akan mencoba kembali otomatis saat online.',
+              'warning'
+            );
+            clearOnlineRetry();
+            onlineRetryHandler = () => {
+              resolveSession(user);
+            };
+            window.addEventListener('online', onlineRetryHandler, { once: true });
+          }
           role = 'unauthorized';
         }
       }
@@ -226,42 +292,99 @@ function EptspApp() {
       } else if (role === 'pejabat') {
         setActiveTab((prev) => (prev === 'login' ? 'pejabat' : prev));
       }
+    };
+
+    const unsub = onAuthStateChanged(auth, (user) => {
+      clearOnlineRetry();
+      if (!user || !user.email) {
+        setSession(null);
+        setAuthLoading(false);
+        return;
+      }
+      resolveSession(user);
     });
 
-    return unsub;
-  }, []);
+    return () => {
+      clearOnlineRetry();
+      unsub();
+    };
+  }, [addToast]);
 
   // Live Firestore subscriptions gated on verified staff role
   const staffRole = session?.role;
   const isAdmin = staffRole === 'admin';
   const isPejabat = staffRole === 'pejabat';
   const canDispose = Boolean(session && isDispositionAuthorized(staffRole || 'unauthorized', session.staffName));
+  const isWakaOrKtu = Boolean(session && isWakaOrKtuRole(staffRole || 'unauthorized', session.staffName));
+  const canForwardWa = isAdmin || isWakaOrKtu;
   const canSaveLembarDisposisi = Boolean(
-    isAdmin || (session && isKepalaMadrasahRole(staffRole || 'unauthorized', session.staffName))
+    session && isKepalaMadrasahRole(staffRole || 'unauthorized', session.staffName)
+  );
+
+  const mergedLetters = useMemo(
+    () =>
+      letters.map((l) =>
+        mergeLetterWithShare(l, l.shareToken ? letterShares[l.shareToken] : null)
+      ),
+    [letters, letterShares]
   );
 
   const detailLetter = useMemo(
-    () => (detailLetterId ? letters.find((l) => l.id === detailLetterId) || null : null),
-    [detailLetterId, letters]
+    () => (detailLetterId ? mergedLetters.find((l) => l.id === detailLetterId) || null : null),
+    [detailLetterId, mergedLetters]
+  );
+  const waLetter = useMemo(
+    () => (waLetterId ? mergedLetters.find((l) => l.id === waLetterId) || null : null),
+    [waLetterId, mergedLetters]
   );
   const disposisiTarget = useMemo(
-    () => (disposisiTargetId ? letters.find((l) => l.id === disposisiTargetId) || null : null),
-    [disposisiTargetId, letters]
+    () => (disposisiTargetId ? mergedLetters.find((l) => l.id === disposisiTargetId) || null : null),
+    [disposisiTargetId, mergedLetters]
   );
   const previewDocLetter = useMemo(
-    () => (previewDoc?.letterId ? letters.find((l) => l.id === previewDoc.letterId) || null : null),
-    [previewDoc, letters]
+    () => (previewDoc?.letterId ? mergedLetters.find((l) => l.id === previewDoc.letterId) || null : null),
+    [previewDoc, mergedLetters]
   );
 
   const sessionEmail = session?.email || '';
 
   useEffect(() => {
+    if (!isAdmin && !isPejabat) return;
+    const unlock = () => unlockNotificationAudio();
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock, { passive: true });
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, [isAdmin, isPejabat]);
+
+  const handleToggleSound = useCallback(() => {
+    const next = !soundEnabledRef.current;
+    soundEnabledRef.current = next;
+    setSoundEnabled(next);
+    setAdminSoundEnabled(next);
+    if (next) {
+      unlockNotificationAudio();
+      playChatNotificationSound({ force: true });
+      addToast('Suara notifikasi permintaan & surat masuk diaktifkan.', 'success');
+    } else {
+      addToast('Suara notifikasi dibisukan.', 'info');
+    }
+  }, [addToast]);
+
+  useEffect(() => {
     if (!isAdmin && !isPejabat) {
       setLetters([]);
+      setLetterShares({});
       setRequests([]);
       setStaffList([]);
       setStaffProfiles([]);
       setMyProfile(null);
+      seenLetterIdsRef.current = null;
+      seenAdminDispKeysRef.current = null;
+      seenPejabatLetterIdsRef.current = null;
+      seenRequestIdsRef.current = null;
       return;
     }
 
@@ -274,23 +397,126 @@ function EptspApp() {
 
     unsubs.push(
       subscribeIncomingLetters((items) => {
+        if (isAdmin) {
+          const nextDispKeys = new Set(
+            items
+              .filter(
+                (i) =>
+                  isLetterWaitingAdminForward(i) ||
+                  (Array.isArray(i.riwayat_disposisi) && i.riwayat_disposisi.length > 0)
+              )
+              .map((i) => `${i.id}:${(i.riwayat_disposisi || []).length}:${i.status}`)
+          );
+
+          if (seenLetterIdsRef.current === null) {
+            seenLetterIdsRef.current = new Set(items.map((i) => i.id));
+            seenAdminDispKeysRef.current = nextDispKeys;
+          } else {
+            const added = items.filter((i) => !seenLetterIdsRef.current!.has(i.id));
+            seenLetterIdsRef.current = new Set(items.map((i) => i.id));
+
+            const newDispCount = Array.from(nextDispKeys).filter(
+              (k) => !seenAdminDispKeysRef.current?.has(k)
+            ).length;
+            const prevDispKeys = seenAdminDispKeysRef.current;
+            seenAdminDispKeysRef.current = nextDispKeys;
+
+            if (added.length > 0) {
+              if (soundEnabledRef.current) {
+                playChatNotificationSound();
+              }
+              const latest = added[0];
+              addToast(
+                added.length === 1
+                  ? `Surat masuk baru dari ${latest.pengirim || 'Pemohon'}`
+                  : `${added.length} surat masuk baru diterima`,
+                'info'
+              );
+            } else if (prevDispKeys !== null && newDispCount > 0) {
+              const latestDisp = items.find(
+                (i) =>
+                  isLetterWaitingAdminForward(i) &&
+                  !prevDispKeys.has(`${i.id}:${(i.riwayat_disposisi || []).length}:${i.status}`)
+              );
+              if (latestDisp) {
+                if (soundEnabledRef.current) {
+                  playChatNotificationSound();
+                }
+                addToast(
+                  latestDisp.status === STATUS_MENUNGGU_PENERUSAN_ADMIN
+                    ? `Arahan baru dari Waka/KTU menunggu penerusan WA Admin PTSP: ${latestDisp.perihal}`
+                    : `Disposisi baru dari pimpinan perlu diteruskan ke WA guru: ${latestDisp.perihal}`,
+                  'info'
+                );
+              }
+            }
+          }
+        } else if (isPejabat) {
+          const myName = staffNameRef.current;
+          const myItems = items.filter((i) => isSuratForPejabat(i, myName));
+          if (seenPejabatLetterIdsRef.current === null) {
+            seenPejabatLetterIdsRef.current = new Set(myItems.map((i) => i.id));
+          } else {
+            const added = myItems.filter((i) => !seenPejabatLetterIdsRef.current!.has(i.id));
+            seenPejabatLetterIdsRef.current = new Set(myItems.map((i) => i.id));
+            if (added.length > 0) {
+              if (soundEnabledRef.current) {
+                playChatNotificationSound();
+              }
+              const latest = added[0];
+              addToast(
+                added.length === 1
+                  ? `Surat masuk baru perlu didisposisikan: ${latest.perihal || latest.pengirim}`
+                  : `${added.length} surat masuk baru perlu didisposisikan`,
+                'info'
+              );
+            }
+          }
+        }
         setLetters(items);
         setDataLoading(false);
       }, onErr)
     );
+    unsubs.push(subscribeLetterShares(setLetterShares, onErr));
     unsubs.push(subscribeStaff(setStaffList, onErr));
     unsubs.push(subscribeTtdConfig(setTtdConfig, onErr));
     unsubs.push(subscribeTemplates(setTemplates, onErr));
 
     if (isAdmin) {
-      unsubs.push(subscribeLetterRequests(setRequests, onErr));
+      unsubs.push(
+        subscribeLetterRequests((items) => {
+          if (seenRequestIdsRef.current === null) {
+            seenRequestIdsRef.current = new Set(items.map((i) => i.id));
+          } else {
+            const added = items.filter((i) => !seenRequestIdsRef.current!.has(i.id));
+            seenRequestIdsRef.current = new Set(items.map((i) => i.id));
+            if (added.length > 0) {
+              if (soundEnabledRef.current) {
+                playChatNotificationSound();
+              }
+              const latest = added[0];
+              addToast(
+                added.length === 1
+                  ? `Permintaan baru: ${latest.jenis || 'Layanan'} dari ${latest.nama || 'Pemohon'}`
+                  : `${added.length} permintaan layanan baru diterima`,
+                'info'
+              );
+            }
+          }
+          setRequests(items);
+        }, onErr)
+      );
       unsubs.push(subscribeStaffProfiles(setStaffProfiles, onErr));
+    } else {
+      seenLetterIdsRef.current = null;
+      seenAdminDispKeysRef.current = null;
+      seenRequestIdsRef.current = null;
     }
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [isAdmin, isPejabat]);
+  }, [isAdmin, isPejabat, addToast]);
 
   // Fetch the signed-in user's own profile document
   useEffect(() => {
@@ -338,7 +564,7 @@ function EptspApp() {
         setActiveTab('login');
         return;
       }
-      if (tab === 'profil' && !isAdmin && !isPejabat) {
+      if ((tab === 'profil' || tab === 'rekap-lomba') && !isAdmin && !isPejabat) {
         setActiveTab('login');
         return;
       }
@@ -483,22 +709,24 @@ function EptspApp() {
   };
 
   const badges = useMemo(() => {
-    const incomingPending = letters.filter((l) => {
+    const incomingPending = mergedLetters.filter((l) => {
       const c = getStatusRekapanSuratMasuk(l).code;
-      return c !== 'SELESAI' && c !== 'DITOLAK';
+      return c !== 'SELESAI' && c !== 'DITOLAK' && l.status !== STATUS_DITERUSKAN_LANGSUNG_WA;
     }).length;
-    const reqPending = requests.filter((r) => !isRequestDone(r.status)).length;
+    const reqPending = requests.filter((r) => !isRequestEffectivelyDone(r)).length;
+    const lombaCount = mergedLetters.filter(isSuratLomba).length;
     const pejabatPending =
       isPejabat && session
-        ? letters.filter(
+        ? mergedLetters.filter(
             (l) =>
               isSuratForPejabat(l, session.staffName) &&
               !hasAtasanAcc(l) &&
               l.keputusanStatus !== 'DITOLAK'
           ).length
         : 0;
-    return { incomingPending, reqPending, pejabatPending };
-  }, [letters, requests, isPejabat, session]);
+    const notificationTotal = isAdmin ? incomingPending + reqPending : pejabatPending;
+    return { incomingPending, reqPending, pejabatPending, lombaCount, notificationTotal };
+  }, [mergedLetters, requests, isAdmin, isPejabat, session]);
 
   // Action handlers
   const handleSaveLetterNomor = async (id: string, nomorAngka: string) => {
@@ -521,12 +749,16 @@ function EptspApp() {
   const handleSaveTindakLanjut = async (
     aksi: TindakLanjutAction,
     tujuan: string,
-    catatan: string
+    catatan: string,
+    meta?: TindakLanjutMeta
   ) => {
     if (!tindakLanjutTarget || !session) return;
     const { letter } = tindakLanjutTarget;
-    const namaLengkap = (myProfile?.namaLengkap || session.displayName || session.staffName).trim();
-    const oleh = session.staffName;
+    const actorJabatan = isAdmin
+      ? 'Admin PTSP'
+      : (session.staffName || getDispositionRoleLabel(session.staffName, session.role)).trim();
+    const namaLengkap = actorJabatan;
+    const oleh = actorJabatan;
     const nowTs = Date.now();
     const tgl = getTanggalJamSekarangIndo(new Date(nowTs));
     const riwayat = Array.isArray(letter.riwayat) ? [...letter.riwayat] : [];
@@ -535,18 +767,153 @@ function EptspApp() {
     let nextStatus = letter.status;
     let nextNote = letter.balasanAdminPesan || letter.keputusanCatatan || '';
 
-    if (aksi === 'DISPOSISI') {
-      if (!canDispose) {
-        addToast('Hanya Admin, Kepala Madrasah, dan Wakil Kepala Madrasah yang dapat mendisposisikan surat.', 'error');
+    try {
+
+    if (aksi === 'TERUSKAN') {
+      if (!isAdmin) {
+        addToast('Hanya Admin PTSP yang dapat meneruskan surat masuk ke pimpinan.', 'error');
         return;
       }
-      if (!isAdmin && !isLetterReadyForPejabatDisposition(letter)) {
-        addToast('Surat harus di-ACC atau diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
+      nextTujuan = tujuan || 'Kepala Madrasah';
+      const forwardMsg = formatAdminForwardMessage(nextTujuan);
+      nextStatus = `Diteruskan ke ${nextTujuan}`;
+      nextNote = catatan || forwardMsg;
+      riwayat.push({
+        oleh: 'Admin PTSP',
+        aksi: forwardMsg,
+        ke: nextTujuan,
+        catatan,
+        tanggal: tgl,
+      });
+      await updateLetterTindakLanjut(
+        letter.id,
+        {
+          tujuan: nextTujuan,
+          status: nextStatus,
+          riwayat,
+        },
+        true
+      );
+    } else if (aksi === 'TERUSKAN_ADMIN') {
+      if (!isWakaOrKtu) {
+        addToast('Aksi ini hanya tersedia untuk Wakil Kepala Madrasah atau Kepala Tata Usaha.', 'error');
+        return;
+      }
+      if (!isLetterReadyForPejabatDisposition(letter)) {
+        addToast('Surat harus diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
         return;
       }
       const jabatan = getDispositionRoleLabel(session.staffName, session.role);
+      nextTujuan = tujuan || 'Guru Tujuan';
+      nextStatus = STATUS_MENUNGGU_PENERUSAN_ADMIN;
+      nextNote = catatan;
+      const riwayatDisposisi = [
+        ...(Array.isArray(letter.riwayat_disposisi) ? letter.riwayat_disposisi : []),
+        {
+          namaLengkap,
+          jabatan,
+          tujuan: nextTujuan,
+          catatan,
+          waktu: tgl,
+          timestamp: nowTs,
+        },
+      ];
+      riwayat.push({
+        oleh: namaLengkap,
+        aksi: 'Teruskan ke Admin PTSP (Menunggu WA)',
+        ke: nextTujuan,
+        catatan,
+        tanggal: tgl,
+      });
+      await updateLetterTindakLanjut(
+        letter.id,
+        {
+          tujuan: nextTujuan,
+          status: nextStatus,
+          keputusanStatus: 'DISETUJUI',
+          keputusanOleh: namaLengkap,
+          keputusanTanggal: tgl,
+          keputusanCatatan: catatan,
+          ...(meta
+            ? {
+                instansi: meta.instansi,
+                bidangLomba: meta.bidangLomba,
+                bidangLombaLainnya: meta.bidangLombaLainnya,
+                tingkatLomba: meta.tingkatLomba,
+                batasPendaftaran: meta.batasPendaftaran,
+              }
+            : {}),
+          riwayat,
+          riwayat_disposisi: riwayatDisposisi,
+        },
+        false
+      );
+    } else if (aksi === 'SELESAI_LANGSUNG') {
+      if (!isWakaOrKtu) {
+        addToast('Aksi ini hanya tersedia untuk Wakil Kepala Madrasah atau Kepala Tata Usaha.', 'error');
+        return;
+      }
+      if (!isLetterReadyForPejabatDisposition(letter)) {
+        addToast('Surat harus diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
+        return;
+      }
+      const jabatan = getDispositionRoleLabel(session.staffName, session.role);
+      const baseNote = catatan.trim() || 'Sudah diinfokan langsung kepada tujuan.';
+      const finalCatatan = /selesai/i.test(baseNote) ? baseNote : `${baseNote} — Selesai.`;
+      const balasanMsg = /diinfokan langsung/i.test(finalCatatan)
+        ? finalCatatan
+        : `Diinfokan langsung: ${finalCatatan}`;
+      nextTujuan = letter.tujuan || jabatan;
+      nextStatus = 'Selesai';
+      nextNote = balasanMsg;
+      const riwayatDisposisi = [
+        ...(Array.isArray(letter.riwayat_disposisi) ? letter.riwayat_disposisi : []),
+        {
+          namaLengkap,
+          jabatan,
+          tujuan: 'Diinfokan Langsung (Selesai)',
+          catatan: finalCatatan,
+          waktu: tgl,
+          timestamp: nowTs,
+        },
+      ];
+      riwayat.push({
+        oleh: namaLengkap,
+        aksi: 'Sudah Diinfokan / Selesai (Langsung)',
+        ke: nextTujuan,
+        catatan: finalCatatan,
+        tanggal: tgl,
+      });
+      await updateLetterTindakLanjut(
+        letter.id,
+        {
+          status: nextStatus,
+          keputusanStatus: 'DISETUJUI',
+          keputusanOleh: letter.keputusanOleh || namaLengkap,
+          keputusanTanggal: letter.keputusanTanggal || tgl,
+          keputusanCatatan: letter.keputusanCatatan || finalCatatan,
+          balasanAdminOleh: namaLengkap,
+          balasanAdminPesan: balasanMsg,
+          balasanAdminTanggal: tgl,
+          riwayat,
+          riwayat_disposisi: riwayatDisposisi,
+        },
+        false,
+        true
+      );
+    } else if (aksi === 'DISPOSISI') {
+      if (!canDispose) {
+        addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, dan Wakil Kepala Madrasah yang dapat mendisposisikan surat.', 'error');
+        return;
+      }
+      if (!isLetterReadyForPejabatDisposition(letter)) {
+        addToast('Surat harus diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
+        return;
+      }
+      const jabatan = getDispositionRoleLabel(session.staffName, session.role);
+      const isLomba = isSuratLomba(letter);
       nextTujuan = tujuan || 'Admin TU';
-      nextStatus = 'Telah Didisposisikan';
+      nextStatus = isLomba ? STATUS_DISPOSISI_LOMBA : 'Telah Didisposisikan';
       nextNote = catatan;
       const riwayatDisposisi = [
         ...(Array.isArray(letter.riwayat_disposisi) ? letter.riwayat_disposisi : []),
@@ -575,6 +942,15 @@ function EptspApp() {
           keputusanOleh: namaLengkap,
           keputusanTanggal: tgl,
           keputusanCatatan: catatan,
+          ...(meta
+            ? {
+                instansi: meta.instansi,
+                bidangLomba: meta.bidangLomba,
+                bidangLombaLainnya: meta.bidangLombaLainnya,
+                tingkatLomba: meta.tingkatLomba,
+                batasPendaftaran: meta.batasPendaftaran,
+              }
+            : {}),
           riwayat,
           riwayat_disposisi: riwayatDisposisi,
         },
@@ -582,11 +958,11 @@ function EptspApp() {
       );
     } else if (aksi === 'ACC') {
       if (!canDispose) {
-        addToast('Hanya Admin, Kepala Madrasah, dan Wakil Kepala Madrasah yang dapat memberikan ACC.', 'error');
+        addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, dan Wakil Kepala Madrasah yang dapat memberikan ACC.', 'error');
         return;
       }
-      if (!isAdmin && !isLetterReadyForPejabatDisposition(letter)) {
-        addToast('Surat harus di-ACC atau diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
+      if (!isLetterReadyForPejabatDisposition(letter)) {
+        addToast('Surat harus diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
         return;
       }
       nextTujuan = isAdmin ? letter.tujuan : 'Admin TU';
@@ -607,6 +983,14 @@ function EptspApp() {
         isAdmin
       );
     } else if (aksi === 'TOLAK') {
+      if (!isAdmin && !canDispose) {
+        addToast('Hanya Admin PTSP, Kepala Madrasah, Kepala Tata Usaha, dan Wakil Kepala Madrasah yang dapat menolak surat.', 'error');
+        return;
+      }
+      if (!isAdmin && !isLetterReadyForPejabatDisposition(letter)) {
+        addToast('Surat harus diteruskan oleh Admin PTSP terlebih dahulu.', 'warning');
+        return;
+      }
       nextTujuan = isAdmin ? letter.tujuan : 'Admin TU';
       nextStatus = `Ditolak (${isAdmin ? oleh : namaLengkap})`;
       nextNote = catatan;
@@ -666,11 +1050,109 @@ function EptspApp() {
 
     setTindakLanjutTarget(null);
     addToast(
-      aksi === 'DISPOSISI'
-        ? 'Disposisi tersimpan. Status surat otomatis berubah menjadi Telah Didisposisikan.'
-        : 'Tindak lanjut berhasil disimpan.',
+      aksi === 'TERUSKAN'
+        ? `Surat berhasil diteruskan kepada ${nextTujuan} untuk didisposisikan.`
+        : aksi === 'TERUSKAN_ADMIN'
+          ? 'Status surat berubah menjadi Menunggu Penerusan Admin PTSP. Admin PTSP akan menerima notifikasi.'
+          : aksi === 'SELESAI_LANGSUNG'
+            ? 'Surat ditandai Sudah Diinfokan / Selesai tanpa masuk ke antrean Admin PTSP.'
+            : aksi === 'DISPOSISI'
+              ? isSuratLomba(letter)
+                ? 'Disposisi tersimpan. Status berubah menjadi Didisposisikan - Menunggu Tindak Lanjut Admin.'
+                : 'Disposisi tersimpan. Status surat otomatis berubah menjadi Telah Didisposisikan.'
+              : 'Tindak lanjut berhasil disimpan.',
       'success'
     );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/insufficient permissions|permission-denied/i.test(msg)) {
+        addToast(
+          'Izin ditolak saat memperbarui surat. Pastikan akun Anda terdaftar sebagai Admin PTSP, Kepala Madrasah, Wakil Kepala Madrasah, atau Kepala Tata Usaha dan muat ulang halaman.',
+          'error'
+        );
+      } else {
+        addToast('Gagal menyimpan tindak lanjut surat. Silakan coba lagi.', 'error');
+      }
+      console.error('Failed to save tindak lanjut:', err);
+    }
+  };
+
+  const handleForwardToGuruWa = async (
+    letter: IncomingLetter,
+    params: {
+      guruWa: string;
+      shareToken: string;
+      waUrl: string;
+      message: string;
+    }
+  ) => {
+    if (!canForwardWa || !session) {
+      addToast('Hanya Admin PTSP, Wakil Kepala Madrasah, atau Kepala Tata Usaha yang dapat mengirim WA dokumen.', 'error');
+      return;
+    }
+    const latestDisp =
+      Array.isArray(letter.riwayat_disposisi) && letter.riwayat_disposisi.length > 0
+        ? letter.riwayat_disposisi[letter.riwayat_disposisi.length - 1]
+        : null;
+    const sentAt = getTanggalJamSekarangIndo();
+    const senderLabel = isAdmin
+      ? 'Admin PTSP'
+      : (session.staffName || getDispositionRoleLabel(session.staffName, session.role)).trim();
+    try {
+      await publishLetterShareAndForward(letter, {
+        token: params.shareToken,
+        guruWa: params.guruWa,
+        sentAt,
+        disposisiOleh: latestDisp
+          ? `${latestDisp.namaLengkap} (${latestDisp.jabatan})`
+          : letter.keputusanOleh || senderLabel || 'Pimpinan',
+        disposisiCatatan: latestDisp?.catatan || letter.keputusanCatatan || '',
+        disposisiWaktu: latestDisp?.waktu || letter.keputusanTanggal || sentAt,
+        senderLabel,
+        isLeaderDirect: !isAdmin,
+      });
+      try {
+        await syncTrackingStatus({
+          kodeReg: letter.noSurat,
+          waPhone: letter.kontak,
+          kategori: 'MASUK',
+          jenis: 'Surat Masuk',
+          nama: letter.pengirim,
+          tujuan: letter.tujuan || 'Guru Tujuan',
+          status: 'Selesai',
+          tanggalPengajuan: letter.tanggal,
+          updatedLabel: sentAt,
+          catatanPublik: isAdmin
+            ? 'Surat telah diteruskan ke Guru via WA — Selesai.'
+            : 'Surat telah diinfokan langsung via WA — Selesai.',
+        });
+      } catch {
+        // Non-fatal: WA forwarding already succeeded
+      }
+      try {
+        window.open(params.waUrl, '_blank', 'noopener,noreferrer');
+      } catch {
+        // Inline fallback link in GuruWaForwardBox handles blocked pop-ups
+      }
+      addToast(
+        isAdmin
+          ? 'Surat diteruskan ke Guru via WA & status otomatis menjadi Selesai.'
+          : 'WA dikirim langsung & status surat otomatis menjadi Selesai (tanpa masuk antrean Admin PTSP).',
+        'success'
+      );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      if (/insufficient permissions|permission-denied/i.test(msg)) {
+        addToast(
+          'Izin ditolak saat menyimpan pengiriman WA pada surat ini. Silakan muat ulang halaman lalu coba kembali.',
+          'error'
+        );
+      } else {
+        addToast('Gagal mengirim tautan WhatsApp. Silakan coba lagi.', 'error');
+      }
+      console.error('Failed to forward WA:', err);
+      throw err;
+    }
   };
 
   const handleSaveLembarDisposisi = async (
@@ -678,7 +1160,7 @@ function EptspApp() {
     opts: LembarDisposisiOptions
   ) => {
     if (!session || !canSaveLembarDisposisi) {
-      addToast('Hanya Kepala Madrasah dan Admin yang dapat menyimpan lembar disposisi.', 'error');
+      addToast('Hanya Kepala Madrasah yang dapat menyimpan lembar disposisi.', 'error');
       return;
     }
     const nowTs = Date.now();
@@ -718,24 +1200,65 @@ function EptspApp() {
         buktiKirimData: string;
         nomorResi: string;
       };
+      hasilSurat?: {
+        hasilSuratName: string;
+        hasilSuratType: string;
+        hasilSuratData: string;
+      };
     }
   ) => {
     const req = requests.find((r) => r.id === id);
     const prevReq = req;
     const proof = options?.proof;
+    let hasilSurat = options?.hasilSurat;
+    let autoPdfTooLarge = false;
+
+    if (
+      req &&
+      !isLegalisasiJenis(req.jenis) &&
+      isRequestDone(status) &&
+      isDownloadableKeluarJenis(req.jenis) &&
+      !hasilSurat &&
+      !req.hasilSuratData
+    ) {
+      try {
+        const built = buildLetterRequestPdfDataUrl(req, signatoryKey, ttdConfig, templates);
+        if (!built.tooLarge && built.fileData) {
+          hasilSurat = {
+            hasilSuratName: built.fileName,
+            hasilSuratType: built.fileType,
+            hasilSuratData: built.fileData,
+          };
+        } else {
+          autoPdfTooLarge = true;
+        }
+      } catch {
+        // Non-fatal: still mark status done and let Admin upload manually if needed
+      }
+    }
+
+    const requestPatch = {
+      ...(proof ? proof : {}),
+      ...(hasilSurat ? hasilSurat : {}),
+    };
+
     setRequests((prev) =>
       prev.map((r) =>
         r.id === id
           ? {
               ...r,
               status,
-              ...(proof ? proof : {}),
+              ...requestPatch,
             }
           : r
       )
     );
     try {
-      await updateLetterRequestStatus(id, status, proof);
+      await updateLetterRequestStatus(
+        id,
+        status,
+        Object.keys(requestPatch).length > 0 ? requestPatch : undefined
+      );
     } catch (err) {
       if (prevReq) {
         setRequests((prev) => prev.map((r) => (r.id === id ? prevReq : r)));
@@ -746,10 +1269,20 @@ function EptspApp() {
     let friendlyStatus: string = status;
     if (req) {
       const isLegalisasi = isLegalisasiJenis(req.jenis);
+      const isDownloadableKeluar = isDownloadableKeluarJenis(req.jenis);
       const jenisLower = formatJenisLower(req.jenis);
       const legMeta = isLegalisasi ? parseLegalisasiMeta(req) : null;
       let trackingStatus: string = status;
       let catatanPublik = '';
+      const effectiveHasilSurat =
+        hasilSurat ||
+        (req.hasilSuratData
+          ? {
+              hasilSuratName: req.hasilSuratName || `${req.jenis.replace(/\s+/g, '_')}.pdf`,
+              hasilSuratType: req.hasilSuratType || 'application/pdf',
+              hasilSuratData: req.hasilSuratData,
+            }
+          : undefined);
 
       if (isLegalisasi && legMeta) {
         if (status === 'Menunggu Verifikasi' || status === 'Menunggu Diproses') {
@@ -781,7 +1314,16 @@ function EptspApp() {
             'Surat telah dicetak (menunggu tanda tangan basah atau tanda tangan digital).';
         } else {
           trackingStatus = 'Surat telah ditandatangani';
-          catatanPublik = 'Surat telah ditandatangani dan dapat diambil di loket PTSP.';
+          if (isDownloadableKeluar && effectiveHasilSurat?.hasilSuratData) {
+            catatanPublik =
+              'Surat telah ditandatangani dan dapat diunduh langsung pada Tahap 4 di bawah, atau diambil di loket PTSP.';
+          } else if (isDownloadableKeluar) {
+            catatanPublik =
+              'Surat telah ditandatangani. File unduhan belum tersedia — silakan hubungi Admin PTSP atau ambil di loket.';
+          } else {
+            catatanPublik =
+              'Surat telah ditandatangani dan dapat diambil secara langsung di loket PTSP MAN 2 Kota Makassar.';
+          }
         }
         friendlyStatus = trackingStatus;
       }
@@ -811,11 +1353,41 @@ function EptspApp() {
               nomorResi: proof.nomorResi,
             }
           : {}),
+        ...(isDownloadableKeluar && effectiveHasilSurat
+          ? {
+              hasilSuratName: effectiveHasilSurat.hasilSuratName,
+              hasilSuratType: effectiveHasilSurat.hasilSuratType,
+              hasilSuratData: effectiveHasilSurat.hasilSuratData,
+            }
+          : {}),
       });
     }
     if (!options?.silent) {
-      addToast(`Status diperbarui: ${friendlyStatus}`, 'success');
+      if (autoPdfTooLarge) {
+        addToast(
+          'Status Telah Ditandatangani tersimpan, namun PDF otomatis terlalu besar. Gunakan tombol Unggah Surat Jadi.',
+          'warning'
+        );
+      } else {
+        addToast(`Status diperbarui: ${friendlyStatus}`, 'success');
+      }
     }
+  };
+
+  const handleSaveHasilSurat = async (
+    req: LetterRequest,
+    file: {
+      hasilSuratName: string;
+      hasilSuratType: string;
+      hasilSuratData: string;
+    },
+    _markSigned: boolean
+  ) => {
+    await handleUpdateReqStatus(req.id, 'Telah di TTD', { hasilSurat: file, silent: true });
+    addToast(
+      'File surat jadi berhasil disimpan dan status otomatis berubah menjadi Telah Ditandatangani.',
+      'success'
+    );
   };
 
   const handleDeleteReq = async (id: string) => {
@@ -831,7 +1403,7 @@ function EptspApp() {
       return;
     }
     exportLetterRequestPDF(req, signatoryKey, ttdConfig, templates);
-    if (!isRequestDone(req.status)) {
+    if (!isRequestEffectivelyDone(req)) {
       await handleUpdateReqStatus(req.id, 'Sudah Dicetak', { silent: true });
       addToast('PDF surat berhasil diunduh. Status otomatis berubah menjadi Telah Dicetak.', 'success');
     } else {
@@ -845,7 +1417,7 @@ function EptspApp() {
       return;
     }
     exportLetterRequestWord(req, signatoryKey, ttdConfig, templates);
-    if (!isRequestDone(req.status)) {
+    if (!isRequestEffectivelyDone(req)) {
       await handleUpdateReqStatus(req.id, 'Sudah Dicetak', { silent: true });
       addToast('Dokumen Word surat berhasil diunduh. Status otomatis berubah menjadi Telah Dicetak.', 'success');
     } else {
@@ -1019,6 +1591,10 @@ function EptspApp() {
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
           badgePejabat={badges.pejabatPending}
+          badgeLomba={badges.lombaCount}
+          badgeNotification={badges.notificationTotal}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
         />
       </div>
 
@@ -1029,6 +1605,9 @@ function EptspApp() {
           session={session}
           profileDisplayName={myProfile?.namaLengkap || undefined}
           onLogout={handleLogout}
+          badgeNotification={badges.notificationTotal}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
         />
 
         <ToastContainer toasts={toasts} onClose={closeToast} />
@@ -1094,8 +1673,10 @@ function EptspApp() {
 
           {activeTab === 'admin' && isAdmin && (
             <AdminInboxView
-              letters={letters}
+              letters={mergedLetters}
               requests={requests}
+              staffList={staffList}
+              profilesMap={profilesMap}
               loading={dataLoading}
               onSaveNomor={handleSaveLetterNomor}
               onDelete={handleDeleteLetter}
@@ -1112,14 +1693,15 @@ function EptspApp() {
                 setTindakLanjutTarget({ letter, preset })
               }
               onOpenRiwayat={(letter) => setDetailLetterId(letter.id)}
+              onOpenKirimWa={(letter) => setWaLetterId(letter.id)}
               onPrintDisposisi={(letter) => setDisposisiTargetId(letter.id)}
               onOpenRekapan={() => setRekapanOpen(true)}
-              onExportCSV={() => exportIncomingCSV(letters)}
-              onExportPDF={() => exportIncomingPDF(letters)}
+              onExportCSV={() => exportIncomingCSV(mergedLetters)}
+              onExportPDF={() => exportIncomingPDF(mergedLetters)}
               onExportJSON={() => {
                 exportBackupJSON({
                   exportedAt: new Date().toISOString(),
-                  letters,
+                  letters: mergedLetters,
                   requests,
                   staffList,
                   templates,
@@ -1140,6 +1722,7 @@ function EptspApp() {
               onSaveNomor={handleSaveReqNomor}
               onUpdateStatus={handleUpdateReqStatus}
               onOpenProofModal={(req) => setProofModalTarget(req)}
+              onOpenHasilSuratModal={(req) => setHasilSuratModalTarget(req)}
               onDelete={handleDeleteReq}
               onPreviewBukti={(req) =>
                 setPreviewDoc({
@@ -1195,22 +1778,51 @@ function EptspApp() {
             <PejabatView
               pejabatName={session.staffName}
               canDispose={canDispose}
-              letters={letters}
+              isWakaOrKtu={isWakaOrKtu}
+              letters={mergedLetters}
               loading={dataLoading}
               onPreviewDoc={(letter) =>
                 setPreviewDoc({
-                  title: `Surat Masuk: ${letter.noSurat}`,
+                  title: `Surat Masuk: ${letter.nomorMadrasah || letter.noSuratAsli || 'Dokumen'}`,
                   fileName: letter.fileName,
                   fileType: letter.fileType,
                   fileData: letter.fileData,
                   letterId: letter.id,
                 })
               }
-              onOpenTindakLanjut={(letter) =>
-                setTindakLanjutTarget({ letter, preset: '' })
+              onOpenTindakLanjut={(letter, preset = '') =>
+                setTindakLanjutTarget({ letter, preset })
               }
               onOpenRiwayat={(letter) => setDetailLetterId(letter.id)}
+              onOpenKirimWaDirect={(letter) => setWaLetterId(letter.id)}
               onPrintDisposisi={(letter) => setDisposisiTargetId(letter.id)}
+            />
+          )}
+
+          {activeTab === 'rekap-lomba' && (isAdmin || isPejabat) && (
+            <RekapSuratLombaView
+              letters={mergedLetters}
+              loading={dataLoading}
+              isAdmin={isAdmin}
+              onPreviewDoc={(letter) =>
+                setPreviewDoc({
+                  title: `Surat Lomba: ${letter.perihal || letter.noSuratAsli || 'Dokumen'}`,
+                  fileName: letter.fileName,
+                  fileType: letter.fileType,
+                  fileData: letter.fileData,
+                  letterId: letter.id,
+                })
+              }
+              onOpenRiwayat={(letter) => setDetailLetterId(letter.id)}
+              onOpenKirimWa={(letter) => setWaLetterId(letter.id)}
+              onExportCSV={(rows) => {
+                exportRekapLombaCSV(rows);
+                addToast('Rekap surat lomba (CSV/Excel) berhasil diunduh.', 'success');
+              }}
+              onExportPDF={(rows) => {
+                exportRekapLombaPDF(rows);
+                addToast('Laporan PDF rekap surat lomba berhasil diunduh.', 'success');
+              }}
             />
           )}
 
@@ -1232,6 +1844,7 @@ function EptspApp() {
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
           badgePejabat={badges.pejabatPending}
+          badgeLomba={badges.lombaCount}
         />
       </div>
 
@@ -1266,11 +1879,24 @@ function EptspApp() {
 
       <RiwayatDisposisiModal
         letter={detailLetter}
-        canDispose={canDispose}
-        isAdmin={isAdmin}
+        staffList={staffList}
+        profilesMap={profilesMap}
         onClose={() => setDetailLetterId(null)}
-        onOpenDisposisi={(letter) => setTindakLanjutTarget({ letter, preset: 'DISPOSISI' })}
-        onOpenLembarDisposisi={(letter) => setDisposisiTargetId(letter.id)}
+      />
+
+      <KirimWaModal
+        letter={waLetter}
+        mode={isAdmin ? 'admin' : 'leader'}
+        staffList={staffList}
+        profilesMap={profilesMap}
+        onClose={() => setWaLetterId(null)}
+        onMarkComplete={
+          isWakaOrKtu
+            ? (letter) => setTindakLanjutTarget({ letter, preset: 'SELESAI_LANGSUNG' })
+            : undefined
+        }
+        onForwardWa={handleForwardToGuruWa}
+        onCopy={handleCopyText}
       />
 
       <TindakLanjutModal
@@ -1278,6 +1904,7 @@ function EptspApp() {
         presetAction={tindakLanjutTarget?.preset || ''}
         isAdmin={isAdmin}
         canDispose={canDispose}
+        isWakaOrKtu={isWakaOrKtu}
         staffList={staffList}
         currentStaffEmail={session?.email || ''}
         onClose={() => setTindakLanjutTarget(null)}
@@ -1286,10 +1913,10 @@ function EptspApp() {
 
       <RekapanMasukModal
         open={rekapanOpen}
-        letters={letters}
+        letters={mergedLetters}
         onClose={() => setRekapanOpen(false)}
-        onExportCSV={() => exportIncomingCSV(letters)}
-        onExportPDF={() => exportIncomingPDF(letters)}
+        onExportCSV={() => exportIncomingCSV(mergedLetters)}
+        onExportPDF={() => exportIncomingPDF(mergedLetters)}
         onPrintDisposisi={(letter) => setDisposisiTargetId(letter.id)}
         onExportBatchDisposisi={async (filteredLetters) => {
           await exportBatchLembarDisposisiPDF(filteredLetters);
@@ -1323,11 +1950,35 @@ function EptspApp() {
           await handleUpdateReqStatus(req.id, 'Telah Dilegalisasi', { proof });
         }}
       />
+
+      <HasilSuratModal
+        request={hasilSuratModalTarget}
+        onClose={() => setHasilSuratModalTarget(null)}
+        onToast={addToast}
+        onGenerateAutoPdf={(req) =>
+          buildLetterRequestPdfDataUrl(req, signatoryKey, ttdConfig, templates)
+        }
+        onSave={handleSaveHasilSurat}
+      />
     </div>
   );
 }
 
 export default function App() {
+  const shareToken = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    const raw = new URLSearchParams(window.location.search).get('share') || '';
+    return /^[A-Za-z0-9_-]{20,64}$/.test(raw) ? raw : '';
+  }, []);
+
+  if (shareToken) {
+    return (
+      <ErrorBoundary>
+        <TeacherShareView token={shareToken} />
+      </ErrorBoundary>
+    );
+  }
+
   return (
     <ErrorBoundary>
       <EptspApp />

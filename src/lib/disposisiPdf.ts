@@ -1,7 +1,7 @@
 import jsPDF from 'jspdf';
 import QRCode from 'qrcode';
 import { IncomingLetter } from '../types';
-import { hasAdminBalasSelesai, hasAtasanAcc } from './letterLogic';
+import { hasAdminBalasSelesai, hasAtasanAcc, normalizeTindakLanjutSpelling } from './letterLogic';
 import { getKemenagLogoDataUrl } from './logoKemenag';
 
 export type DisposisiStatusSurat = 'Asli' | 'Tembusan' | '';
@@ -106,17 +106,19 @@ export function buildDefaultDisposisiOptions(letter: IncomingLetter): LembarDisp
 
   const noteParts: string[] = [];
   if (letter.keputusanCatatan?.trim()) {
+    const cleanKeputusan = normalizeTindakLanjutSpelling(letter.keputusanCatatan.trim());
     noteParts.push(
       letter.keputusanOleh
-        ? `${letter.keputusanOleh}: ${letter.keputusanCatatan.trim()}`
-        : letter.keputusanCatatan.trim()
+        ? `${letter.keputusanOleh}: ${cleanKeputusan}`
+        : cleanKeputusan
     );
   }
   if (letter.balasanAdminPesan?.trim()) {
+    const cleanBalasan = normalizeTindakLanjutSpelling(letter.balasanAdminPesan.trim());
     noteParts.push(
       letter.balasanAdminOleh
-        ? `Balasan (${letter.balasanAdminOleh}): ${letter.balasanAdminPesan.trim()}`
-        : `Balasan: ${letter.balasanAdminPesan.trim()}`
+        ? `Balasan (${letter.balasanAdminOleh}): ${cleanBalasan}`
+        : `Balasan: ${cleanBalasan}`
     );
   }
 

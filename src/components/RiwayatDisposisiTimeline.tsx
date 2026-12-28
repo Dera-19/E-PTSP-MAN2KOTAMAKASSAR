@@ -1,26 +1,135 @@
-import { CheckCircle2, Clock, Gavel, History, Printer, ShieldCheck, UserCheck, X } from 'lucide-react';
-import { IncomingLetter, RiwayatDisposisiEntry } from '../types';
 import {
-  formatRiwayatDisposisiLine,
-  getStatusRekapanSuratMasuk,
-  isLetterReadyForPejabatDisposition,
+  CheckCircle2,
+  Clock,
+  History,
+  MessageCircle,
+  Send,
+  UserCheck,
+  X,
+  XCircle,
+} from 'lucide-react';
+import {
+  IncomingLetter,
+  RiwayatDisposisiEntry,
+  RiwayatEntry,
+  StaffMember,
+  StaffProfile,
+} from '../types';
+import {
+  buildUnifiedLetterTimeline,
+  TimelineItemKind,
 } from '../lib/letterLogic';
+
+function getTimelineVisual(kind: TimelineItemKind) {
+  switch (kind) {
+    case 'forward':
+      return {
+        dot: 'bg-sky-600 text-white',
+        ring: 'ring-sky-100',
+        line: 'bg-sky-200',
+        card: 'bg-sky-50/70 border-sky-200',
+        label: 'text-sky-800',
+        icon: Send,
+      };
+    case 'teruskan_admin':
+      return {
+        dot: 'bg-amber-600 text-white',
+        ring: 'ring-amber-100',
+        line: 'bg-amber-200',
+        card: 'bg-amber-50/70 border-amber-200',
+        label: 'text-amber-900',
+        icon: Send,
+      };
+    case 'wa_direct':
+    case 'wa_admin':
+      return {
+        dot: 'bg-emerald-600 text-white',
+        ring: 'ring-emerald-100',
+        line: 'bg-emerald-200',
+        card: 'bg-emerald-50/80 border-emerald-200',
+        label: 'text-emerald-800',
+        icon: MessageCircle,
+      };
+    case 'selesai_langsung':
+    case 'balas_selesai':
+    case 'acc':
+    case 'guru_confirm':
+      return {
+        dot: 'bg-emerald-600 text-white',
+        ring: 'ring-emerald-100',
+        line: 'bg-emerald-200',
+        card: 'bg-emerald-50/70 border-emerald-200',
+        label: 'text-emerald-800',
+        icon: CheckCircle2,
+      };
+    case 'tolak':
+      return {
+        dot: 'bg-rose-600 text-white',
+        ring: 'ring-rose-100',
+        line: 'bg-rose-200',
+        card: 'bg-rose-50/70 border-rose-200',
+        label: 'text-rose-800',
+        icon: XCircle,
+      };
+    case 'disposisi':
+      return {
+        dot: 'bg-indigo-600 text-white',
+        ring: 'ring-indigo-100',
+        line: 'bg-indigo-200',
+        card: 'bg-indigo-50/60 border-indigo-200',
+        label: 'text-indigo-800',
+        icon: UserCheck,
+      };
+    default:
+      return {
+        dot: 'bg-slate-600 text-white',
+        ring: 'ring-slate-100',
+        line: 'bg-slate-200',
+        card: 'bg-slate-50 border-slate-200',
+        label: 'text-slate-700',
+        icon: Clock,
+      };
+  }
+}
 
 export function RiwayatDisposisiTimeline({
   entries,
+  riwayat,
+  guruStatus,
+  guruAlasan,
+  guruKonfirmasiAt,
+  fallbackJabatan,
+  staffList,
+  profilesMap,
   compact = false,
 }: {
   entries?: RiwayatDisposisiEntry[];
+  riwayat?: RiwayatEntry[];
+  guruStatus?: string;
+  guruAlasan?: string;
+  guruKonfirmasiAt?: string;
+  fallbackJabatan?: string;
+  staffList?: StaffMember[];
+  profilesMap?: Record<string, StaffProfile>;
   compact?: boolean;
 }) {
-  const list = Array.isArray(entries) ? [...entries].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0)) : [];
+  const items = buildUnifiedLetterTimeline({
+    entries,
+    riwayat,
+    guruStatus,
+    guruAlasan,
+    guruKonfirmasiAt,
+    fallbackJabatan,
+    staffList,
+    profilesMap,
+  });
 
-  if (list.length === 0) {
+  if (items.length === 0) {
     return (
       <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50/70 px-4 py-5 text-center">
         <History className="w-5 h-5 text-slate-400 mx-auto mb-1.5" />
         <p className="text-xs font-medium text-slate-500">
-          Belum ada riwayat disposisi untuk surat ini.
+          Belum ada riwayat disposisi atau progres untuk surat ini.
         </p>
       </div>
     );
@@ -28,54 +137,55 @@ export function RiwayatDisposisiTimeline({
 
   return (
     <ol className="relative space-y-0">
-      {list.map((entry, idx) => {
-        const isLast = idx === list.length - 1;
+      {items.map((item, idx) => {
+        const isFirst = idx === 0;
+        const isLast = idx === items.length - 1;
+        const vis = getTimelineVisual(item.kind);
+        const Icon = vis.icon;
         return (
           <li
-            key={`${entry.timestamp}-${idx}`}
+            key={item.id}
             className="relative flex items-start gap-3 pb-3.5 last:pb-0"
           >
             {!isLast && (
               <span
                 aria-hidden="true"
-                className="absolute left-[13px] top-7 bottom-0 w-0.5 bg-indigo-200"
+                className={`absolute left-[13px] top-7 bottom-0 w-0.5 ${vis.line}`}
               />
             )}
 
             <div
-              className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${
-                isLast
-                  ? 'bg-indigo-600 text-white ring-4 ring-indigo-100'
-                  : 'bg-emerald-600 text-white'
+              className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center shrink-0 mt-0.5 ${vis.dot} ${
+                isLast ? `ring-4 ${vis.ring}` : ''
               }`}
             >
-              <UserCheck className="w-3.5 h-3.5" />
+              <Icon className="w-3.5 h-3.5" />
             </div>
 
             <div
-              className={`flex-1 min-w-0 rounded-xl border ${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} ${
-                isLast
-                  ? 'bg-indigo-50/60 border-indigo-200'
-                  : 'bg-slate-50/80 border-slate-200/80'
-              }`}
+              className={`flex-1 min-w-0 rounded-xl border ${compact ? 'px-3 py-2' : 'px-3.5 py-2.5'} ${vis.card}`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                <span
-                  className={`text-[10px] font-bold uppercase tracking-wide ${
-                    isLast ? 'text-indigo-700' : 'text-emerald-700'
-                  }`}
-                >
-                  Disposisi #{idx + 1}
-                  {isLast ? ' · Terbaru' : ''}
+                <span className={`text-[10px] font-bold uppercase tracking-wide ${vis.label}`}>
+                  {item.badge}
+                  {isFirst && item.kind === 'forward' ? ' · Riwayat Pertama' : ''}
+                  {isLast && items.length > 1 ? ' · Terbaru' : ''}
                 </span>
-                <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-slate-500 tabular-nums">
-                  <Clock className="w-3 h-3 text-slate-400 shrink-0" />
-                  {entry.waktu}
-                </span>
+                {item.waktu && (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-mono font-semibold text-slate-500 tabular-nums">
+                    <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                    {item.waktu}
+                  </span>
+                )}
               </div>
-              <p className="text-xs text-slate-800 leading-relaxed">
-                {formatRiwayatDisposisiLine(entry)}
+              <p className="text-xs font-medium text-slate-900 leading-relaxed">
+                {item.body}
               </p>
+              {item.catatan && (
+                <p className="text-[11px] text-slate-600 mt-1">
+                  Catatan: {item.catatan}
+                </p>
+              )}
             </div>
           </li>
         );
@@ -86,28 +196,26 @@ export function RiwayatDisposisiTimeline({
 
 export function RiwayatDisposisiModal({
   letter,
-  canDispose,
-  isAdmin = false,
+  staffList = [],
+  profilesMap = {},
   onClose,
-  onOpenDisposisi,
-  onOpenLembarDisposisi,
 }: {
   letter: IncomingLetter | null;
-  canDispose: boolean;
-  isAdmin?: boolean;
+  staffList?: StaffMember[];
+  profilesMap?: Record<string, StaffProfile>;
   onClose: () => void;
-  onOpenDisposisi?: (letter: IncomingLetter) => void;
-  onOpenLembarDisposisi?: (letter: IncomingLetter) => void;
 }) {
   if (!letter) return null;
-  const rek = getStatusRekapanSuratMasuk(letter);
-  const entries = letter.riwayat_disposisi || [];
-  const isDisposed = letter.status === 'Telah Didisposisikan';
-  const canOpenDisposisiNow =
-    canDispose &&
-    rek.code !== 'SELESAI' &&
-    letter.status !== 'Selesai' &&
-    (isAdmin || isLetterReadyForPejabatDisposition(letter));
+  const totalLogs = buildUnifiedLetterTimeline({
+    entries: letter.riwayat_disposisi,
+    riwayat: letter.riwayat,
+    guruStatus: letter.guruStatus,
+    guruAlasan: letter.guruAlasan,
+    guruKonfirmasiAt: letter.guruKonfirmasiAt,
+    fallbackJabatan: letter.tujuan,
+    staffList,
+    profilesMap,
+  }).length;
 
   return (
     <div
@@ -124,137 +232,44 @@ export function RiwayatDisposisiModal({
               className="text-base sm:text-lg font-extrabold flex items-center gap-2"
             >
               <History className="w-5 h-5 text-indigo-200 shrink-0" />
-              Detail Surat &amp; Riwayat Disposisi
+              Riwayat Disposisi
             </h2>
-            <p className="text-xs text-indigo-100/80 font-mono mt-0.5 truncate">
-              {letter.nomorMadrasah || letter.noSurat} · {letter.noSuratAsli}
+            <p className="text-xs text-indigo-100/80 mt-0.5 truncate">
+              {letter.nomorMadrasah || 'Belum Bernomor'}
+              {letter.noSuratAsli ? ` · ${letter.noSuratAsli}` : ''}
+              {letter.perihal ? ` — ${letter.perihal}` : ''}
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup detail riwayat disposisi"
+            aria-label="Tutup riwayat disposisi"
             className="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center shrink-0 cursor-pointer"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
-        <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-5">
-          {/* Letter detail summary */}
-          <div className="rounded-2xl bg-slate-50 border border-slate-200 p-4 space-y-2.5 text-xs">
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div>
-                <div className="text-[11px] font-medium text-slate-500">Pengirim</div>
-                <div className="text-sm font-bold text-slate-900">{letter.pengirim}</div>
-              </div>
-              <span
-                className={`px-3 py-1 rounded-full text-[11px] font-bold border ${
-                  isDisposed
-                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
-                    : rek.code === 'SELESAI'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : rek.code === 'DITOLAK'
-                        ? 'bg-rose-50 text-rose-800 border-rose-200'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'
-                }`}
-              >
-                {letter.status === 'Telah Didisposisikan' ? 'Telah Didisposisikan' : rek.keterangan}
-              </span>
-            </div>
-            <div>
-              <div className="text-[11px] font-medium text-slate-500">Perihal</div>
-              <div className="text-slate-800 font-medium leading-relaxed">{letter.perihal}</div>
-            </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-1.5 border-t border-slate-200/80">
-              <div>
-                <span className="text-slate-500">Tanggal Masuk: </span>
-                <strong className="text-slate-800">{letter.tanggal}</strong>
-              </div>
-              <div>
-                <span className="text-slate-500">Tujuan Saat Ini: </span>
-                <strong className="text-indigo-800">{letter.tujuan || 'Admin TU'}</strong>
-              </div>
-            </div>
+        <div className="p-5 sm:p-6 overflow-y-auto flex-1 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-bold text-slate-700">Linimasa Disposisi &amp; Progres</span>
+            <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
+              {totalLogs} log tercatat
+            </span>
           </div>
-
-          {/* Read-only notice for non-leadership accounts */}
-          {!canDispose && (
-            <div className="flex items-start gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3.5 py-2.5 text-[11px] text-amber-900">
-              <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
-              <span>
-                Mode lihat saja. Formulir disposisi surat hanya dapat diakses dan dikirimkan oleh{' '}
-                <strong>Admin</strong>, <strong>Kepala Madrasah</strong>, dan <strong>Wakil Kepala Madrasah</strong>.
-              </span>
-            </div>
-          )}
-
-          {/* Saved Lembar Disposisi preview link */}
-          {letter.lembarDisposisi && (
-            <div className="rounded-2xl bg-emerald-50 border border-emerald-200 p-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex items-start gap-2.5">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                <div className="text-xs leading-relaxed">
-                  <div className="font-bold text-emerald-950">Lembar Disposisi Tersimpan</div>
-                  <div className="text-[11px] text-emerald-800 mt-0.5">
-                    Oleh <strong>{letter.lembarDisposisi.disimpanOleh}</strong> ({letter.lembarDisposisi.disimpanJabatan}) · {letter.lembarDisposisi.disimpanWaktu}
-                  </div>
-                  {letter.lembarDisposisi.kepada.length > 0 && (
-                    <div className="text-[11px] text-emerald-900 mt-1">
-                      Kepada: <strong>{letter.lembarDisposisi.kepada.join(', ')}</strong>
-                    </div>
-                  )}
-                </div>
-              </div>
-              {onOpenLembarDisposisi && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onOpenLembarDisposisi(letter);
-                  }}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg whitespace-nowrap cursor-pointer"
-                >
-                  <Printer className="w-3.5 h-3.5" />
-                  Lihat Lembar Disposisi
-                </button>
-              )}
-            </div>
-          )}
-
-          {/* Real-time Riwayat Disposisi Timeline */}
-          <div className="space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-slate-900">Riwayat Disposisi</h3>
-              <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
-                {entries.length} log tercatat
-              </span>
-            </div>
-            <RiwayatDisposisiTimeline entries={entries} />
-          </div>
+          <RiwayatDisposisiTimeline
+            entries={letter.riwayat_disposisi}
+            riwayat={letter.riwayat}
+            guruStatus={letter.guruStatus}
+            guruAlasan={letter.guruAlasan}
+            guruKonfirmasiAt={letter.guruKonfirmasiAt}
+            fallbackJabatan={letter.tujuan}
+            staffList={staffList}
+            profilesMap={profilesMap}
+          />
         </div>
 
-        <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            {canOpenDisposisiNow && onOpenDisposisi && (
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onOpenDisposisi(letter);
-                }}
-                className="inline-flex items-center gap-1.5 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold rounded-lg cursor-pointer"
-              >
-                <Gavel className="w-3.5 h-3.5" />
-                Isi Disposisi Surat
-              </button>
-            )}
-            {canDispose && !isAdmin && rek.code !== 'SELESAI' && letter.status !== 'Selesai' && !isLetterReadyForPejabatDisposition(letter) && (
-              <span className="text-[11px] font-medium text-amber-700">
-                Menunggu ACC / tindak lanjut Admin PTSP sebelum dapat didisposisikan.
-              </span>
-            )}
-          </div>
+        <div className="px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end">
           <button
             type="button"
             onClick={onClose}

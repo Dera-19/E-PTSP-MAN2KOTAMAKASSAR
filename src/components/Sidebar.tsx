@@ -1,5 +1,7 @@
 import {
   BadgeCheck,
+  Bell,
+  BellOff,
   ClipboardList,
   FilePlus2,
   FileSignature,
@@ -10,6 +12,7 @@ import {
   SearchCheck,
   Send,
   ShieldCheck,
+  Trophy,
   UserCheck,
   UserCircle,
   UserPlus,
@@ -25,6 +28,10 @@ interface Props {
   badgeIncoming: number;
   badgeRequests: number;
   badgePejabat: number;
+  badgeLomba?: number;
+  badgeNotification?: number;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
 }
 
 export function Sidebar({
@@ -36,6 +43,10 @@ export function Sidebar({
   badgeIncoming,
   badgeRequests,
   badgePejabat,
+  badgeLomba = 0,
+  badgeNotification = 0,
+  soundEnabled = true,
+  onToggleSound,
 }: Props) {
   const isAdmin = session?.role === 'admin';
   const isPejabat = session?.role === 'pejabat';
@@ -59,6 +70,7 @@ export function Sidebar({
   }> = [
     { id: 'admin', label: 'Kotak Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming },
     { id: 'req-admin', label: 'Kelola Permintaan', shortLabel: 'Kelola', Icon: ClipboardList, badge: badgeRequests },
+    { id: 'rekap-lomba', label: 'Rekap Surat Lomba', shortLabel: 'Lomba', Icon: Trophy, badge: badgeLomba },
   ];
 
   const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = [
@@ -220,7 +232,7 @@ export function Sidebar({
               >
                 <span className="flex items-center gap-3">
                   <UserCheck className={`w-4 h-4 shrink-0 ${iconClass('pejabat')}`} />
-                  <span>Ruang Pejabat</span>
+                  <span>Akun Pejabat</span>
                 </span>
                 {badgePejabat > 0 ? (
                   <span
@@ -229,6 +241,25 @@ export function Sidebar({
                     }`}
                   >
                     {badgePejabat}
+                  </span>
+                ) : null}
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectTab('rekap-lomba')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass('rekap-lomba')}`}
+              >
+                <span className="flex items-center gap-3">
+                  <Trophy className={`w-4 h-4 shrink-0 ${iconClass('rekap-lomba')}`} />
+                  <span>Rekap Surat Lomba</span>
+                </span>
+                {badgeLomba > 0 ? (
+                  <span
+                    className={`text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-md ${
+                      activeTab === 'rekap-lomba' ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-800'
+                    }`}
+                  >
+                    {badgeLomba}
                   </span>
                 ) : null}
               </button>
@@ -262,15 +293,41 @@ export function Sidebar({
                   {isAdmin ? 'Admin TU' : 'Pejabat'} · {session.email}
                 </div>
               </button>
-              <button
-                type="button"
-                onClick={onLogout}
-                aria-label="Keluar dari portal"
-                title="Keluar"
-                className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-colors flex items-center justify-center shrink-0"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-              </button>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {isLoggedInStaff && onToggleSound && (
+                  <button
+                    type="button"
+                    onClick={onToggleSound}
+                    aria-label={soundEnabled ? 'Bisukan suara notifikasi' : 'Aktifkan suara notifikasi'}
+                    title={
+                      soundEnabled
+                        ? 'Suara notifikasi aktif (klik untuk bisukan)'
+                        : 'Suara notifikasi nonaktif (klik untuk aktifkan)'
+                    }
+                    className={`relative w-8 h-8 rounded-lg transition-colors flex items-center justify-center shrink-0 cursor-pointer ${
+                      soundEnabled
+                        ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white'
+                        : 'bg-slate-200/80 text-slate-500 hover:bg-slate-300 hover:text-slate-700'
+                    }`}
+                  >
+                    {soundEnabled ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+                    {badgeNotification > 0 && (
+                      <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-mono font-bold flex items-center justify-center leading-none shadow-xs">
+                        {badgeNotification > 99 ? '99+' : badgeNotification}
+                      </span>
+                    )}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={onLogout}
+                  aria-label="Keluar dari portal"
+                  title="Keluar"
+                  className="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-600 hover:text-white transition-colors flex items-center justify-center shrink-0 cursor-pointer"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
           </div>
         )}
@@ -283,7 +340,10 @@ export function MobileHeader({
   session,
   profileDisplayName,
   onLogout,
-}: Pick<Props, 'onSelectTab' | 'session' | 'profileDisplayName' | 'onLogout'>) {
+  badgeNotification = 0,
+  soundEnabled = true,
+  onToggleSound,
+}: Pick<Props, 'onSelectTab' | 'session' | 'profileDisplayName' | 'onLogout' | 'badgeNotification' | 'soundEnabled' | 'onToggleSound'>) {
   const isAdmin = session?.role === 'admin';
   const isPejabat = session?.role === 'pejabat';
   const isLoggedInStaff = isAdmin || isPejabat;
@@ -311,10 +371,29 @@ export function MobileHeader({
               type="button"
               onClick={() => onSelectTab('profil')}
               title="Buka Profil Akun"
-              className="text-xs font-semibold text-slate-700 hover:text-emerald-700 truncate max-w-[140px] cursor-pointer"
+              className="text-xs font-semibold text-slate-700 hover:text-emerald-700 truncate max-w-[120px] cursor-pointer"
             >
               {shownName}
             </button>
+            {isLoggedInStaff && onToggleSound && (
+              <button
+                type="button"
+                onClick={onToggleSound}
+                aria-label={soundEnabled ? 'Bisukan suara notifikasi' : 'Aktifkan suara notifikasi'}
+                className={`relative w-8 h-8 rounded-lg flex items-center justify-center shrink-0 cursor-pointer ${
+                  soundEnabled
+                    ? 'bg-emerald-50 text-emerald-700 hover:bg-emerald-600 hover:text-white'
+                    : 'bg-slate-200/80 text-slate-500 hover:bg-slate-300'
+                }`}
+              >
+                {soundEnabled ? <Bell className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5" />}
+                {badgeNotification > 0 && (
+                  <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-4 px-1 rounded-full bg-rose-600 text-white text-[9px] font-mono font-bold flex items-center justify-center leading-none shadow-xs">
+                    {badgeNotification > 99 ? '99+' : badgeNotification}
+                  </span>
+                )}
+              </button>
+            )}
             <button
               type="button"
               onClick={onLogout}
@@ -338,6 +417,7 @@ export function MobileBottomNav({
   badgeIncoming,
   badgeRequests,
   badgePejabat,
+  badgeLomba = 0,
 }: Omit<Props, 'onLogout'>) {
   const isAdmin = session?.role === 'admin';
   const isPejabat = session?.role === 'pejabat';
@@ -399,6 +479,15 @@ export function MobileBottomNav({
               </span>
             )}
           </button>
+          <button type="button" onClick={() => onSelectTab('rekap-lomba')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('rekap-lomba')}`}>
+            <Trophy className="w-4 h-4 mb-0.5" />
+            <span className="text-[10px] whitespace-nowrap">Lomba</span>
+            {badgeLomba > 0 && (
+              <span className="absolute top-0.5 right-3 text-[9px] font-mono font-bold bg-amber-500 text-white rounded-full px-1 leading-tight">
+                {badgeLomba}
+              </span>
+            )}
+          </button>
           <button type="button" onClick={() => onSelectTab('akun')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('akun')}`}>
             <UserPlus className="w-4 h-4 mb-0.5" />
             <span className="text-[10px] whitespace-nowrap">Akun</span>
@@ -422,10 +511,19 @@ export function MobileBottomNav({
         <>
           <button type="button" onClick={() => onSelectTab('pejabat')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('pejabat')}`}>
             <UserCheck className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Ruang Pejabat</span>
+            <span className="text-[10px] whitespace-nowrap">Akun Pejabat</span>
             {badgePejabat > 0 && (
               <span className="absolute top-0.5 right-1/4 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1.5">
                 {badgePejabat}
+              </span>
+            )}
+          </button>
+          <button type="button" onClick={() => onSelectTab('rekap-lomba')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('rekap-lomba')}`}>
+            <Trophy className="w-4 h-4 mb-0.5" />
+            <span className="text-[10px] whitespace-nowrap">Lomba</span>
+            {badgeLomba > 0 && (
+              <span className="absolute top-0.5 right-1/4 text-[9px] font-mono font-bold bg-amber-500 text-white rounded-full px-1.5">
+                {badgeLomba}
               </span>
             )}
           </button>

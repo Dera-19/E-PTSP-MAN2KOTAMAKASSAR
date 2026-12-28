@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import {
   Archive,
+  FileCheck2,
   FileSpreadsheet,
   FileText,
   ImageIcon,
@@ -23,8 +24,9 @@ import {
   formatNomorSuratLengkap,
   formatWhatsAppUrl,
   getKodeKategoriPrefix,
+  isDownloadableKeluarJenis,
   isLegalisasiJenis,
-  isRequestDone,
+  isRequestEffectivelyDone,
   parseLegalisasiMeta,
 } from '../lib/letterLogic';
 
@@ -37,6 +39,7 @@ interface Props {
   onSaveNomor: (id: string, noUrut: string, kodeKlasifikasi: string, bulanTahun: string) => Promise<void>;
   onUpdateStatus: (id: string, status: RequestStatus) => Promise<void>;
   onOpenProofModal: (req: LetterRequest) => void;
+  onOpenHasilSuratModal: (req: LetterRequest) => void;
   onDelete: (id: string) => Promise<void>;
   onPreviewBukti: (req: LetterRequest) => void;
   onExportWord: (req: LetterRequest) => Promise<void>;
@@ -55,6 +58,7 @@ export function AdminRequestsView({
   onSaveNomor,
   onUpdateStatus,
   onOpenProofModal,
+  onOpenHasilSuratModal,
   onDelete,
   onPreviewBukti,
   onExportWord,
@@ -228,6 +232,7 @@ export function AdminRequestsView({
               ) : (
                 filtered.map((r) => {
                   const isLegalisasi = isLegalisasiJenis(r.jenis);
+                  const isDownloadableKeluar = isDownloadableKeluarJenis(r.jenis);
                   const jenisDisplay = formatJenisDisplay(r.jenis);
                   const d = getDraft(r);
                   const previewNo = formatNomorSuratLengkap({
@@ -236,7 +241,7 @@ export function AdminRequestsView({
                     bulanTahun: r.bulanTahun,
                   });
                   const kat = getKodeKategoriPrefix(d.kode);
-                  const isDone = isRequestDone(r.status);
+                  const isDone = isRequestEffectivelyDone(r);
                   const legMeta = isLegalisasi ? parseLegalisasiMeta(r) : null;
                   const isInProgress =
                     r.status === 'Sedang Diproses' || r.status === 'Sedang Diverifikasi';
@@ -459,6 +464,16 @@ export function AdminRequestsView({
                               Bukti Kirim
                             </button>
                           )}
+                          {isDownloadableKeluar && r.hasilSuratData && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenHasilSuratModal(r)}
+                              className="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded text-[11px] font-semibold cursor-pointer"
+                            >
+                              <FileCheck2 className="w-3 h-3" />
+                              File Siap Unduh
+                            </button>
+                          )}
                         </div>
                       </td>
                       <td className="py-3 px-4">
@@ -539,6 +554,16 @@ export function AdminRequestsView({
                                 <FileText className="w-3 h-3" />
                                 Word
                               </button>
+                              {isDownloadableKeluar && (
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenHasilSuratModal(r)}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                                >
+                                  <FileCheck2 className="w-3 h-3" />
+                                  {r.hasilSuratData ? 'Edit Surat Jadi' : 'Unggah Surat Jadi'}
+                                </button>
+                              )}
                             </>
                           )}
                           <button

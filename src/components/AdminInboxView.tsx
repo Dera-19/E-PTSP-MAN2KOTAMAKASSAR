@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   Bell,
   CheckCheck,
   CheckCircle2,
@@ -18,26 +19,44 @@ import {
   Share2,
   Table2,
   Trash2,
+  Trophy,
 } from 'lucide-react';
-import { IncomingLetter, LetterRequest } from '../types';
 import {
-  formatDisplayRoleOrName,
+  IncomingLetter,
+  LetterRequest,
+  StaffMember,
+  StaffProfile,
+  STATUS_DITERUSKAN_GURU_WA,
+  STATUS_DITERUSKAN_LANGSUNG_WA,
+} from '../types';
+import {
+  formatIsoDateIndo,
   formatWhatsAppUrl,
+  getBidangLombaDisplay,
+  getDeadlineBadgeInfo,
+  getKategoriSuratDisplay,
   getStatusRekapanSuratMasuk,
   hasAdminBalasSelesai,
   hasAtasanAcc,
+  isLetterWaitingAdminForward,
+  isSuratLomba,
+  normalizeTindakLanjutSpelling,
+  resolveActorJabatan,
 } from '../lib/letterLogic';
 import { TindakLanjutAction } from './Modals';
 
 interface Props {
   letters: IncomingLetter[];
   requests: LetterRequest[];
+  staffList?: StaffMember[];
+  profilesMap?: Record<string, StaffProfile>;
   loading: boolean;
   onSaveNomor: (id: string, nomorAngka: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onPreviewDoc: (letter: IncomingLetter) => void;
   onOpenTindakLanjut: (letter: IncomingLetter, preset?: TindakLanjutAction | '') => void;
   onOpenRiwayat: (letter: IncomingLetter) => void;
+  onOpenKirimWa?: (letter: IncomingLetter) => void;
   onPrintDisposisi: (letter: IncomingLetter) => void;
   onOpenRekapan: () => void;
   onExportCSV: () => void;
@@ -48,12 +67,15 @@ interface Props {
 export function AdminInboxView({
   letters,
   requests,
+  staffList = [],
+  profilesMap = {},
   loading,
   onSaveNomor,
   onDelete,
   onPreviewDoc,
   onOpenTindakLanjut,
   onOpenRiwayat,
+  onOpenKirimWa,
   onPrintDisposisi,
   onOpenRekapan,
   onExportCSV,
@@ -98,10 +120,26 @@ export function AdminInboxView({
     const selesai = letters.filter((l) => getStatusRekapanSuratMasuk(l).code === 'SELESAI').length;
     const proses = letters.filter((l) => {
       const c = getStatusRekapanSuratMasuk(l).code;
-      return c !== 'SELESAI' && c !== 'DITOLAK';
+      return c !== 'SELESAI' && c !== 'DITOLAK' && l.status !== STATUS_DITERUSKAN_LANGSUNG_WA;
     }).length;
-    const needAdminReply = letters.filter((l) => hasAtasanAcc(l) && !hasAdminBalasSelesai(l));
-    return { total: letters.length, proses, selesai, totalReq: requests.length, needAdminReply };
+    const needAdminReply = letters.filter(
+      (l) =>
+        hasAtasanAcc(l) &&
+        !hasAdminBalasSelesai(l) &&
+        l.status !== 'Selesai' &&
+        l.status !== STATUS_DITERUSKAN_LANGSUNG_WA
+    );
+    const needWaForward = letters.filter(
+      (l) => isLetterWaitingAdminForward(l) && !l.guruWaSentAt
+    );
+    return {
+      total: letters.length,
+      proses,
+      selesai,
+      totalReq: requests.length,
+      needAdminReply,
+      needWaForward,
+    };
   }, [letters, requests]);
 
   const posisiCounts = useMemo(() => {
@@ -118,9 +156,19 @@ export function AdminInboxView({
     return letters.filter((l) => {
       if (posisiFilter !== 'ALL' && (l.tujuan || 'Admin TU') !== posisiFilter) return false;
       if (!q) return true;
-      return [l.noSurat, l.nomorMadrasah, l.noSuratAsli, l.pengirim, l.perihal, l.tujuan, l.status].some((v) =>
-        String(v || '').toLowerCase().includes(q)
-      );
+      return [
+        l.noSurat,
+        l.nomorMadrasah,
+        l.noSuratAsli,
+        l.pengirim,
+        l.instansi,
+        getKategoriSuratDisplay(l),
+        getBidangLombaDisplay(l),
+        l.tingkatLomba,
+        l.perihal,
+        l.tujuan,
+        l.status,
+      ].some((v) => String(v || '').toLowerCase().includes(q));
     });
   }, [letters, posisiFilter, search]);
 
@@ -218,6 +266,25 @@ export function AdminInboxView({
           </div>
         </div>
 
+        {/* Alert banner for dispositions awaiting Admin WA forwarding to teacher */}
+        {stats.needWaForward.length > 0 && (
+          <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+              <span>
+                Ada <strong>{stats.needWaForward.length}</strong> surat dari Waka/KTU/Pimpinan yang <strong>menunggu penerusan WA Admin PTSP</strong> ke guru tujuan.
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenRiwayat(stats.needWaForward[0])}
+              className="px-3.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg font-semibold whitespace-nowrap w-fit cursor-pointer"
+            >
+              Teruskan ke WA Guru
+            </button>
+          </div>
+        )}
+
         {/* Alert banner for ACC letters awaiting admin reply */}
         {stats.needAdminReply.length > 0 && (
           <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -274,7 +341,6 @@ export function AdminInboxView({
                 <th className="py-3.5 px-4 font-semibold">Penomoran Surat</th>
                 <th className="py-3.5 px-4 font-semibold">No. Surat Asli</th>
                 <th className="py-3.5 px-4 font-semibold">Pengirim</th>
-                <th className="py-3.5 px-4 font-semibold">Posisi &amp; Riwayat</th>
                 <th className="py-3.5 px-4 font-semibold">Perihal &amp; File</th>
                 <th className="py-3.5 px-4 font-semibold">Status &amp; Keputusan</th>
                 <th className="py-3.5 px-4 font-semibold text-center">Aksi</th>
@@ -283,13 +349,13 @@ export function AdminInboxView({
             <tbody className="divide-y divide-slate-100 bg-white">
               {loading ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
                     Memuat data surat masuk...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-slate-500">
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
                     Belum ada surat masuk yang sesuai dengan filter.
                   </td>
                 </tr>
@@ -354,6 +420,9 @@ export function AdminInboxView({
                       <td className="py-3 px-4 font-mono text-slate-700">{l.noSuratAsli}</td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-900">{l.pengirim}</div>
+                        {l.instansi && (
+                          <div className="text-[11px] text-slate-600 mt-0.5">{l.instansi}</div>
+                        )}
                         <a
                           href={waUrl}
                           target="_blank"
@@ -365,26 +434,34 @@ export function AdminInboxView({
                         </a>
                       </td>
                       <td className="py-3 px-4">
-                        <div className="font-semibold text-teal-800 mb-1">{l.tujuan || 'Admin TU'}</div>
-                        {(l.riwayat_disposisi || []).length > 0 && (
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 mr-1 rounded-md bg-indigo-50 text-indigo-800 border border-indigo-200 text-[10px] font-bold">
-                            <History className="w-3 h-3 shrink-0" />
-                            {(l.riwayat_disposisi || []).length} disposisi
+                        {getKategoriSuratDisplay(l) && (
+                          <div className="flex flex-wrap gap-1 mb-1">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-900 border border-teal-200 text-[10px] font-bold">
+                              {isSuratLomba(l) && <Trophy className="w-2.5 h-2.5 text-amber-600 shrink-0" />}
+                              {getKategoriSuratDisplay(l)}
+                            </span>
+                            {isSuratLomba(l) && l.batasPendaftaran && (() => {
+                              const dl = getDeadlineBadgeInfo(l.batasPendaftaran);
+                              return dl.label ? (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                                    dl.isUrgent
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  {dl.isUrgent && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
+                                  {formatIsoDateIndo(l.batasPendaftaran)} · {dl.label}
+                                </span>
+                              ) : null;
+                            })()}
                           </div>
                         )}
-                        {l.lembarDisposisi && (
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 mb-1 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
-                            <CheckCircle2 className="w-3 h-3 shrink-0" />
-                            Lembar Tersimpan
+                        {isSuratLomba(l) && (getBidangLombaDisplay(l) || l.tingkatLomba) && (
+                          <div className="text-[10px] text-slate-500 mb-1">
+                            {[getBidangLombaDisplay(l), l.tingkatLomba].filter(Boolean).join(' · ')}
                           </div>
                         )}
-                        {(l.riwayat || []).slice(-2).map((r, idx) => (
-                          <div key={idx} className="text-[11px] text-slate-500">
-                            {r.aksi} → <strong>{r.ke || '-'}</strong>
-                          </div>
-                        ))}
-                      </td>
-                      <td className="py-3 px-4">
                         <div className="text-slate-800 mb-1.5 max-w-[220px]">{l.perihal}</div>
                         <button
                           type="button"
@@ -399,17 +476,36 @@ export function AdminInboxView({
                         <div className={`font-bold ${rek.textClass}`}>{rek.keterangan}</div>
                         {l.keputusanStatus !== 'NONE' && (
                           <div className="text-[11px] text-slate-600 mt-1">
-                            <strong>{formatDisplayRoleOrName(l.keputusanOleh)}</strong>: {l.keputusanCatatan || l.keputusanStatus}
+                            <strong>{resolveActorJabatan(l.keputusanOleh, l.tujuan, staffList, profilesMap)}</strong>: {normalizeTindakLanjutSpelling(l.keputusanCatatan) || l.keputusanStatus}
+                          </div>
+                        )}
+                        {l.guruStatus && (
+                          <div className="text-[11px] text-emerald-800 mt-1">
+                            Guru: <strong>{l.guruStatus === 'Diterima' ? 'Diterima' : l.guruStatus}</strong>
+                            {l.guruAlasan ? ` — ${l.guruAlasan}` : ''}
                           </div>
                         )}
                         {l.balasanAdminPesan && (
                           <div className="text-[11px] text-teal-800 mt-1">
-                            Balasan: {l.balasanAdminPesan}
+                            Balasan: {normalizeTindakLanjutSpelling(l.balasanAdminPesan)}
                           </div>
                         )}
                       </td>
                       <td className="py-3 px-4">
-                        <div className="flex flex-col gap-1.5 min-w-[118px]">
+                        <div className="flex flex-col gap-1.5 min-w-[126px]">
+                          {(isLetterWaitingAdminForward(l) ||
+                            l.status === STATUS_DITERUSKAN_GURU_WA ||
+                            l.status === STATUS_DITERUSKAN_LANGSUNG_WA ||
+                            (isSuratLomba(l) && (l.riwayat_disposisi || []).length > 0)) && (
+                            <button
+                              type="button"
+                              onClick={() => (onOpenKirimWa ? onOpenKirimWa(l) : onOpenRiwayat(l))}
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                            >
+                              <MessageCircle className="w-3 h-3" />
+                              {l.guruWaSentAt ? 'Kelola WA Guru' : 'Kirim WA Guru'}
+                            </button>
+                          )}
                           <button
                             type="button"
                             onClick={() => onOpenRiwayat(l)}
@@ -420,22 +516,25 @@ export function AdminInboxView({
                           </button>
                           <button
                             type="button"
-                            onClick={() => onOpenTindakLanjut(l, '')}
+                            onClick={() => onOpenTindakLanjut(l, 'TERUSKAN')}
                             className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
                           >
                             <Share2 className="w-3 h-3" />
-                            Balasan / Status
+                            Teruskan / Status
                           </button>
-                          {hasAtasanAcc(l) && !hasAdminBalasSelesai(l) && (
-                            <button
-                              type="button"
-                              onClick={() => onOpenTindakLanjut(l, 'BALAS_SELESAI')}
-                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-                            >
-                              <CheckCheck className="w-3 h-3" />
-                              Balas Selesai
-                            </button>
-                          )}
+                          {hasAtasanAcc(l) &&
+                            !hasAdminBalasSelesai(l) &&
+                            l.status !== 'Selesai' &&
+                            l.status !== STATUS_DITERUSKAN_LANGSUNG_WA && (
+                              <button
+                                type="button"
+                                onClick={() => onOpenTindakLanjut(l, 'BALAS_SELESAI')}
+                                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                              >
+                                <CheckCheck className="w-3 h-3" />
+                                Balas Selesai
+                              </button>
+                            )}
                           <button
                             type="button"
                             onClick={() => onPrintDisposisi(l)}

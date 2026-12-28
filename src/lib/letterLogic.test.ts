@@ -3,24 +3,37 @@ import assert from 'node:assert/strict';
 import {
   applyTemplatePlaceholders,
   buildAktifSiswaContentData,
+  buildGuruWaMessage,
   buildLetterBodyContent,
+  buildLombaShareUrl,
   buildPenelitianContentData,
   buildTrackingKey,
+  buildUnifiedLetterTimeline,
   composeHariTanggalRange,
   computeNextTrackingStages,
   emailToStaffId,
+  formatAdminForwardMessage,
   formatCompactTrackingTime,
   formatDisplayRoleOrName,
+  formatDispositionTarget,
+  formatIsoDateIndo,
+  formatMonthYearKeyLabel,
   formatNomorSuratLengkap,
   formatRiwayatDisposisiLine,
   formatTrackingTimestamp,
   formatWhatsAppUrl,
   generatePublicRegCode,
+  generateShareToken,
+  getBidangLombaDisplay,
+  getDeadlineBadgeInfo,
   getDefaultKodeForJenis,
   getDispositionRoleLabel,
+  getEffectiveLombaStatusLabel,
+  getKategoriSuratDisplay,
   getKodeKategoriPrefix,
   getLegalisasiCatatanPublik,
   getLegalisasiStageText,
+  getLetterMonthYearKey,
   getNextReqUrut,
   getProfileInitials,
   getSignatoryInfo,
@@ -28,19 +41,29 @@ import {
   getTanggalJamSekarangIndo,
   getTrackingStageNumber,
   getWaLast4,
+  isAdminForwardEntry,
   isDispositionAuthorized,
+  isDownloadableKeluarJenis,
   isKepalaMadrasahRole,
   isKurirPengambilan,
   isLetterReadyForPejabatDisposition,
+  isLetterWaitingAdminForward,
   isRequestDone,
+  isRequestEffectivelyDone,
   isSuratForPejabat,
+  isSuratLomba,
+  isWakaOrKtuRole,
   maskApplicantName,
+  mergeLetterWithShare,
+  normalizeTindakLanjutSpelling,
   normalizeTrackingCode,
+  normalizeWaTo62,
   parseLegalisasiMeta,
   parsePPLStudentsList,
   parseRekomendasiStudentsList,
+  resolveDefaultWaTarget,
 } from './letterLogic';
-import { DEFAULT_TTD_CONFIG, IncomingLetter, LetterRequest } from '../types';
+import { BUILTIN_JENIS_SURAT, DEFAULT_TTD_CONFIG, IncomingLetter, LetterRequest } from '../types';
 
 const baseLetter: IncomingLetter = {
   id: 'SM-1',
@@ -427,24 +450,41 @@ test('getTrackingStageNumber and computeNextTrackingStages support 4-stage KELUA
   );
 });
 
-test('disposition RBAC grants access to Admin, Kepala Madrasah, and Wakil Kepala Madrasah', () => {
+test('disposition RBAC restricts Admin to forwarding and routes letters only to selected leaders', () => {
   assert.equal(isKepalaMadrasahRole('pejabat', 'Kepala Madrasah'), true);
   assert.equal(isKepalaMadrasahRole('pejabat', 'Wakil Kepala Madrasah Humas'), false);
+  assert.equal(isKepalaMadrasahRole('pejabat', 'Waka Humas'), false);
   assert.equal(isKepalaMadrasahRole('pejabat', 'Kepala Tata Usaha'), false);
+  assert.equal(isKepalaMadrasahRole('pejabat', 'KTU'), false);
   assert.equal(isKepalaMadrasahRole('admin', 'Kepala Madrasah'), false);
 
   assert.equal(isDispositionAuthorized('pejabat', 'Kepala Madrasah'), true);
+  assert.equal(isDispositionAuthorized('pejabat', 'Kepala Tata Usaha'), true);
+  assert.equal(isDispositionAuthorized('pejabat', 'KTU'), true);
   assert.equal(isDispositionAuthorized('pejabat', 'Wakil Kepala Madrasah Kesiswaan'), true);
   assert.equal(isDispositionAuthorized('pejabat', 'Wakamad Humas'), true);
-  assert.equal(isDispositionAuthorized('admin', 'Admin PTSP'), true);
-  assert.equal(isDispositionAuthorized('admin', 'Admin TU'), true);
-  assert.equal(isDispositionAuthorized('pejabat', 'Kepala Tata Usaha'), false);
+  assert.equal(isDispositionAuthorized('pejabat', 'Waka Humas'), true);
+  assert.equal(isDispositionAuthorized('admin', 'Admin PTSP'), false);
+  assert.equal(isDispositionAuthorized('admin', 'Admin TU'), false);
   assert.equal(isDispositionAuthorized('pejabat', 'Staf Kurikulum'), false);
+  assert.equal(isDispositionAuthorized('pejabat', 'Staf Tata Usaha'), false);
+
+  assert.equal(
+    formatAdminForwardMessage('Kepala Madrasah'),
+    'Admin PTSP meneruskan surat kepada Kepala Madrasah untuk didisposisikan.'
+  );
+  assert.equal(
+    isAdminForwardEntry({ aksi: formatAdminForwardMessage('Kepala Tata Usaha') }),
+    true
+  );
+  assert.equal(isAdminForwardEntry({ aksi: 'Surat Masuk Dikirim' }), false);
 
   assert.equal(getDispositionRoleLabel('Admin TU', 'admin'), 'Admin PTSP');
   assert.equal(getDispositionRoleLabel('Kepala Madrasah'), 'Kepala Madrasah');
   assert.equal(getDispositionRoleLabel('Wakil Kepala Madrasah Humas'), 'Wakil Kepala Madrasah Humas');
   assert.equal(getDispositionRoleLabel('Wakamad Kurikulum'), 'Wakil Kepala Madrasah');
+  assert.equal(getDispositionRoleLabel('Waka Humas'), 'Wakil Kepala Madrasah');
+  assert.equal(getDispositionRoleLabel('KTU'), 'Kepala Tata Usaha');
 
   const formatted = formatRiwayatDisposisiLine({
     namaLengkap: 'Dr. Hj. Darmawati',
@@ -459,9 +499,40 @@ test('disposition RBAC grants access to Admin, Kepala Madrasah, and Wakil Kepala
     'Telah didisposisikan oleh Dr. Hj. Darmawati (Kepala Madrasah) kepada Wakil Kepala Madrasah Humas pada 27 Desember 2026, 09.15 WITA — Catatan: Segera ditindaklanjuti'
   );
 
-  // Kepala Madrasah sees incoming letters even while tujuan is still Admin TU
-  assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Admin TU' }, 'Kepala Madrasah'), true);
-  // Other units only see letters targeted to them or in riwayat_disposisi
+  // Pembina Organisasi, Pembina Klub, Guru Mapel formatting & matching
+  assert.equal(formatDispositionTarget('organisasi', 'OSIS'), 'Pembina Organisasi: OSIS');
+  assert.equal(formatDispositionTarget('organisasi', 'Pembina PMR'), 'Pembina PMR');
+  assert.equal(formatDispositionTarget('klub', 'Klub Sains'), 'Pembina Klub: Klub Sains');
+  assert.equal(formatDispositionTarget('guru', 'Matematika'), 'Guru Mapel: Matematika');
+  assert.equal(formatDispositionTarget('guru', 'Guru Mapel Biologi'), 'Guru Mapel Biologi');
+  assert.equal(
+    isSuratForPejabat({ ...baseLetter, tujuan: 'Pembina Organisasi: Pembina OSIS' }, 'Pembina PMR'),
+    false
+  );
+  assert.equal(
+    isSuratForPejabat({ ...baseLetter, tujuan: 'Pembina Organisasi: Pembina OSIS' }, 'Pembina OSIS'),
+    true
+  );
+  assert.equal(
+    isSuratForPejabat({ ...baseLetter, tujuan: 'Pembina Organisasi: OSIS' }, 'OSIS'),
+    true
+  );
+  assert.equal(
+    isSuratForPejabat({ ...baseLetter, tujuan: 'Guru Mapel: Matematika' }, 'Guru Mapel Matematika'),
+    true
+  );
+  assert.equal(
+    isSuratForPejabat({ ...baseLetter, tujuan: 'Pembina Organisasi: Pembina OSIS' }, 'Kepala Madrasah'),
+    false
+  );
+
+  // Strict recipient-only visibility: even Kepala Madrasah does NOT see letters still at Admin TU or routed elsewhere
+  assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Admin TU' }, 'Kepala Madrasah'), false);
+  assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Kepala Tata Usaha' }, 'Kepala Madrasah'), false);
+  assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Wakil Kepala Madrasah Humas' }, 'Kepala Madrasah'), false);
+  assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Kepala Madrasah' }, 'Kepala Madrasah'), true);
+  assert.equal(isSuratForPejabat({ ...baseLetter, tujuan: 'Kepala Tata Usaha' }, 'Kepala Tata Usaha'), true);
+  // Other units only see letters targeted to them or in riwayat / riwayat_disposisi
   assert.equal(
     isSuratForPejabat(
       {
@@ -643,3 +714,386 @@ test('4-stage LEGALISIR flow validates courier detection, parsing, exact wording
     [1, 2, 3, 4]
   );
 });
+
+test('surat lomba helpers normalize WA, display custom Lainnya labels, compute H-3 deadlines, format WA template, and merge shares', () => {
+  // WA normalization
+  assert.equal(normalizeWaTo62('0812-3456-7890'), '6281234567890');
+  assert.equal(normalizeWaTo62('+62 852 1111 2222'), '6285211112222');
+  assert.equal(normalizeWaTo62('81300009999'), '6281300009999');
+
+  // Category & Bidang Lomba display with custom Lainnya text
+  assert.equal(isSuratLomba({ kategoriSurat: 'Undangan/Proposal Lomba' }), true);
+  assert.equal(isSuratLomba({ kategoriSurat: 'Surat Kedinasan' }), false);
+  assert.equal(
+    getKategoriSuratDisplay({ kategoriSurat: 'Lainnya', kategoriSuratLainnya: 'Undangan Narasumber' }),
+    'Undangan Narasumber'
+  );
+  assert.equal(
+    getKategoriSuratDisplay({ kategoriSurat: 'Lainnya', kategoriSuratLainnya: '' }),
+    'Lainnya'
+  );
+  assert.equal(
+    getBidangLombaDisplay({ bidangLomba: 'Lainnya', bidangLombaLainnya: 'Desain Grafis & UI/UX' }),
+    'Desain Grafis & UI/UX'
+  );
+  assert.equal(
+    getBidangLombaDisplay({ bidangLomba: 'Robotik & Teknologi', bidangLombaLainnya: '' }),
+    'Robotik & Teknologi'
+  );
+
+  // Deadline badge logic (H-3, Hari ini, Terlewat, Aman)
+  const refDate = new Date(2026, 11, 20); // 20 Des 2026
+  assert.equal(formatIsoDateIndo('2026-12-23'), '23 Desember 2026');
+  assert.deepEqual(getDeadlineBadgeInfo('2026-12-18', refDate), {
+    label: 'Terlewat 2 hari',
+    isUrgent: true,
+    isPast: true,
+    days: -2,
+  });
+  assert.deepEqual(getDeadlineBadgeInfo('2026-12-20', refDate), {
+    label: 'Hari ini!',
+    isUrgent: true,
+    isPast: false,
+    days: 0,
+  });
+  assert.deepEqual(getDeadlineBadgeInfo('2026-12-23', refDate), {
+    label: 'H-3 (Segera)',
+    isUrgent: true,
+    isPast: false,
+    days: 3,
+  });
+  assert.deepEqual(getDeadlineBadgeInfo('2026-12-30', refDate), {
+    label: '10 hari lagi',
+    isUrgent: false,
+    isPast: false,
+    days: 10,
+  });
+
+  // Share token regex matches Firestore security rules
+  const token = generateShareToken(28);
+  assert.match(token, /^[A-Za-z0-9_-]{20,64}$/);
+  assert.equal(
+    buildLombaShareUrl(token, 'https://eptsp.example.com/'),
+    `https://eptsp.example.com/?share=${token}`
+  );
+
+  // Exact WA message template
+  const waMsg = buildGuruWaMessage({
+    guruTujuan: 'Guru Mapel: Fisika (Budi)',
+    instansi: 'BEM UNHAS',
+    pengirim: 'Ahmad Fauzi',
+    perihal: 'Olimpiade Fisika Nasional 2027',
+    bidangLomba: 'Sains & Akademik',
+    tingkatLomba: 'Nasional',
+    batasPendaftaran: '2026-12-25',
+    instruksi: 'Siapkan 2 tim terbaik',
+    shareUrl: `https://eptsp.example.com/?share=${token}`,
+  });
+  assert.match(waMsg, /\*PEMBERITAHUAN DISPOSISI SURAT LOMBA - MAN 2 KOTA MAKASSAR\*/);
+  assert.match(waMsg, /Kepada Yth\.: Guru Mapel: Fisika \(Budi\)/);
+  assert.match(waMsg, /Instansi Penyelenggara: BEM UNHAS \(Kontak: Ahmad Fauzi\)/);
+  assert.match(waMsg, /Perihal\/Judul Lomba: Olimpiade Fisika Nasional 2027/);
+  assert.match(waMsg, /Bidang & Tingkat: Sains & Akademik \(Nasional\)/);
+  assert.match(waMsg, /Batas Pendaftaran: 25 Desember 2026/);
+  assert.match(waMsg, /Instruksi Waka Humas: Siapkan 2 tim terbaik/);
+  assert.match(waMsg, /Tautan Akses Surat & Lampiran: https:\/\/eptsp\.example\.com\/\?share=/);
+
+  // Merge live teacher confirmation into letter & effective status label
+  const merged = mergeLetterWithShare(
+    {
+      ...baseLetter,
+      kategoriSurat: 'Undangan/Proposal Lomba',
+      status: 'Diteruskan ke Guru (via WA)',
+      keputusanStatus: 'DISETUJUI',
+      shareToken: token,
+    },
+    {
+      token,
+      letterId: baseLetter.id,
+      noSurat: baseLetter.noSurat,
+      nomorMadrasah: '',
+      noSuratAsli: baseLetter.noSuratAsli,
+      tanggal: baseLetter.tanggal,
+      pengirim: baseLetter.pengirim,
+      instansi: 'BEM UNHAS',
+      kontak: baseLetter.kontak,
+      perihal: baseLetter.perihal,
+      kategoriSurat: 'Undangan/Proposal Lomba',
+      kategoriSuratLainnya: '',
+      bidangLomba: 'Sains & Akademik',
+      bidangLombaLainnya: '',
+      tingkatLomba: 'Nasional',
+      batasPendaftaran: '2026-12-25',
+      tujuan: 'Guru Mapel: Fisika',
+      disposisiOleh: 'Waka Humas',
+      disposisiCatatan: 'Siapkan tim',
+      disposisiWaktu: '27 Desember 2026, 09.00 WITA',
+      guruWa: '6281234567890',
+      guruWaSentAt: '27 Desember 2026, 09.10 WITA',
+      fileName: 'surat.pdf',
+      fileType: 'application/pdf',
+      guruStatus: 'Siap Menyiapkan Peserta',
+      guruAlasan: '',
+      guruKonfirmasiAt: '27 Desember 2026, 09.30 WITA',
+    }
+  );
+  assert.equal(merged.guruStatus, 'Siap Menyiapkan Peserta');
+  assert.equal(getEffectiveLombaStatusLabel(merged), 'Siap Menyiapkan Peserta');
+  assert.equal(getStatusRekapanSuratMasuk(merged).code, 'SELESAI');
+  assert.equal(getStatusRekapanSuratMasuk(merged).keterangan, 'Siap Menyiapkan Peserta');
+
+  // Status label for STATUS_DISPOSISI_LOMBA before WA is sent
+  const awaitingWa: IncomingLetter = {
+    ...baseLetter,
+    kategoriSurat: 'Undangan/Proposal Lomba',
+    status: 'Didisposisikan - Menunggu Tindak Lanjut Admin',
+    keputusanStatus: 'DISETUJUI',
+  };
+  assert.equal(
+    getStatusRekapanSuratMasuk(awaitingWa).keterangan,
+    'Didisposisikan - Menunggu Tindak Lanjut Admin'
+  );
+
+  // Month/year grouping helper
+  const key = getLetterMonthYearKey({ timestamp: new Date(2026, 11, 27).getTime(), tanggal: '27 Desember 2026' });
+  assert.equal(key, '2026-12');
+  assert.equal(formatMonthYearKeyLabel(key), 'Desember 2026');
+});
+
+test('Stage 2 Waka/KTU follow-up helpers classify roles, waiting queue, and direct completion', () => {
+  assert.equal(isWakaOrKtuRole('pejabat', 'Wakil Kepala Madrasah Humas'), true);
+  assert.equal(isWakaOrKtuRole('pejabat', 'Wakamad Kesiswaan'), true);
+  assert.equal(isWakaOrKtuRole('pejabat', 'Kepala Tata Usaha'), true);
+  assert.equal(isWakaOrKtuRole('pejabat', 'Kepala Madrasah'), false);
+  assert.equal(isWakaOrKtuRole('admin', 'Admin PTSP'), false);
+  assert.equal(isWakaOrKtuRole('pejabat', 'Staf Tata Usaha'), false);
+
+  assert.equal(isLetterWaitingAdminForward({ status: 'Menunggu Penerusan Admin PTSP' }), true);
+  assert.equal(
+    isLetterWaitingAdminForward({ status: 'Didisposisikan - Menunggu Tindak Lanjut Admin' }),
+    true
+  );
+  assert.equal(isLetterWaitingAdminForward({ status: 'Diteruskan Langsung (via WA)' }), false);
+  assert.equal(isLetterWaitingAdminForward({ status: 'Selesai' }), false);
+
+  const waitingAdmin: IncomingLetter = {
+    ...baseLetter,
+    status: 'Menunggu Penerusan Admin PTSP',
+    keputusanStatus: 'DISETUJUI',
+  };
+  assert.equal(getStatusRekapanSuratMasuk(waitingAdmin).code, 'PERLU_BALASAN');
+  assert.equal(getStatusRekapanSuratMasuk(waitingAdmin).keterangan, 'Menunggu Penerusan Admin PTSP');
+
+  const adminWa: IncomingLetter = {
+    ...baseLetter,
+    status: 'Diteruskan ke Guru (via WA)',
+    keputusanStatus: 'DISETUJUI',
+  };
+  assert.equal(getStatusRekapanSuratMasuk(adminWa).code, 'SELESAI');
+  assert.equal(getStatusRekapanSuratMasuk(adminWa).keterangan, 'Diteruskan via WA · Selesai');
+  assert.equal(getEffectiveLombaStatusLabel(adminWa), 'Sudah Diinfokan / Selesai');
+
+  const directWa: IncomingLetter = {
+    ...baseLetter,
+    status: 'Diteruskan Langsung (via WA)',
+    keputusanStatus: 'DISETUJUI',
+  };
+  assert.equal(getStatusRekapanSuratMasuk(directWa).code, 'SELESAI');
+  assert.equal(getStatusRekapanSuratMasuk(directWa).keterangan, 'Sudah Diinfokan / Selesai');
+  assert.equal(getEffectiveLombaStatusLabel(directWa), 'Sudah Diinfokan / Selesai');
+
+  const directDone: IncomingLetter = {
+    ...baseLetter,
+    status: 'Selesai',
+    keputusanStatus: 'DISETUJUI',
+    balasanAdminPesan: 'Sudah diinfokan langsung kepada Guru Mapel Matematika — Selesai.',
+  };
+  assert.equal(getStatusRekapanSuratMasuk(directDone).code, 'SELESAI');
+  assert.equal(getStatusRekapanSuratMasuk(directDone).keterangan, 'Sudah Diinfokan / Selesai');
+  assert.equal(getEffectiveLombaStatusLabel(directDone), 'Sudah Diinfokan / Selesai');
+});
+
+test('resolveDefaultWaTarget only auto-fills saved guruWa or matching non-leadership guru profile (never sender kontak or leaders)', () => {
+  const staff = [
+    { id: 'waka_humas', name: 'Wakil Kepala Madrasah Humas', role: 'pejabat' },
+    { id: 'guru_bio', name: 'Guru Mapel Biologi', role: 'pejabat' },
+  ];
+  const profiles = {
+    waka_humas: { noHp: '085211112222', namaLengkap: 'Ibu Humas' },
+    guru_bio: { noHp: '081344445555', namaLengkap: 'Pak Budi' },
+  };
+
+  // 1. Saved guruWa wins
+  assert.deepEqual(
+    resolveDefaultWaTarget(
+      { ...baseLetter, guruWa: '089988887777', tujuan: 'Wakil Kepala Madrasah Humas', kontak: '085240249539' },
+      staff,
+      profiles
+    ),
+    {
+      phone: '6289988887777',
+      raw: '089988887777',
+      source: 'guru',
+      label: 'Nomor WA pembina/guru tersimpan',
+    }
+  );
+
+  // 2. Matching non-leadership guru/pembina profile phone is allowed
+  assert.deepEqual(
+    resolveDefaultWaTarget(
+      { ...baseLetter, guruWa: '', tujuan: 'Guru Mapel: Biologi', kontak: '085240249539' },
+      staff,
+      profiles
+    ),
+    {
+      phone: '6281344445555',
+      raw: '081344445555',
+      source: 'profile',
+      label: 'Pak Budi',
+    }
+  );
+
+  // 3. Leadership target (Waka/KTU/Kamad) does NOT auto-fill own profile or sender kontak
+  assert.deepEqual(
+    resolveDefaultWaTarget(
+      { ...baseLetter, guruWa: '', tujuan: 'Wakil Kepala Madrasah Humas', kontak: '085240249539' },
+      staff,
+      profiles
+    ),
+    {
+      phone: '',
+      raw: '',
+      source: 'none',
+      label: '',
+    }
+  );
+
+  // 4. Empty when no saved guruWa and no matching guru profile (does NOT fall back to sender kontak)
+  assert.deepEqual(
+    resolveDefaultWaTarget(
+      { ...baseLetter, guruWa: '', tujuan: 'Pembina Klub Robotik', kontak: '085240249539' },
+      staff,
+      profiles
+    ),
+    {
+      phone: '',
+      raw: '',
+      source: 'none',
+      label: '',
+    }
+  );
+});
+
+test('buildUnifiedLetterTimeline includes every progress event without duplicating structured dispositions', () => {
+  const items = buildUnifiedLetterTimeline({
+    riwayat: [
+      {
+        oleh: 'Admin PTSP',
+        aksi: 'Admin PTSP meneruskan surat kepada Wakil Kepala Madrasah Humas untuk didisposisikan.',
+        ke: 'Wakil Kepala Madrasah Humas',
+        catatan: '',
+        tanggal: '27 Desember 2026, 21.34 WITA',
+      },
+      {
+        oleh: 'DEWI RAHMAH',
+        aksi: 'Teruskan ke Admin PTSP (Menunggu WA)',
+        ke: 'Guru Mapel: Fisika',
+        catatan: 'Mohon segera infokan',
+        tanggal: '27 Desember 2026, 21.40 WITA',
+      },
+      {
+        oleh: 'Admin PTSP',
+        aksi: 'Diteruskan ke Guru (via WA)',
+        ke: 'Guru Mapel: Fisika',
+        catatan: 'WA: 6281234567890 — Otomatis Selesai',
+        tanggal: '27 Desember 2026, 21.45 WITA',
+      },
+      {
+        oleh: 'DEWI RAHMAH',
+        aksi: 'Diteruskan Langsung (via WA)',
+        ke: 'Wakil Kepala Madrasah Humas',
+        catatan: 'WA: 6285240249539 — Otomatis Selesai',
+        tanggal: '27 Desember 2026, 21.50 WITA',
+      },
+    ],
+    entries: [
+      {
+        namaLengkap: 'DEWI RAHMAH',
+        jabatan: 'Wakil Kepala Madrasah Humas',
+        tujuan: 'Guru Mapel: Fisika',
+        catatan: 'Mohon segera infokan',
+        waktu: '27 Desember 2026, 21.40 WITA',
+        timestamp: 1000,
+      },
+    ],
+    guruStatus: 'Siap Menyiapkan Peserta',
+    guruAlasan: 'Tim siap',
+    guruKonfirmasiAt: '27 Desember 2026, 22.00 WITA',
+  });
+
+  assert.equal(items.length, 5);
+  assert.deepEqual(
+    items.map((i) => i.kind),
+    ['forward', 'teruskan_admin', 'wa_admin', 'wa_direct', 'guru_confirm']
+  );
+  assert.match(items[1].body, /Wakil Kepala Madrasah Humas meneruskan kepada Guru Mapel: Fisika melalui Admin PTSP untuk diinfokan via WA/);
+  assert.match(items[2].body, /6281234567890/);
+  assert.match(items[3].body, /Wakil Kepala Madrasah Humas meneruskan surat langsung via WA ke 6285240249539/);
+  assert.doesNotMatch(items[3].body, /DEWI RAHMAH/);
+  assert.match(items[4].badge, /Siap Menyiapkan Peserta/);
+});
+
+test('isDownloadableKeluarJenis allows all outgoing letters except Penelitian, PPL, and Legalisasi', () => {
+  for (const jenis of BUILTIN_JENIS_SURAT) {
+    if (
+      jenis === 'Surat Keterangan Telah Melakukan Penelitian' ||
+      jenis === 'Surat Keterangan Telah Melakukan PPL'
+    ) {
+      assert.equal(isDownloadableKeluarJenis(jenis), false, `${jenis} must not be downloadable`);
+    } else {
+      assert.equal(isDownloadableKeluarJenis(jenis), true, `${jenis} must be downloadable`);
+    }
+  }
+  assert.equal(isDownloadableKeluarJenis('Surat Keterangan Berkelakuan Baik'), true);
+  assert.equal(isDownloadableKeluarJenis('Legalisasi Ijazah / Rapor'), false);
+  assert.equal(isDownloadableKeluarJenis('Legalisir Ijazah'), false);
+  assert.equal(isDownloadableKeluarJenis(''), false);
+
+  assert.equal(
+    isRequestEffectivelyDone({
+      jenis: 'Surat Keterangan Aktif Siswa',
+      status: 'Sudah Dicetak',
+      hasilSuratData: 'data:application/pdf;base64,abc',
+    }),
+    true
+  );
+  assert.equal(
+    isRequestEffectivelyDone({
+      jenis: 'Surat Keterangan Aktif Siswa',
+      status: 'Sudah Dicetak',
+      hasilSuratData: '',
+    }),
+    false
+  );
+  assert.equal(
+    isRequestEffectivelyDone({
+      jenis: 'Surat Keterangan Telah Melakukan Penelitian',
+      status: 'Sudah Dicetak',
+      hasilSuratData: 'data:application/pdf;base64,abc',
+    }),
+    false
+  );
+});
+
+test('normalizeTindakLanjutSpelling corrects missing j typo to Tindaklanjuti', () => {
+  assert.equal(normalizeTindakLanjutSpelling('Tindak lanuti'), 'Tindaklanjuti');
+  assert.equal(normalizeTindakLanjutSpelling('tindak lanuti'), 'tindaklanjuti');
+  assert.equal(normalizeTindakLanjutSpelling('tindaklanuti'), 'tindaklanjuti');
+  assert.equal(normalizeTindakLanjutSpelling('ditindaklanuti'), 'ditindaklanjuti');
+  assert.equal(
+    normalizeTindakLanjutSpelling('Selesai diproses dan ditindaklanjuti.'),
+    'Selesai diproses dan ditindaklanjuti.'
+  );
+});
+
+

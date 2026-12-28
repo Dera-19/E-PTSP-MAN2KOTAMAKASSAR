@@ -15,12 +15,18 @@ import {
   X,
 } from 'lucide-react';
 import {
+  BIDANG_LOMBA_OPTIONS,
   DEFAULT_TUJUAN_DISPOSISI,
+  FIELD_LIMITS,
+  GURU_MAPEL_SUGGESTIONS,
   IncomingLetter,
   KODE_KATEGORI_DEFAULT,
   LetterRequest,
+  PEMBINA_KLUB_SUGGESTIONS,
+  PEMBINA_ORGANISASI_SUGGESTIONS,
   RekapanFilter,
   StaffMember,
+  TINGKAT_LOMBA_OPTIONS,
 } from '../types';
 import { dataUrlToBlob, downloadDataUrl } from '../lib/documentExport';
 import { PdfCanvasViewer } from './PdfCanvasViewer';
@@ -35,12 +41,16 @@ import {
   PETUNJUK_RIGHT_LIST,
 } from '../lib/disposisiPdf';
 import {
+  DispositionTargetCategory,
+  formatDispositionTarget,
   formatNomorSuratLengkap,
   getKodeKategoriPrefix,
   getStatusRekapanSuratMasuk,
   getWaLast4,
   hasAtasanAcc,
+  isDispositionAuthorized,
   isLegalisasiJenis,
+  isSuratLomba,
 } from '../lib/letterLogic';
 
 // ==================== CONFIRMATION MODAL ====================
@@ -278,10 +288,10 @@ export function DocPreviewModal({
                   </p>
                 </div>
                 <span className="text-[11px] font-semibold text-slate-500 tabular-nums">
-                  {(letter.riwayat_disposisi || []).length} log tercatat
+                  {(letter.riwayat_disposisi || []).length} disposisi
                 </span>
               </div>
-              <RiwayatDisposisiTimeline entries={letter.riwayat_disposisi} compact />
+              <RiwayatDisposisiTimeline entries={letter.riwayat_disposisi} riwayat={letter.riwayat} compact />
             </div>
           )}
         </div>
@@ -300,13 +310,29 @@ export function DocPreviewModal({
 }
 
 // ==================== TINDAK LANJUT MODAL ====================
-export type TindakLanjutAction = 'DISPOSISI' | 'BALAS_SELESAI' | 'ACC' | 'TOLAK';
+export type TindakLanjutAction =
+  | 'TERUSKAN'
+  | 'DISPOSISI'
+  | 'TERUSKAN_ADMIN'
+  | 'SELESAI_LANGSUNG'
+  | 'BALAS_SELESAI'
+  | 'ACC'
+  | 'TOLAK';
+
+export interface TindakLanjutMeta {
+  instansi: string;
+  bidangLomba: string;
+  bidangLombaLainnya: string;
+  tingkatLomba: string;
+  batasPendaftaran: string;
+}
 
 export function TindakLanjutModal({
   letter,
   presetAction,
   isAdmin,
   canDispose,
+  isWakaOrKtu = false,
   staffList,
   currentStaffEmail,
   onClose,
@@ -316,21 +342,39 @@ export function TindakLanjutModal({
   presetAction: TindakLanjutAction | '';
   isAdmin: boolean;
   canDispose: boolean;
+  isWakaOrKtu?: boolean;
   staffList: StaffMember[];
   currentStaffEmail: string;
   onClose: () => void;
-  onSave: (aksi: TindakLanjutAction, tujuan: string, catatan: string) => Promise<void>;
+  onSave: (
+    aksi: TindakLanjutAction,
+    tujuan: string,
+    catatan: string,
+    meta?: TindakLanjutMeta
+  ) => Promise<void>;
 }) {
   const [aksi, setAksi] = useState<TindakLanjutAction | ''>(presetAction);
+  const [targetCategory, setTargetCategory] = useState<DispositionTargetCategory>('pejabat');
   const [tujuan, setTujuan] = useState('');
+  const [customTujuan, setCustomTujuan] = useState('');
   const [catatan, setCatatan] = useState('');
+  const [instansiDraft, setInstansiDraft] = useState('');
+  const [bidangDraft, setBidangDraft] = useState('');
+  const [bidangLainnyaDraft, setBidangLainnyaDraft] = useState('');
+  const [tingkatDraft, setTingkatDraft] = useState('');
+  const [batasDraft, setBatasDraft] = useState('');
   const [saving, setSaving] = useState(false);
 
   const tujuanOptions = useMemo(() => {
     const result: string[] = [...DEFAULT_TUJUAN_DISPOSISI];
     const seen = new Set(result.map((v) => v.toLowerCase()));
     staffList
-      .filter((s) => s.role === 'pejabat' && s.email.toLowerCase() !== currentStaffEmail.toLowerCase())
+      .filter(
+        (s) =>
+          s.role === 'pejabat' &&
+          s.email.toLowerCase() !== currentStaffEmail.toLowerCase() &&
+          isDispositionAuthorized('pejabat', s.name)
+      )
       .forEach((s) => {
         const clean = s.name.trim();
         if (clean && !seen.has(clean.toLowerCase())) {
@@ -341,23 +385,117 @@ export function TindakLanjutModal({
     return result;
   }, [staffList, currentStaffEmail]);
 
+  const registeredCustomSuggestions = useMemo(() => {
+    const names = staffList
+      .filter(
+        (s) =>
+          s.role === 'pejabat' &&
+          s.email.toLowerCase() !== currentStaffEmail.toLowerCase() &&
+          !isDispositionAuthorized('pejabat', s.name)
+      )
+      .map((s) => s.name.trim())
+      .filter(Boolean);
+    if (targetCategory === 'organisasi') {
+      return Array.from(
+        new Set([...PEMBINA_ORGANISASI_SUGGESTIONS, ...names.filter((n) => /pembina|osis|pmr|pramuka|rohis|paskibra|pik/i.test(n))])
+      );
+    }
+    if (targetCategory === 'klub') {
+      return Array.from(
+        new Set([...PEMBINA_KLUB_SUGGESTIONS, ...names.filter((n) => /klub|club|kir|ekskul|pembina/i.test(n))])
+      );
+    }
+    if (targetCategory === 'guru') {
+      return Array.from(
+        new Set([...GURU_MAPEL_SUGGESTIONS, ...names.filter((n) => /guru|mapel|wali/i.test(n))])
+      );
+    }
+    return [];
+  }, [staffList, currentStaffEmail, targetCategory]);
+
   useEffect(() => {
     if (!letter) return;
-    const safePreset = presetAction === 'DISPOSISI' && !canDispose ? '' : presetAction;
+    let safePreset = presetAction;
+    if (
+      isAdmin &&
+      (safePreset === 'DISPOSISI' ||
+        safePreset === 'ACC' ||
+        safePreset === 'TERUSKAN_ADMIN' ||
+        safePreset === 'SELESAI_LANGSUNG')
+    ) {
+      safePreset = 'TERUSKAN';
+    } else if (!isAdmin && (safePreset === 'TERUSKAN' || safePreset === 'BALAS_SELESAI')) {
+      safePreset = '';
+    } else if (safePreset === 'DISPOSISI' && !canDispose) {
+      safePreset = '';
+    } else if (
+      (safePreset === 'TERUSKAN_ADMIN' || safePreset === 'SELESAI_LANGSUNG') &&
+      !isWakaOrKtu
+    ) {
+      safePreset = canDispose ? 'DISPOSISI' : '';
+    }
+    const lomba = isSuratLomba(letter);
     setAksi(safePreset);
-    setCatatan(safePreset === 'BALAS_SELESAI' ? 'Selesai diproses dan ditindaklanjuti.' : '');
+    setTargetCategory(
+      safePreset === 'TERUSKAN_ADMIN' || (lomba && !isAdmin) ? 'guru' : 'pejabat'
+    );
+    setCustomTujuan('');
+    setCatatan(
+      safePreset === 'BALAS_SELESAI'
+        ? 'Selesai diproses dan ditindaklanjuti.'
+        : safePreset === 'SELESAI_LANGSUNG'
+          ? 'Sudah diinfokan langsung kepada tujuan — Selesai.'
+          : ''
+    );
     setTujuan(tujuanOptions[0] || 'Kepala Madrasah');
-  }, [letter, presetAction, tujuanOptions, canDispose]);
+    setInstansiDraft(letter.instansi || '');
+    setBidangDraft(letter.bidangLomba || '');
+    setBidangLainnyaDraft(letter.bidangLombaLainnya || '');
+    setTingkatDraft(letter.tingkatLomba || '');
+    setBatasDraft(letter.batasPendaftaran || '');
+  }, [letter, presetAction, tujuanOptions, canDispose, isAdmin, isWakaOrKtu]);
 
   if (!letter) return null;
 
+  const isLomba = isSuratLomba(letter);
+  const needsTargetAndMeta = aksi === 'DISPOSISI' || aksi === 'TERUSKAN_ADMIN';
+  const isNoteOptional = aksi === 'TERUSKAN';
+  const isCustomTarget = needsTargetAndMeta && targetCategory !== 'pejabat';
+  const resolvedTujuan = isCustomTarget
+    ? formatDispositionTarget(targetCategory, customTujuan)
+    : tujuan;
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!aksi || !catatan.trim()) return;
-    if (aksi === 'DISPOSISI' && !canDispose) return;
+    if (!aksi) return;
+    if (!isNoteOptional && !catatan.trim()) return;
+    if (aksi === 'TERUSKAN' && (!isAdmin || !tujuan)) return;
+    if ((aksi === 'DISPOSISI' || aksi === 'TERUSKAN_ADMIN') && (!canDispose || !resolvedTujuan)) return;
+    if (aksi === 'SELESAI_LANGSUNG' && !isWakaOrKtu) return;
+    if (aksi === 'ACC' && !canDispose) return;
+    if (
+      isLomba &&
+      needsTargetAndMeta &&
+      bidangDraft === 'Lainnya' &&
+      !bidangLainnyaDraft.trim()
+    ) {
+      return;
+    }
     setSaving(true);
     try {
-      await onSave(aksi, tujuan, catatan.trim());
+      const meta: TindakLanjutMeta | undefined =
+        isLomba && needsTargetAndMeta
+          ? {
+              instansi: instansiDraft.trim(),
+              bidangLomba: bidangDraft,
+              bidangLombaLainnya: bidangDraft === 'Lainnya' ? bidangLainnyaDraft.trim() : '',
+              tingkatLomba: tingkatDraft,
+              batasPendaftaran: batasDraft,
+            }
+          : undefined;
+      await onSave(aksi, resolvedTujuan, catatan.trim(), meta);
+    } catch {
+      // Error feedback is already displayed via toast in App.tsx
     } finally {
       setSaving(false);
     }
@@ -370,7 +508,7 @@ export function TindakLanjutModal({
       aria-labelledby="tl-title"
       className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4"
     >
-      <div className="bg-white rounded-3xl shadow-2xl max-w-md w-full p-6 border border-slate-200">
+      <div className="bg-white rounded-3xl shadow-2xl max-w-lg w-full max-h-[92vh] overflow-y-auto p-6 border border-slate-200">
         <div className="flex justify-between items-center mb-4 pb-3 border-b border-slate-100">
           <h2 id="tl-title" className="text-lg font-bold text-slate-900">
             Tindak Lanjut Surat
@@ -406,35 +544,241 @@ export function TindakLanjutModal({
                 if (next === 'BALAS_SELESAI' && !catatan) {
                   setCatatan('Selesai diproses dan ditindaklanjuti.');
                 }
+                if (next === 'SELESAI_LANGSUNG' && !catatan) {
+                  setCatatan('Sudah diinfokan langsung kepada tujuan — Selesai.');
+                }
+                if (next === 'TERUSKAN_ADMIN') {
+                  setTargetCategory('guru');
+                } else if (next === 'DISPOSISI' && isLomba && !isAdmin) {
+                  setTargetCategory('guru');
+                }
               }}
               className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
             >
               <option value="">-- Pilih Aksi --</option>
               {isAdmin ? (
                 <>
-                  <option value="ACC">Setujui / ACC Surat</option>
-                  <option value="DISPOSISI">ACC &amp; Teruskan ke Pejabat Lain</option>
+                  <option value="TERUSKAN">Teruskan Surat (Untuk Didisposisikan)</option>
                   <option value="BALAS_SELESAI">Balas Admin (Tandai Selesai)</option>
                   <option value="TOLAK">Tolak / Kembalikan Surat</option>
+                </>
+              ) : isWakaOrKtu ? (
+                <>
+                  <option value="TERUSKAN_ADMIN">
+                    Opsi A — Teruskan ke Admin PTSP (Untuk Diinfokan via WA)
+                  </option>
+                  <option value="SELESAI_LANGSUNG">
+                    Opsi B — Tandai Sudah Diinfokan / Selesai
+                  </option>
+                  <option value="DISPOSISI">Disposisikan Langsung (Pejabat / Pembina / Guru)</option>
+                  <option value="TOLAK">Tolak Surat</option>
                 </>
               ) : canDispose ? (
                 <>
                   <option value="ACC">Setujui / ACC Surat</option>
-                  <option value="DISPOSISI">ACC &amp; Teruskan ke Pejabat Lain</option>
+                  <option value="DISPOSISI">ACC &amp; Teruskan / Disposisikan</option>
                   <option value="TOLAK">Tolak Surat</option>
                 </>
               ) : (
                 <option value="" disabled>
-                  Hanya Admin / Kepala / Wakil Kepala Madrasah
+                  Hanya Kepala Madrasah / Kepala Tata Usaha / Wakil Kepala Madrasah
                 </option>
               )}
             </select>
           </div>
 
-          {aksi === 'DISPOSISI' && (
+          {isAdmin && aksi === 'TERUSKAN' && (
+            <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 leading-relaxed">
+              Admin PTSP hanya meneruskan surat kepada penerima terpilih (Kepala Madrasah, Kepala Tata Usaha, atau Wakil Kepala Madrasah) untuk didisposisikan.
+            </div>
+          )}
+
+          {aksi === 'TERUSKAN_ADMIN' && (
+            <div className="p-3 rounded-xl bg-indigo-50 border border-indigo-200 text-xs text-indigo-900 leading-relaxed">
+              Status surat akan berubah menjadi <strong>Menunggu Penerusan Admin PTSP</strong> dan memicu notifikasi suara di panel Admin PTSP agar admin segera mengirimkan pesan WA beserta tautan dokumennya.
+            </div>
+          )}
+
+          {aksi === 'SELESAI_LANGSUNG' && (
+            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-950 leading-relaxed">
+              Surat akan langsung tercatat <strong>Sudah Diinfokan / Selesai</strong> di linimasa riwayat dan tabel Rekap Surat Lomba <strong>tanpa masuk ke antrean tugas Admin PTSP</strong>.
+            </div>
+          )}
+
+          {needsTargetAndMeta && (
+            <div className="space-y-3">
+              {isLomba && (
+                <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 space-y-2.5">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-900">
+                    Data Undangan / Proposal Lomba (Dapat Disunting)
+                  </div>
+                  <div>
+                    <label htmlFor="tl-lomba-instansi" className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Nama Instansi/Lembaga
+                    </label>
+                    <input
+                      id="tl-lomba-instansi"
+                      type="text"
+                      maxLength={FIELD_LIMITS.instansi}
+                      value={instansiDraft}
+                      onChange={(e) => setInstansiDraft(e.target.value)}
+                      placeholder="Cth: Kemenag Kota Makassar / BEM UNHAS"
+                      className="w-full px-3 py-2 field-input rounded-xl text-xs bg-white"
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label htmlFor="tl-lomba-bidang" className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Bidang Lomba
+                      </label>
+                      <select
+                        id="tl-lomba-bidang"
+                        value={bidangDraft}
+                        onChange={(e) => {
+                          setBidangDraft(e.target.value);
+                          if (e.target.value !== 'Lainnya') setBidangLainnyaDraft('');
+                        }}
+                        className="w-full px-3 py-2 field-input rounded-xl text-xs bg-white"
+                      >
+                        <option value="">-- Pilih Bidang --</option>
+                        {BIDANG_LOMBA_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label htmlFor="tl-lomba-tingkat" className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Tingkat Lomba
+                      </label>
+                      <select
+                        id="tl-lomba-tingkat"
+                        value={tingkatDraft}
+                        onChange={(e) => setTingkatDraft(e.target.value)}
+                        className="w-full px-3 py-2 field-input rounded-xl text-xs bg-white"
+                      >
+                        <option value="">-- Pilih Tingkat --</option>
+                        {TINGKAT_LOMBA_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>
+                            {opt}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+                  {bidangDraft === 'Lainnya' && (
+                    <div>
+                      <label htmlFor="tl-lomba-bidang-lain" className="block text-[11px] font-bold text-slate-700 mb-1">
+                        Sebutkan Bidang Lomba <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="tl-lomba-bidang-lain"
+                        type="text"
+                        required
+                        maxLength={FIELD_LIMITS.bidangLombaLainnya}
+                        value={bidangLainnyaDraft}
+                        onChange={(e) => setBidangLainnyaDraft(e.target.value)}
+                        placeholder="Tuliskan bidang lomba secara spesifik..."
+                        className="w-full px-3 py-2 field-input rounded-xl text-xs bg-white"
+                      />
+                    </div>
+                  )}
+                  <div>
+                    <label htmlFor="tl-lomba-batas" className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Batas Waktu Pendaftaran
+                    </label>
+                    <input
+                      id="tl-lomba-batas"
+                      type="date"
+                      value={batasDraft}
+                      onChange={(e) => setBatasDraft(e.target.value)}
+                      className="w-full px-3 py-2 field-input rounded-xl text-xs bg-white"
+                    />
+                  </div>
+                </div>
+              )}
+
+              <div>
+                <label htmlFor="tl-target-cat" className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Tujuan Disposisi <span className="text-rose-600">*</span>
+                </label>
+                <select
+                  id="tl-target-cat"
+                  value={targetCategory}
+                  onChange={(e) => {
+                    setTargetCategory(e.target.value as DispositionTargetCategory);
+                    setCustomTujuan('');
+                  }}
+                  className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
+                >
+                  <option value="guru">Guru Mata Pelajaran / Pembina / Staf</option>
+                  <option value="organisasi">Pembina Organisasi (OSIS, Pramuka, PMR, dll.)</option>
+                  <option value="klub">Pembina Klub (Sains, Olahraga, Bahasa, dll.)</option>
+                  <option value="pejabat">Pimpinan / Wakamad / Kepala TU</option>
+                </select>
+              </div>
+
+              {targetCategory === 'pejabat' ? (
+                <div>
+                  <label htmlFor="tl-tujuan-select" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Teruskan Ke <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    id="tl-tujuan-select"
+                    required
+                    value={tujuan}
+                    onChange={(e) => setTujuan(e.target.value)}
+                    className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
+                  >
+                    {tujuanOptions.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              ) : (
+                <div>
+                  <label htmlFor="tl-custom-tujuan" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    {targetCategory === 'organisasi'
+                      ? 'Nama Pembina / Organisasi'
+                      : targetCategory === 'klub'
+                        ? 'Nama Pembina / Klub'
+                        : 'Guru Mapel / Nama Guru'}{' '}
+                    <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="tl-custom-tujuan"
+                    type="text"
+                    required
+                    maxLength={80}
+                    list="tl-custom-suggestions"
+                    value={customTujuan}
+                    onChange={(e) => setCustomTujuan(e.target.value)}
+                    placeholder={
+                      targetCategory === 'organisasi'
+                        ? 'Cth: Pembina OSIS / Pembina PMR'
+                        : targetCategory === 'klub'
+                          ? 'Cth: Pembina Klub Sains / Olahraga'
+                          : 'Cth: Guru Mapel Matematika (Nama Guru)'
+                    }
+                    className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
+                  />
+                  <datalist id="tl-custom-suggestions">
+                    {registeredCustomSuggestions.map((item) => (
+                      <option key={item} value={item} />
+                    ))}
+                  </datalist>
+                </div>
+              )}
+            </div>
+          )}
+
+          {aksi === 'TERUSKAN' && (
             <div>
               <label htmlFor="tl-tujuan-select" className="block text-xs font-bold text-slate-700 mb-1.5">
-                Teruskan Ke <span className="text-rose-600">*</span>
+                Penerima Surat (Untuk Didisposisikan) <span className="text-rose-600">*</span>
               </label>
               <select
                 id="tl-tujuan-select"
@@ -448,26 +792,39 @@ export function TindakLanjutModal({
                     {opt}
                   </option>
                 ))}
-                {isAdmin && <option value="Admin TU">Admin TU</option>}
               </select>
             </div>
           )}
 
           <div>
             <label htmlFor="tl-catatan-input" className="block text-xs font-bold text-slate-700 mb-1.5">
-              {aksi === 'BALAS_SELESAI'
-                ? 'Balasan Admin (Wajib memuat kata "Selesai")'
-                : 'Catatan / Instruksi / Balasan'}{' '}
-              <span className="text-rose-600">*</span>
+              {aksi === 'TERUSKAN'
+                ? 'Catatan Pengantar (Opsional)'
+                : aksi === 'TERUSKAN_ADMIN'
+                  ? 'Arahan Lanjutan untuk Guru / Admin PTSP'
+                  : aksi === 'SELESAI_LANGSUNG'
+                    ? 'Catatan Penyelesaian / Koordinasi Langsung'
+                    : aksi === 'BALAS_SELESAI'
+                      ? 'Balasan Admin (Wajib memuat kata "Selesai")'
+                      : 'Catatan / Instruksi / Balasan'}{' '}
+              {!isNoteOptional && <span className="text-rose-600">*</span>}
             </label>
             <textarea
               id="tl-catatan-input"
               rows={3}
-              required
+              required={!isNoteOptional}
               maxLength={500}
               value={catatan}
               onChange={(e) => setCatatan(e.target.value)}
-              placeholder="Tulis alasan terima, tolak, instruksi, atau balasan 'Selesai'..."
+              placeholder={
+                aksi === 'TERUSKAN'
+                  ? 'Tambahkan catatan pengantar singkat jika perlu...'
+                  : aksi === 'TERUSKAN_ADMIN'
+                    ? 'Tuliskan arahan lanjutan agar Admin PTSP segera meneruskan ke WhatsApp guru tujuan...'
+                    : aksi === 'SELESAI_LANGSUNG'
+                      ? 'Contoh: Sudah diinfokan langsung kepada Guru Mapel / Pembina — Selesai.'
+                      : "Tulis alasan terima, tolak, instruksi, atau balasan 'Selesai'..."
+              }
               className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm"
             />
           </div>
@@ -483,9 +840,19 @@ export function TindakLanjutModal({
             <button
               type="submit"
               disabled={saving || (!isAdmin && !canDispose)}
-              className="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white text-xs font-bold rounded-xl cursor-pointer"
+              className={`px-5 py-2.5 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-60 ${
+                aksi === 'TERUSKAN_ADMIN'
+                  ? 'bg-indigo-600 hover:bg-indigo-700'
+                  : 'bg-emerald-600 hover:bg-emerald-700'
+              }`}
             >
-              {saving ? 'Menyimpan...' : 'Simpan Tindak Lanjut'}
+              {saving
+                ? 'Menyimpan...'
+                : aksi === 'TERUSKAN_ADMIN'
+                  ? 'Teruskan ke Admin PTSP'
+                  : aksi === 'SELESAI_LANGSUNG'
+                    ? 'Tandai Sudah Diinfokan / Selesai'
+                    : 'Simpan Tindak Lanjut'}
             </button>
           </div>
         </form>
@@ -919,7 +1286,7 @@ export function LembarDisposisiModal({
               {isReadOnly ? 'Lihat Lembar Disposisi' : 'Lembar Disposisi'}
             </h2>
             <p className="text-xs text-emerald-100/80 font-mono mt-0.5">
-              No. Agenda: {letter.nomorMadrasah || letter.noSurat} · {letter.pengirim}
+              No. Agenda: {letter.nomorMadrasah || 'Belum Bernomor'} · {letter.pengirim}
             </p>
           </div>
           <button
@@ -948,7 +1315,7 @@ export function LembarDisposisiModal({
             <div className="flex items-start gap-2 rounded-2xl bg-amber-50 border border-amber-200 px-4 py-2.5 text-amber-900">
               <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
               <span>
-                Mode lihat saja. Anda dapat meninjau isi lembar disposisi yang disimpan Kepala Madrasah/Admin dan mengunduhnya sebagai PDF.
+                Mode lihat saja. Anda dapat meninjau isi lembar disposisi yang disimpan Kepala Madrasah dan mengunduhnya sebagai PDF.
               </span>
             </div>
           )}

@@ -465,7 +465,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
               className="w-full px-4 py-2.5 border border-emerald-300 rounded-xl text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
             >
               <option value="">-- Pilih Jenis Surat --</option>
-              {BUILTIN_JENIS_SURAT.slice(0, -1).map((name) => (
+              {BUILTIN_JENIS_SURAT.map((name) => (
                 <option key={name} value={name}>
                   {name}
                 </option>
@@ -475,7 +475,6 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                   {tpl.nama}
                 </option>
               ))}
-              <option value="Lainnya">Lainnya</option>
             </select>
           </div>
 

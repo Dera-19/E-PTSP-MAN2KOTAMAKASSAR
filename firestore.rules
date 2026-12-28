@@ -52,14 +52,15 @@ service cloud.firestore {
 
     function isKepalaMadrasah() {
       return isPejabat()
-        && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*kepala[ ]+madrasah.*')
-        && !get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*(wakil[ ]+kepala|wakamad|tata[ ]+usaha).*');
+        && get(staffDocPath(request.auth.token.email)).data.name is string
+        && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('(?s).*kepala\\s+madrasah.*')
+        && !get(staffDocPath(request.auth.token.email)).data.name.lower().matches('(?s).*(wakil\\s+kepala|wakamad|tata\\s+usaha|\\bwaka\\b|\\bktu\\b).*');
     }
 
     function isDispositionLeader() {
       return isPejabat()
-        && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*(kepala[ ]+madrasah|wakil[ ]+kepala|wakamad).*')
-        && !get(staffDocPath(request.auth.token.email)).data.name.lower().matches('.*tata[ ]+usaha.*');
+        && get(staffDocPath(request.auth.token.email)).data.name is string
+        && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('(?s).*(kepala\\s+madrasah|wakil\\s+kepala|wakamad|\\bwaka\\b|kepala\\s+tata\\s+usaha|\\bktu\\b).*');
     }
 
     function isStaff() {
@@ -133,7 +134,7 @@ service cloud.firestore {
           arr[0] is map
           && arr[0].keys().hasOnly(['oleh', 'aksi', 'ke', 'catatan', 'tanggal'])
           && arr[0].oleh is string && arr[0].oleh.size() <= 100
-          && arr[0].aksi is string && arr[0].aksi.size() <= 100
+          && arr[0].aksi is string && arr[0].aksi.size() <= 180
           && arr[0].ke is string && arr[0].ke.size() <= 100
           && arr[0].catatan is string && arr[0].catatan.size() <= 500
           && arr[0].tanggal is string && arr[0].tanggal.size() <= 40
@@ -212,8 +213,62 @@ service cloud.firestore {
         && (!('kodeKlasifikasi' in data) || isOptString(data.kodeKlasifikasi, 30))
         && (!('bulanTahun' in data) || isOptString(data.bulanTahun, 12))
         && (!('nomorMadrasah' in data) || isOptString(data.nomorMadrasah, 64))
+        && (!('instansi' in data) || isOptString(data.instansi, 160))
+        && (!('kategoriSurat' in data) || isOptString(data.kategoriSurat, 80))
+        && (!('kategoriSuratLainnya' in data) || isOptString(data.kategoriSuratLainnya, 150))
+        && (!('bidangLomba' in data) || isOptString(data.bidangLomba, 80))
+        && (!('bidangLombaLainnya' in data) || isOptString(data.bidangLombaLainnya, 150))
+        && (!('tingkatLomba' in data) || isOptString(data.tingkatLomba, 40))
+        && (!('batasPendaftaran' in data) || isOptString(data.batasPendaftaran, 20))
+        && (!('guruWa' in data) || isOptString(data.guruWa, 30))
+        && (!('guruWaSentAt' in data) || isOptString(data.guruWaSentAt, 40))
+        && (!('shareToken' in data) || isOptString(data.shareToken, 64))
+        && (!('guruStatus' in data) || data.guruStatus in ['', 'Diterima', 'Siap Menyiapkan Peserta', 'Sedang Koordinasi', 'Tidak Dapat Mengikuti'])
+        && (!('guruAlasan' in data) || isOptString(data.guruAlasan, 500))
+        && (!('guruKonfirmasiAt' in data) || isOptString(data.guruKonfirmasiAt, 40))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
+    }
+
+    function isValidLetterUpdate(data, affected) {
+      return (!('noSurat' in affected) || isReqString(data.noSurat, 1, 64))
+        && (!('noUrut' in affected) || isOptString(data.noUrut, 12))
+        && (!('kodeKlasifikasi' in affected) || isOptString(data.kodeKlasifikasi, 30))
+        && (!('bulanTahun' in affected) || isOptString(data.bulanTahun, 12))
+        && (!('nomorMadrasah' in affected) || isOptString(data.nomorMadrasah, 64))
+        && (!('tujuan' in affected) || isReqString(data.tujuan, 2, 100))
+        && (!('status' in affected) || isReqString(data.status, 2, 140))
+        && (!('keputusanStatus' in affected) || data.keputusanStatus in ['NONE', 'DISETUJUI', 'DITOLAK'])
+        && (!('keputusanOleh' in affected) || isOptString(data.keputusanOleh, 100))
+        && (!('keputusanTanggal' in affected) || isOptString(data.keputusanTanggal, 40))
+        && (!('keputusanCatatan' in affected) || isOptString(data.keputusanCatatan, 500))
+        && (!('balasanAdminOleh' in affected) || isOptString(data.balasanAdminOleh, 100))
+        && (!('balasanAdminPesan' in affected) || isOptString(data.balasanAdminPesan, 500))
+        && (!('balasanAdminTanggal' in affected) || isOptString(data.balasanAdminTanggal, 40))
+        && (!('instansi' in affected) || isOptString(data.instansi, 160))
+        && (!('kategoriSurat' in affected) || isOptString(data.kategoriSurat, 80))
+        && (!('kategoriSuratLainnya' in affected) || isOptString(data.kategoriSuratLainnya, 150))
+        && (!('bidangLomba' in affected) || isOptString(data.bidangLomba, 80))
+        && (!('bidangLombaLainnya' in affected) || isOptString(data.bidangLombaLainnya, 150))
+        && (!('tingkatLomba' in affected) || isOptString(data.tingkatLomba, 40))
+        && (!('batasPendaftaran' in affected) || isOptString(data.batasPendaftaran, 20))
+        && (!('guruWa' in affected) || isOptString(data.guruWa, 30))
+        && (!('guruWaSentAt' in affected) || isOptString(data.guruWaSentAt, 40))
+        && (!('shareToken' in affected) || isOptString(data.shareToken, 64))
+        && (!('guruStatus' in affected) || data.guruStatus in ['', 'Diterima', 'Siap Menyiapkan Peserta', 'Sedang Koordinasi', 'Tidak Dapat Mengikuti'])
+        && (!('guruAlasan' in affected) || isOptString(data.guruAlasan, 500))
+        && (!('guruKonfirmasiAt' in affected) || isOptString(data.guruKonfirmasiAt, 40))
+        && (!('riwayat' in affected) || isValidRiwayat(data.riwayat))
+        && (!('riwayat_disposisi' in affected) || isValidRiwayatDisposisi(data.riwayat_disposisi))
+        && (!('lembarDisposisi' in affected) || isValidLembarDisposisi(data.lembarDisposisi))
+        && data.updatedAt == request.time;
+    }
+
+    function isLetterReadyForLeader(prev) {
+      return prev.keputusanStatus == 'DISETUJUI'
+        || !(prev.tujuan is string && prev.tujuan.lower().matches('^[\\s]*admin[\\s]+tu[\\s]*$'))
+        || ('lembarDisposisi' in prev)
+        || ('riwayat_disposisi' in prev && prev.riwayat_disposisi is list && prev.riwayat_disposisi.size() > 0);
     }
 
     function isValidLetterCreate(data) {
@@ -229,7 +284,9 @@ service cloud.firestore {
           'pengirim', 'kontak', 'perihal', 'fileName', 'fileType', 'fileData',
           'tujuan', 'status', 'keputusanStatus', 'keputusanOleh', 'keputusanTanggal',
           'keputusanCatatan', 'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
-          'riwayat', 'createdAt', 'updatedAt'
+          'riwayat', 'instansi', 'kategoriSurat', 'kategoriSuratLainnya',
+          'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
+          'createdAt', 'updatedAt'
         ])
         && isValidLetterBase(data)
         && data.createdAt == request.time
@@ -248,6 +305,76 @@ service cloud.firestore {
           && data.riwayat[0].aksi == 'Surat Masuk Dikirim'
           && data.riwayat[0].ke == 'Admin TU'
         ));
+    }
+
+    function isValidShareToken(token) {
+      return token is string && token.matches('^[A-Za-z0-9_\\-]{20,64}$');
+    }
+
+    function isValidLetterShareBase(data) {
+      return isValidShareToken(data.token)
+        && isValidId(data.letterId)
+        && isOptString(data.noSurat, 64)
+        && isOptString(data.nomorMadrasah, 64)
+        && isOptString(data.noSuratAsli, 120)
+        && isOptString(data.tanggal, 40)
+        && isOptString(data.pengirim, 120)
+        && isOptString(data.instansi, 160)
+        && isOptString(data.kontak, 30)
+        && isOptString(data.perihal, 600)
+        && isOptString(data.kategoriSurat, 80)
+        && isOptString(data.kategoriSuratLainnya, 150)
+        && isOptString(data.bidangLomba, 80)
+        && isOptString(data.bidangLombaLainnya, 150)
+        && isOptString(data.tingkatLomba, 40)
+        && isOptString(data.batasPendaftaran, 20)
+        && isOptString(data.tujuan, 100)
+        && isOptString(data.disposisiOleh, 120)
+        && isOptString(data.disposisiCatatan, 500)
+        && isOptString(data.disposisiWaktu, 40)
+        && isOptString(data.guruWa, 30)
+        && isOptString(data.guruWaSentAt, 40)
+        && isOptString(data.fileName, 180)
+        && isOptString(data.fileType, 100)
+        && data.guruStatus in ['', 'Diterima', 'Siap Menyiapkan Peserta', 'Sedang Koordinasi', 'Tidak Dapat Mengikuti']
+        && isOptString(data.guruAlasan, 500)
+        && isOptString(data.guruKonfirmasiAt, 40)
+        && (data.guruStatus != 'Tidak Dapat Mengikuti' || data.guruAlasan.size() >= 2)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidLetterShareCreate(data) {
+      return data.keys().hasAll([
+          'token', 'letterId', 'noSurat', 'nomorMadrasah', 'noSuratAsli', 'tanggal',
+          'pengirim', 'instansi', 'kontak', 'perihal', 'kategoriSurat', 'kategoriSuratLainnya',
+          'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
+          'tujuan', 'disposisiOleh', 'disposisiCatatan', 'disposisiWaktu',
+          'guruWa', 'guruWaSentAt', 'fileName', 'fileType',
+          'guruStatus', 'guruAlasan', 'guruKonfirmasiAt', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'token', 'letterId', 'noSurat', 'nomorMadrasah', 'noSuratAsli', 'tanggal',
+          'pengirim', 'instansi', 'kontak', 'perihal', 'kategoriSurat', 'kategoriSuratLainnya',
+          'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
+          'tujuan', 'disposisiOleh', 'disposisiCatatan', 'disposisiWaktu',
+          'guruWa', 'guruWaSentAt', 'fileName', 'fileType',
+          'guruStatus', 'guruAlasan', 'guruKonfirmasiAt', 'createdAt', 'updatedAt'
+        ])
+        && isValidLetterShareBase(data)
+        && data.createdAt == request.time;
+    }
+
+    function isValidLetterShareFile(data) {
+      return data.keys().hasAll(['token', 'letterId', 'fileName', 'fileType', 'fileData', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['token', 'letterId', 'fileName', 'fileType', 'fileData', 'createdAt', 'updatedAt'])
+        && isValidShareToken(data.token)
+        && isValidId(data.letterId)
+        && isOptString(data.fileName, 180)
+        && isOptString(data.fileType, 100)
+        && isOptString(data.fileData, 750000)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
     }
 
     function isValidRequestBase(data) {
@@ -307,6 +434,12 @@ service cloud.firestore {
           && (data.buktiKirimData == '' || data.buktiKirimData.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))
         ))
         && (!('nomorResi' in data) || isOptString(data.nomorResi, 120))
+        && (!('hasilSuratName' in data) || isOptString(data.hasilSuratName, 180))
+        && (!('hasilSuratType' in data) || isOptString(data.hasilSuratType, 100))
+        && (!('hasilSuratData' in data) || (
+          isOptString(data.hasilSuratData, 750000)
+          && (data.hasilSuratData == '' || data.hasilSuratData.matches('^data:(application/pdf|image/(jpeg|jpg|png|webp));base64,.*'))
+        ))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -443,6 +576,12 @@ service cloud.firestore {
           && (data.buktiKirimData == '' || data.buktiKirimData.matches('^data:image/(jpeg|jpg|png|webp);base64,.*'))
         ))
         && (!('nomorResi' in data) || isOptString(data.nomorResi, 120))
+        && (!('hasilSuratName' in data) || isOptString(data.hasilSuratName, 180))
+        && (!('hasilSuratType' in data) || isOptString(data.hasilSuratType, 100))
+        && (!('hasilSuratData' in data) || (
+          isOptString(data.hasilSuratData, 750000)
+          && (data.hasilSuratData == '' || data.hasilSuratData.matches('^data:(application/pdf|image/(jpeg|jpg|png|webp));base64,.*'))
+        ))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -521,32 +660,44 @@ service cloud.firestore {
       allow get: if isValidId(letterId) && isStaff();
       allow list: if isStaff();
       allow create: if isValidId(letterId) && isValidLetterCreate(incoming()) && incoming().id == letterId;
-      allow update: if isValidId(letterId) && isValidLetterBase(incoming())
+      allow update: if isValidId(letterId)
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
+        && isValidLetterUpdate(incoming(), incoming().diff(existing()).affectedKeys())
         && (
           (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'noSurat', 'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'nomorMadrasah',
             'tujuan', 'status',
             'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
             'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
-            'riwayat', 'riwayat_disposisi', 'lembarDisposisi', 'updatedAt'
+            'instansi', 'kategoriSurat', 'kategoriSuratLainnya',
+            'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
+            'guruWa', 'guruWaSentAt', 'shareToken',
+            'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
+            'riwayat', 'updatedAt'
           ])) ||
           (isKepalaMadrasah() && incoming().diff(existing()).affectedKeys().hasOnly([
             'lembarDisposisi', 'updatedAt'
           ])) ||
           (isDispositionLeader()
             && existing().status != 'Selesai'
-            && (
-              existing().keputusanStatus == 'DISETUJUI'
-              || existing().tujuan != 'Admin TU'
-              || ('lembarDisposisi' in existing())
-              || ('riwayat_disposisi' in existing() && existing().riwayat_disposisi.size() > 0)
-            )
+            && isLetterReadyForLeader(existing())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'tujuan', 'status',
               'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
+              'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
+              'instansi', 'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
+              'guruWa', 'guruWaSentAt', 'shareToken',
+              'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
               'riwayat', 'riwayat_disposisi', 'updatedAt'
+            ])) ||
+          (isDispositionLeader()
+            && existing().status == 'Selesai'
+            && isLetterReadyForLeader(existing())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'guruWa', 'guruWaSentAt', 'shareToken',
+              'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
+              'riwayat', 'updatedAt'
             ]))
         );
       allow delete: if isValidId(letterId) && isAdmin();
@@ -562,7 +713,8 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'tanggalCetak', 'status',
-          'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi', 'updatedAt'
+          'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
+          'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'updatedAt'
         ]);
       allow delete: if isValidId(reqId) && isAdmin();
     }
@@ -616,7 +768,8 @@ service cloud.firestore {
               'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
               'tahap1At', 'tahap2At', 'tahap3At', 'tahap4At', 'tahapRiwayat',
               'jumlahRangkap', 'mekanismePengambilan',
-              'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi', 'updatedAt'
+              'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
+              'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'updatedAt'
             ])) ||
             (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
               'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
@@ -625,6 +778,47 @@ service cloud.firestore {
           );
         allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && isAdmin();
       }
+    }
+
+    // Token-gated teacher share metadata (no list for public; teachers update confirmation fields only)
+    match /letterShares/{shareToken} {
+      allow get: if isValidShareToken(shareToken);
+      allow list: if isStaff();
+      allow create: if isValidShareToken(shareToken)
+        && (isAdmin() || isDispositionLeader())
+        && isValidLetterShareCreate(incoming())
+        && incoming().token == shareToken;
+      allow update: if isValidShareToken(shareToken)
+        && isValidLetterShareBase(incoming())
+        && incoming().token == existing().token
+        && incoming().letterId == existing().letterId
+        && incoming().createdAt == existing().createdAt
+        && (
+          isAdmin() ||
+          isDispositionLeader() ||
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'guruStatus', 'guruAlasan', 'guruKonfirmasiAt', 'updatedAt'
+          ])
+        );
+      allow delete: if isValidShareToken(shareToken) && isAdmin();
+    }
+
+    // Token-gated attachment payload fetched lazily by the teacher share view
+    match /letterShareFiles/{shareToken} {
+      allow get: if isValidShareToken(shareToken);
+      allow list: if false;
+      allow create: if isValidShareToken(shareToken)
+        && (isAdmin() || isDispositionLeader())
+        && isValidLetterShareFile(incoming())
+        && incoming().token == shareToken
+        && incoming().createdAt == request.time;
+      allow update: if isValidShareToken(shareToken)
+        && (isAdmin() || isDispositionLeader())
+        && isValidLetterShareFile(incoming())
+        && incoming().token == existing().token
+        && incoming().letterId == existing().letterId
+        && incoming().createdAt == existing().createdAt;
+      allow delete: if isValidShareToken(shareToken) && isAdmin();
     }
   }
 }

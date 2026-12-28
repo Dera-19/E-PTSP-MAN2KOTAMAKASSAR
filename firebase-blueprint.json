@@ -68,12 +68,28 @@
         "riwayat_disposisi": { "type": "array", "description": "Bounded leadership disposition log (namaLengkap, jabatan, tujuan, catatan, waktu, timestamp) up to 20 entries" },
         "lembarDisposisi": {
           "type": "object",
-          "description": "Saved Lembar Disposisi form filled by Kepala Madrasah or Admin, readable by Wakil Kepala Madrasah and staff"
+          "description": "Saved Lembar Disposisi form filled by Kepala Madrasah, readable by selected leaders and staff"
         },
         "noUrut": { "type": "string", "maxLength": 12 },
         "kodeKlasifikasi": { "type": "string", "maxLength": 30 },
         "bulanTahun": { "type": "string", "maxLength": 12 },
         "nomorMadrasah": { "type": "string", "maxLength": 64 },
+        "instansi": { "type": "string", "maxLength": 160 },
+        "kategoriSurat": { "type": "string", "maxLength": 80 },
+        "kategoriSuratLainnya": { "type": "string", "maxLength": 150 },
+        "bidangLomba": { "type": "string", "maxLength": 80 },
+        "bidangLombaLainnya": { "type": "string", "maxLength": 150 },
+        "tingkatLomba": { "type": "string", "maxLength": 40 },
+        "batasPendaftaran": { "type": "string", "maxLength": 20 },
+        "guruWa": { "type": "string", "maxLength": 30 },
+        "guruWaSentAt": { "type": "string", "maxLength": 40 },
+        "shareToken": { "type": "string", "maxLength": 64 },
+        "guruStatus": {
+          "type": "string",
+          "enum": ["", "Diterima", "Siap Menyiapkan Peserta", "Sedang Koordinasi", "Tidak Dapat Mengikuti"]
+        },
+        "guruAlasan": { "type": "string", "maxLength": 500 },
+        "guruKonfirmasiAt": { "type": "string", "maxLength": 40 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -129,6 +145,9 @@
         "buktiKirimType": { "type": "string", "maxLength": 100 },
         "buktiKirimData": { "type": "string", "maxLength": 750000 },
         "nomorResi": { "type": "string", "maxLength": 120 },
+        "hasilSuratName": { "type": "string", "maxLength": 180 },
+        "hasilSuratType": { "type": "string", "maxLength": 100 },
+        "hasilSuratData": { "type": "string", "maxLength": 750000 },
         "tanggalPengajuan": { "type": "string", "minLength": 3, "maxLength": 40 },
         "tanggalCetak": { "type": "string", "minLength": 3, "maxLength": 40 },
         "timestamp": { "type": "number" },
@@ -239,6 +258,9 @@
         "buktiKirimType": { "type": "string", "maxLength": 100 },
         "buktiKirimData": { "type": "string", "maxLength": 750000 },
         "nomorResi": { "type": "string", "maxLength": 120 },
+        "hasilSuratName": { "type": "string", "maxLength": 180 },
+        "hasilSuratType": { "type": "string", "maxLength": 100 },
+        "hasilSuratData": { "type": "string", "maxLength": 750000 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -247,6 +269,68 @@
         "status", "tanggalPengajuan", "updatedLabel", "catatanPublik", "timestamp",
         "createdAt", "updatedAt"
       ]
+    },
+    "LetterShare": {
+      "title": "LetterShare",
+      "description": "Compact token-gated share metadata for teachers forwarded via WhatsApp to view letter details and submit confirmation without accessing the full letters collection.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 20, "maxLength": 64, "pattern": "^[A-Za-z0-9_\\-]+$" },
+        "letterId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "noSurat": { "type": "string", "maxLength": 64 },
+        "nomorMadrasah": { "type": "string", "maxLength": 64 },
+        "noSuratAsli": { "type": "string", "maxLength": 120 },
+        "tanggal": { "type": "string", "maxLength": 40 },
+        "pengirim": { "type": "string", "maxLength": 120 },
+        "instansi": { "type": "string", "maxLength": 160 },
+        "kontak": { "type": "string", "maxLength": 30 },
+        "perihal": { "type": "string", "maxLength": 600 },
+        "kategoriSurat": { "type": "string", "maxLength": 80 },
+        "kategoriSuratLainnya": { "type": "string", "maxLength": 150 },
+        "bidangLomba": { "type": "string", "maxLength": 80 },
+        "bidangLombaLainnya": { "type": "string", "maxLength": 150 },
+        "tingkatLomba": { "type": "string", "maxLength": 40 },
+        "batasPendaftaran": { "type": "string", "maxLength": 20 },
+        "tujuan": { "type": "string", "maxLength": 100 },
+        "disposisiOleh": { "type": "string", "maxLength": 120 },
+        "disposisiCatatan": { "type": "string", "maxLength": 500 },
+        "disposisiWaktu": { "type": "string", "maxLength": 40 },
+        "guruWa": { "type": "string", "maxLength": 30 },
+        "guruWaSentAt": { "type": "string", "maxLength": 40 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "fileType": { "type": "string", "maxLength": 100 },
+        "guruStatus": {
+          "type": "string",
+          "enum": ["", "Diterima", "Siap Menyiapkan Peserta", "Sedang Koordinasi", "Tidak Dapat Mengikuti"]
+        },
+        "guruAlasan": { "type": "string", "maxLength": 500 },
+        "guruKonfirmasiAt": { "type": "string", "maxLength": 40 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "token", "letterId", "noSurat", "nomorMadrasah", "noSuratAsli", "tanggal",
+        "pengirim", "instansi", "kontak", "perihal", "kategoriSurat", "kategoriSuratLainnya",
+        "bidangLomba", "bidangLombaLainnya", "tingkatLomba", "batasPendaftaran",
+        "tujuan", "disposisiOleh", "disposisiCatatan", "disposisiWaktu",
+        "guruWa", "guruWaSentAt", "fileName", "fileType",
+        "guruStatus", "guruAlasan", "guruKonfirmasiAt", "createdAt", "updatedAt"
+      ]
+    },
+    "LetterShareFile": {
+      "title": "LetterShareFile",
+      "description": "Separate token-gated attachment payload for teacher share page so live list queries stay lightweight.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "minLength": 20, "maxLength": 64 },
+        "letterId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "fileType": { "type": "string", "maxLength": 100 },
+        "fileData": { "type": "string", "maxLength": 750000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["token", "letterId", "fileName", "fileType", "fileData", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -277,6 +361,14 @@
     "/tracking_by_wa/{waLast4}/items/{itemId}": {
       "schema": { "$ref": "#/entities/TrackingRecord" },
       "description": "Privacy-preserving non-PII public tracking items grouped strictly by 4-digit WhatsApp suffix (top-level bucket listing denied)."
+    },
+    "/letterShares/{shareToken}": {
+      "schema": { "$ref": "#/entities/LetterShare" },
+      "description": "Unguessable token-gated metadata for teacher WA links and confirmation status updates."
+    },
+    "/letterShareFiles/{shareToken}": {
+      "schema": { "$ref": "#/entities/LetterShareFile" },
+      "description": "Unguessable token-gated document attachment fetched lazily by the teacher share view."
     }
   }
 }

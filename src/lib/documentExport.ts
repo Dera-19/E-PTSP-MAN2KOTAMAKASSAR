@@ -4,6 +4,7 @@ import {
   CustomTemplate,
   IncomingLetter,
   LetterRequest,
+  MAX_DATA_URL_CHARS,
   SignatoryKey,
   TtdConfig,
 } from '../types';
@@ -19,8 +20,11 @@ import {
   buildRekomendasiContentData,
   buildTidakTerbitSKHUContentData,
   escapeHtml,
+  formatIsoDateIndo,
   formatJenisDisplay,
   formatNomorSuratLengkap,
+  getBidangLombaDisplay,
+  getEffectiveLombaStatusLabel,
   getKodeBulanTahunSekarang,
   getSignatoryInfo,
   getStatusRekapanSuratMasuk,
@@ -28,6 +32,7 @@ import {
   hasAdminBalasSelesai,
   hasAtasanAcc,
   isLegalisasiJenis,
+  isRequestEffectivelyDone,
 } from './letterLogic';
 import { getKemenagLogoDataUrl } from './logoKemenag';
 
@@ -358,12 +363,12 @@ function renderCustomPDFDocument(
   return y;
 }
 
-export function exportLetterRequestPDF(
+function buildLetterRequestPdfDoc(
   req: LetterRequest,
   roleKey: SignatoryKey,
   ttdConfig: TtdConfig,
   customTemplates: CustomTemplate[]
-): void {
+): { doc: DocWithAutoTable; fileName: string } {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' }) as DocWithAutoTable;
   const pageWidth = doc.internal.pageSize.getWidth();
   const marginX = 20;
@@ -605,7 +610,40 @@ export function exportLetterRequestPDF(
 
   drawSignaturePDF(doc, y + 6, roleKey, meta.tglCetak, ttdConfig);
   const safeName = (req.nama || 'Pemohon').replace(/[^a-zA-Z0-9_-]/g, '_');
-  doc.save(`${req.jenis.replace(/\s+/g, '_')}_${safeName}.pdf`);
+  return {
+    doc,
+    fileName: `${req.jenis.replace(/\s+/g, '_')}_${safeName}.pdf`,
+  };
+}
+
+export function exportLetterRequestPDF(
+  req: LetterRequest,
+  roleKey: SignatoryKey,
+  ttdConfig: TtdConfig,
+  customTemplates: CustomTemplate[]
+): void {
+  const { doc, fileName } = buildLetterRequestPdfDoc(req, roleKey, ttdConfig, customTemplates);
+  doc.save(fileName);
+}
+
+export function buildLetterRequestPdfDataUrl(
+  req: LetterRequest,
+  roleKey: SignatoryKey,
+  ttdConfig: TtdConfig,
+  customTemplates: CustomTemplate[]
+): { fileName: string; fileType: string; fileData: string; tooLarge: boolean } {
+  const { doc, fileName } = buildLetterRequestPdfDoc(req, roleKey, ttdConfig, customTemplates);
+  const raw = doc.output('datauristring');
+  const commaIdx = raw.indexOf(',');
+  const base64Body = commaIdx >= 0 ? raw.slice(commaIdx + 1) : '';
+  const normalized = base64Body ? `data:application/pdf;base64,${base64Body}` : '';
+  const tooLarge = !normalized || normalized.length > MAX_DATA_URL_CHARS;
+  return {
+    fileName,
+    fileType: 'application/pdf',
+    fileData: tooLarge ? '' : normalized,
+    tooLarge,
+  };
 }
 
 function buildKopWord(): string {
@@ -895,7 +933,11 @@ export function exportBackupJSON(payload: Record<string, unknown>): void {
   downloadBlobFile(JSON.stringify(payload, null, 2), 'Backup_EPTSP_MAN2MKS.json', 'application/json');
 }
 
-function formatExportRequestStatus(status: LetterRequest['status'], isLegalisasi: boolean): string {
+function formatExportRequestStatus(
+  req: Pick<LetterRequest, 'jenis' | 'status' | 'hasilSuratData'>,
+  isLegalisasi: boolean
+): string {
+  const status = req.status;
   if (isLegalisasi) {
     if (status === 'Selesai / Sudah Dicetak' || status === 'Telah di TTD' || status === 'Telah Dilegalisasi') {
       return 'Telah Dilegalisasi (Selesai)';
@@ -904,8 +946,8 @@ function formatExportRequestStatus(status: LetterRequest['status'], isLegalisasi
     if (status === 'Sedang Diverifikasi' || status === 'Sedang Diproses') return 'Sedang Diverifikasi';
     return 'Menunggu Verifikasi';
   }
+  if (isRequestEffectivelyDone(req)) return 'Telah Ditandatangani';
   if (status === 'Sudah Dicetak') return 'Telah Dicetak';
-  if (status === 'Telah di TTD' || status === 'Selesai / Sudah Dicetak') return 'Telah Ditandatangani';
   return status;
 }
 
@@ -916,7 +958,7 @@ export function exportRequestsCSV(requests: LetterRequest[]): void {
     const refNo = isLegalisasi
       ? `No. ${String(r.noUrut || '001').padStart(3, '0')}`
       : formatNomorSuratLengkap(r);
-    const statusLabel = formatExportRequestStatus(r.status, isLegalisasi);
+    const statusLabel = formatExportRequestStatus(r, isLegalisasi);
     return [refNo, r.tanggalPengajuan, r.nama, r.identitas, formatJenisDisplay(r.jenis), r.kontak, statusLabel]
       .map((v) => `"${String(v || '').replace(/"/g, '""')}"`)
       .join(',');
@@ -937,7 +979,7 @@ export function exportRequestsPDF(requests: LetterRequest[]): void {
     head: [['Nomor Surat / Kode', 'Tgl Ajuan', 'Pemohon', 'Jenis Layanan', 'Kontak', 'Status']],
     body: requests.map((r) => {
       const isLegalisasi = isLegalisasiJenis(r.jenis);
-      const statusLabel = formatExportRequestStatus(r.status, isLegalisasi);
+      const statusLabel = formatExportRequestStatus(r, isLegalisasi);
       return [
         isLegalisasi ? `No. ${String(r.noUrut || '001').padStart(3, '0')}` : formatNomorSuratLengkap(r),
         r.tanggalPengajuan,
@@ -949,4 +991,80 @@ export function exportRequestsPDF(requests: LetterRequest[]): void {
     }),
   });
   doc.save('Rekap_Permintaan_Surat_MAN2MKS.pdf');
+}
+
+export function exportRekapLombaCSV(letters: IncomingLetter[]): void {
+  const headers = [
+    'No. Agenda / Registrasi',
+    'Tanggal Masuk',
+    'No. Surat Asli',
+    'Instansi Penyelenggara',
+    'Nama Pengirim',
+    'Kontak Pengirim',
+    'Judul Lomba / Perihal',
+    'Bidang Lomba',
+    'Tingkat Lomba',
+    'Batas Pendaftaran',
+    'Guru Tujuan Disposisi',
+    'WA Guru Tujuan',
+    'Status Tindak Lanjut',
+    'Alasan / Catatan Guru',
+  ];
+  const rows = letters.map((l) =>
+    [
+      l.nomorMadrasah || l.noSurat,
+      l.tanggal,
+      l.noSuratAsli,
+      l.instansi || '-',
+      l.pengirim,
+      l.kontak,
+      l.perihal,
+      getBidangLombaDisplay(l) || '-',
+      l.tingkatLomba || '-',
+      l.batasPendaftaran ? formatIsoDateIndo(l.batasPendaftaran) : '-',
+      l.tujuan || '-',
+      l.guruWa || '-',
+      getEffectiveLombaStatusLabel(l),
+      l.guruAlasan || '-',
+    ]
+      .map((v) => `"${String(v || '').replace(/"/g, '""')}"`)
+      .join(',')
+  );
+  downloadBlobFile(
+    '\ufeff' + [headers.join(','), ...rows].join('\n'),
+    'Rekap_Surat_Lomba_MAN2MKS.csv',
+    'text/csv;charset=utf-8;'
+  );
+}
+
+export function exportRekapLombaPDF(letters: IncomingLetter[]): void {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  doc.setFontSize(14);
+  doc.text('Rekap Surat Undangan / Proposal Lomba — MAN 2 Kota Makassar', 14, 14);
+  doc.setFontSize(9);
+  doc.setTextColor(90);
+  doc.text(`Dicetak pada: ${getTanggalHariIniIndo()} · Total: ${letters.length} surat`, 14, 20);
+  doc.setTextColor(0);
+  autoTable(doc, {
+    startY: 25,
+    styles: { fontSize: 8, cellPadding: 2.5 },
+    headStyles: { fillColor: [6, 78, 59] },
+    head: [[
+      'No. Agenda & Tgl',
+      'Instansi & Judul Lomba',
+      'Bidang & Tingkat',
+      'Batas Pendaftaran',
+      'Guru Tujuan',
+      'Status Tindak Lanjut',
+    ]],
+    body: letters.map((l) => [
+      `${l.nomorMadrasah || 'Belum Bernomor'}\n${l.tanggal}`,
+      `${l.instansi || l.pengirim}\n${l.perihal}`,
+      `${getBidangLombaDisplay(l) || '-'}\n${l.tingkatLomba || '-'}`,
+      l.batasPendaftaran ? formatIsoDateIndo(l.batasPendaftaran) : '-',
+      `${l.tujuan || '-'}${l.guruWa ? `\nWA: ${l.guruWa}` : ''}`,
+      `${getEffectiveLombaStatusLabel(l)}${l.guruAlasan ? `\nAlasan: ${l.guruAlasan}` : ''}`,
+    ]),
+  });
+  doc.save('Rekap_Surat_Lomba_MAN2MKS.pdf');
 }

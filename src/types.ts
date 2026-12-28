@@ -20,6 +20,7 @@ export type AppTab =
   | 'template'
   | 'ttd'
   | 'pejabat'
+  | 'rekap-lomba'
   | 'profil';
 
 export type StaffRole = 'admin' | 'pejabat';
@@ -129,6 +130,68 @@ export interface IncomingLetter {
   kodeKlasifikasi?: string;
   bulanTahun?: string;
   nomorMadrasah?: string;
+  instansi?: string;
+  kategoriSurat?: string;
+  kategoriSuratLainnya?: string;
+  bidangLomba?: string;
+  bidangLombaLainnya?: string;
+  tingkatLomba?: string;
+  batasPendaftaran?: string;
+  guruWa?: string;
+  guruWaSentAt?: string;
+  shareToken?: string;
+  guruStatus?: GuruStatus;
+  guruAlasan?: string;
+  guruKonfirmasiAt?: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type GuruStatus =
+  | ''
+  | 'Diterima'
+  | 'Siap Menyiapkan Peserta'
+  | 'Sedang Koordinasi'
+  | 'Tidak Dapat Mengikuti';
+
+export interface LetterShare {
+  token: string;
+  letterId: string;
+  noSurat: string;
+  nomorMadrasah: string;
+  noSuratAsli: string;
+  tanggal: string;
+  pengirim: string;
+  instansi: string;
+  kontak: string;
+  perihal: string;
+  kategoriSurat: string;
+  kategoriSuratLainnya: string;
+  bidangLomba: string;
+  bidangLombaLainnya: string;
+  tingkatLomba: string;
+  batasPendaftaran: string;
+  tujuan: string;
+  disposisiOleh: string;
+  disposisiCatatan: string;
+  disposisiWaktu: string;
+  guruWa: string;
+  guruWaSentAt: string;
+  fileName: string;
+  fileType: string;
+  guruStatus: GuruStatus;
+  guruAlasan: string;
+  guruKonfirmasiAt: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface LetterShareFile {
+  token: string;
+  letterId: string;
+  fileName: string;
+  fileType: string;
+  fileData: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -173,6 +236,9 @@ export interface LetterRequest {
   buktiKirimType?: string;
   buktiKirimData?: string;
   nomorResi?: string;
+  hasilSuratName?: string;
+  hasilSuratType?: string;
+  hasilSuratData?: string;
   tanggalPengajuan: string;
   tanggalCetak: string;
   timestamp: number;
@@ -248,6 +314,9 @@ export interface TrackingRecord {
   buktiKirimType?: string;
   buktiKirimData?: string;
   nomorResi?: string;
+  hasilSuratName?: string;
+  hasilSuratType?: string;
+  hasilSuratData?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -326,7 +395,51 @@ export const FIELD_LIMITS = {
   jumlahRangkap: 20,
   mekanismePengambilan: 80,
   nomorResi: 120,
+  kategoriSurat: 80,
+  kategoriSuratLainnya: 150,
+  bidangLomba: 80,
+  bidangLombaLainnya: 150,
+  tingkatLomba: 40,
+  batasPendaftaran: 20,
+  shareToken: 64,
 } as const;
+
+export const KATEGORI_SURAT_OPTIONS = [
+  'Undangan/Proposal Lomba',
+  'Surat Kedinasan',
+  'Sosialisasi/Promosi',
+  'Penawaran Kerja Sama/Pensponsoran',
+  'Permohonan Penelitian/Pemagangan',
+  'Lainnya',
+] as const;
+
+export const BIDANG_LOMBA_OPTIONS = [
+  'Sains & Akademik',
+  'Riset & Karya Ilmiah',
+  'Robotik & Teknologi',
+  'Bahasa & Sastra',
+  'Seni & Keagamaan',
+  'Olahraga & Kepanduan',
+  'Lainnya',
+] as const;
+
+export const TINGKAT_LOMBA_OPTIONS = [
+  'Kota/Kabupaten',
+  'Provinsi',
+  'Nasional',
+  'Internasional',
+] as const;
+
+export const GURU_TINDAK_LANJUT_OPTIONS = [
+  'Siap Menyiapkan Peserta',
+  'Sedang Koordinasi',
+  'Tidak Dapat Mengikuti',
+] as const;
+
+export const STATUS_DISPOSISI_LOMBA = 'Didisposisikan - Menunggu Tindak Lanjut Admin';
+export const STATUS_MENUNGGU_PENERUSAN_ADMIN = 'Menunggu Penerusan Admin PTSP';
+export const STATUS_DITERUSKAN_GURU_WA = 'Diteruskan ke Guru (via WA)';
+export const STATUS_DITERUSKAN_LANGSUNG_WA = 'Diteruskan Langsung (via WA)';
 
 export const LEGALISASI_MEKANISME_OPTIONS = [
   'Datang ke MAN 2 Kota Makassar',
@@ -378,7 +491,6 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Rekomendasi',
   'Surat Izin Mengikuti Lomba atau Kegiatan',
   'Surat Izin Keluar Madrasah',
-  'Lainnya',
 ] as const;
 
 export const DEFAULT_TUJUAN_DISPOSISI = [
@@ -388,6 +500,45 @@ export const DEFAULT_TUJUAN_DISPOSISI = [
   'Wakil Kepala Madrasah Kesiswaan',
   'Wakil Kepala Madrasah Sarpras',
   'Wakil Kepala Madrasah Kurikulum',
+] as const;
+
+export const PEMBINA_ORGANISASI_SUGGESTIONS = [
+  'Pembina OSIS',
+  'Pembina Pramuka',
+  'Pembina PMR',
+  'Pembina Rohis',
+  'Pembina Paskibra',
+  'Pembina PIK-R',
+  'Pembina Patroli Keamanan Sekolah (PKS)',
+] as const;
+
+export const PEMBINA_KLUB_SUGGESTIONS = [
+  'Pembina Klub Sains / KSM',
+  'Pembina Klub Matematika',
+  'Pembina Klub Bahasa Inggris',
+  'Pembina Klub Bahasa Arab',
+  'Pembina Klub Olahraga',
+  'Pembina Klub Seni & Musik',
+  'Pembina Klub Jurnalistik',
+  'Pembina Klub Riset / KIR',
+] as const;
+
+export const GURU_MAPEL_SUGGESTIONS = [
+  'Guru Mapel Matematika',
+  'Guru Mapel Bahasa Indonesia',
+  'Guru Mapel Bahasa Inggris',
+  'Guru Mapel Bahasa Arab',
+  'Guru Mapel Fisika',
+  'Guru Mapel Kimia',
+  'Guru Mapel Biologi',
+  'Guru Mapel Ekonomi',
+  'Guru Mapel Sosiologi',
+  'Guru Mapel Geografi',
+  'Guru Mapel Sejarah',
+  'Guru Mapel Informatika',
+  'Guru Mapel Pendidikan Agama Islam',
+  'Guru Mapel Penjasorkes',
+  'Guru Mapel Seni Budaya',
 ] as const;
 
 export const DEFAULT_TTD_CONFIG: TtdConfig = {

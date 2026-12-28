@@ -15,14 +15,19 @@ import {
   CustomTemplate,
   DEFAULT_TTD_CONFIG,
   FIELD_LIMITS,
+  GuruStatus,
   IncomingLetter,
   LetterRequest,
+  LetterShare,
+  LetterShareFile,
   OperationType,
   RequestStatus,
   RiwayatDisposisiEntry,
   RiwayatEntry,
   SavedLembarDisposisi,
   StaffMember,
+  STATUS_DITERUSKAN_GURU_WA,
+  STATUS_DITERUSKAN_LANGSUNG_WA,
   StaffProfile,
   StaffRole,
   TrackingKategori,
@@ -46,17 +51,39 @@ import {
 } from './letterLogic';
 
 // ==================== STAFF RBAC ====================
+function isTransientOfflineError(error: unknown): boolean {
+  const code = String((error as { code?: string })?.code || '').toLowerCase();
+  const msg = String(error instanceof Error ? error.message : error || '').toLowerCase();
+  return (
+    code === 'unavailable' ||
+    msg.includes('client is offline') ||
+    msg.includes('could not reach cloud firestore') ||
+    msg.includes('network')
+  );
+}
+
 export async function getStaffMemberByEmail(email: string): Promise<StaffMember | null> {
   const staffId = emailToStaffId(email);
   if (!staffId) return null;
   const path = `staff/${staffId}`;
-  try {
-    const snap = await getDoc(doc(db, 'staff', staffId));
-    if (!snap.exists()) return null;
-    return { ...(snap.data() as StaffMember), id: snap.id };
-  } catch (error) {
-    handleFirestoreError(error, OperationType.GET, path);
+  const delays = [0, 700, 1500];
+  let lastError: unknown;
+  for (let i = 0; i < delays.length; i++) {
+    if (delays[i] > 0) {
+      await new Promise((resolve) => setTimeout(resolve, delays[i]));
+    }
+    try {
+      const snap = await getDoc(doc(db, 'staff', staffId));
+      if (!snap.exists()) return null;
+      return { ...(snap.data() as StaffMember), id: snap.id };
+    } catch (error) {
+      lastError = error;
+      if (!isTransientOfflineError(error) || i === delays.length - 1) {
+        break;
+      }
+    }
   }
+  handleFirestoreError(lastError, OperationType.GET, path);
 }
 
 export function subscribeStaff(
@@ -248,6 +275,13 @@ export async function createIncomingLetter(
     balasanAdminOleh: '',
     balasanAdminPesan: '',
     balasanAdminTanggal: '',
+    instansi: truncate(letter.instansi, FIELD_LIMITS.instansi),
+    kategoriSurat: truncate(letter.kategoriSurat, FIELD_LIMITS.kategoriSurat),
+    kategoriSuratLainnya: truncate(letter.kategoriSuratLainnya, FIELD_LIMITS.kategoriSuratLainnya),
+    bidangLomba: truncate(letter.bidangLomba, FIELD_LIMITS.bidangLomba),
+    bidangLombaLainnya: truncate(letter.bidangLombaLainnya, FIELD_LIMITS.bidangLombaLainnya),
+    tingkatLomba: truncate(letter.tingkatLomba, FIELD_LIMITS.tingkatLomba),
+    batasPendaftaran: truncate(letter.batasPendaftaran, FIELD_LIMITS.batasPendaftaran),
     riwayat: letter.riwayat.slice(0, 1).map((r) => ({
       oleh: 'Pemohon',
       aksi: 'Surat Masuk Dikirim',
@@ -330,15 +364,27 @@ export async function updateLetterTindakLanjut(
     balasanAdminOleh?: string;
     balasanAdminPesan?: string;
     balasanAdminTanggal?: string;
+    instansi?: string;
+    bidangLomba?: string;
+    bidangLombaLainnya?: string;
+    tingkatLomba?: string;
+    batasPendaftaran?: string;
+    guruWa?: string;
+    guruWaSentAt?: string;
+    shareToken?: string;
+    guruStatus?: GuruStatus;
+    guruAlasan?: string;
+    guruKonfirmasiAt?: string;
     riwayat: RiwayatEntry[];
     riwayat_disposisi?: RiwayatDisposisiEntry[];
   },
-  isAdmin: boolean
+  isAdmin: boolean,
+  allowLeaderDirect = false
 ): Promise<void> {
   const path = `letters/${id}`;
   const cleanRiwayat = changes.riwayat.slice(-20).map((r) => ({
     oleh: truncate(r.oleh, 100),
-    aksi: truncate(r.aksi, 100),
+    aksi: truncate(r.aksi, 180),
     ke: truncate(r.ke, 100),
     catatan: truncate(r.catatan, FIELD_LIMITS.catatan),
     tanggal: truncate(r.tanggal, FIELD_LIMITS.tanggal),
@@ -352,16 +398,32 @@ export async function updateLetterTindakLanjut(
 
   if (changes.riwayat_disposisi !== undefined) {
     payload.riwayat_disposisi = changes.riwayat_disposisi.slice(-20).map((d) => ({
-      namaLengkap: truncate(d.namaLengkap, FIELD_LIMITS.nama),
-      jabatan: truncate(d.jabatan, FIELD_LIMITS.jabatan),
-      tujuan: truncate(d.tujuan, FIELD_LIMITS.tujuan),
+      namaLengkap: truncate(d.namaLengkap, FIELD_LIMITS.nama) || 'Pimpinan',
+      jabatan: truncate(d.jabatan, FIELD_LIMITS.jabatan) || 'Pimpinan',
+      tujuan: truncate(d.tujuan, FIELD_LIMITS.tujuan) || 'Admin TU',
       catatan: truncate(d.catatan, FIELD_LIMITS.catatan),
-      waktu: truncate(d.waktu, FIELD_LIMITS.tanggal),
+      waktu: truncate(d.waktu, FIELD_LIMITS.tanggal) || getTanggalJamSekarangIndo(),
       timestamp: typeof d.timestamp === 'number' && Number.isFinite(d.timestamp) ? d.timestamp : Date.now(),
     }));
   }
   if (changes.tujuan !== undefined) {
-    payload.tujuan = truncate(changes.tujuan, FIELD_LIMITS.tujuan);
+    const cleanTujuan = truncate(changes.tujuan, FIELD_LIMITS.tujuan);
+    payload.tujuan = cleanTujuan.length >= 2 ? cleanTujuan : 'Admin TU';
+  }
+  if (changes.instansi !== undefined) {
+    payload.instansi = truncate(changes.instansi, FIELD_LIMITS.instansi);
+  }
+  if (changes.bidangLomba !== undefined) {
+    payload.bidangLomba = truncate(changes.bidangLomba, FIELD_LIMITS.bidangLomba);
+  }
+  if (changes.bidangLombaLainnya !== undefined) {
+    payload.bidangLombaLainnya = truncate(changes.bidangLombaLainnya, FIELD_LIMITS.bidangLombaLainnya);
+  }
+  if (changes.tingkatLomba !== undefined) {
+    payload.tingkatLomba = truncate(changes.tingkatLomba, FIELD_LIMITS.tingkatLomba);
+  }
+  if (changes.batasPendaftaran !== undefined) {
+    payload.batasPendaftaran = truncate(changes.batasPendaftaran, FIELD_LIMITS.batasPendaftaran);
   }
   if (changes.keputusanStatus !== undefined) {
     payload.keputusanStatus = changes.keputusanStatus;
@@ -369,10 +431,25 @@ export async function updateLetterTindakLanjut(
     payload.keputusanTanggal = truncate(changes.keputusanTanggal, FIELD_LIMITS.tanggal);
     payload.keputusanCatatan = truncate(changes.keputusanCatatan, FIELD_LIMITS.catatan);
   }
-  if (isAdmin && changes.balasanAdminPesan !== undefined) {
+  const canWriteDirectFields = isAdmin || allowLeaderDirect;
+  if (canWriteDirectFields && changes.balasanAdminPesan !== undefined) {
     payload.balasanAdminOleh = truncate(changes.balasanAdminOleh, 100);
     payload.balasanAdminPesan = truncate(changes.balasanAdminPesan, FIELD_LIMITS.catatan);
     payload.balasanAdminTanggal = truncate(changes.balasanAdminTanggal, FIELD_LIMITS.tanggal);
+  }
+  if (canWriteDirectFields && changes.guruWa !== undefined) {
+    payload.guruWa = truncate(changes.guruWa, FIELD_LIMITS.kontak);
+  }
+  if (canWriteDirectFields && changes.guruWaSentAt !== undefined) {
+    payload.guruWaSentAt = truncate(changes.guruWaSentAt, FIELD_LIMITS.tanggal);
+  }
+  if (canWriteDirectFields && changes.shareToken !== undefined) {
+    payload.shareToken = truncate(changes.shareToken, FIELD_LIMITS.shareToken);
+  }
+  if (canWriteDirectFields && changes.guruStatus !== undefined) {
+    payload.guruStatus = changes.guruStatus;
+    payload.guruAlasan = truncate(changes.guruAlasan, FIELD_LIMITS.catatan);
+    payload.guruKonfirmasiAt = truncate(changes.guruKonfirmasiAt, FIELD_LIMITS.tanggal);
   }
 
   try {
@@ -552,6 +629,9 @@ export async function updateLetterRequestStatus(
     buktiKirimType?: string;
     buktiKirimData?: string;
     nomorResi?: string;
+    hasilSuratName?: string;
+    hasilSuratType?: string;
+    hasilSuratData?: string;
   }
 ): Promise<void> {
   const path = `requests/${id}`;
@@ -568,9 +648,35 @@ export async function updateLetterRequestStatus(
     if (proof.nomorResi !== undefined) {
       payload.nomorResi = truncate(proof.nomorResi, FIELD_LIMITS.nomorResi);
     }
+    if (proof.hasilSuratData !== undefined) {
+      payload.hasilSuratData = proof.hasilSuratData;
+      payload.hasilSuratName = truncate(proof.hasilSuratName || '', FIELD_LIMITS.fileName);
+      payload.hasilSuratType = truncate(proof.hasilSuratType || '', FIELD_LIMITS.fileType);
+    }
   }
   try {
     await updateDoc(doc(db, 'requests', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function updateLetterRequestHasilSurat(
+  id: string,
+  file: {
+    hasilSuratName: string;
+    hasilSuratType: string;
+    hasilSuratData: string;
+  }
+): Promise<void> {
+  const path = `requests/${id}`;
+  try {
+    await updateDoc(doc(db, 'requests', id), {
+      hasilSuratName: truncate(file.hasilSuratName, FIELD_LIMITS.fileName),
+      hasilSuratType: truncate(file.hasilSuratType, FIELD_LIMITS.fileType),
+      hasilSuratData: file.hasilSuratData,
+      updatedAt: serverTimestamp(),
+    });
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -803,6 +909,9 @@ export async function syncTrackingStatus(params: {
   buktiKirimType?: string;
   buktiKirimData?: string;
   nomorResi?: string;
+  hasilSuratName?: string;
+  hasilSuratType?: string;
+  hasilSuratData?: string;
 }): Promise<void> {
   const code = normalizeTrackingCode(params.kodeReg);
   const last4 = getWaLast4(params.waPhone);
@@ -841,6 +950,11 @@ export async function syncTrackingStatus(params: {
   }
   if (params.nomorResi !== undefined) {
     extraAdminFields.nomorResi = truncate(params.nomorResi, FIELD_LIMITS.nomorResi);
+  }
+  if (params.hasilSuratData !== undefined) {
+    extraAdminFields.hasilSuratData = params.hasilSuratData;
+    extraAdminFields.hasilSuratName = truncate(params.hasilSuratName || '', FIELD_LIMITS.fileName);
+    extraAdminFields.hasilSuratType = truncate(params.hasilSuratType || '', FIELD_LIMITS.fileType);
   }
 
   try {
@@ -972,5 +1086,225 @@ export async function deleteTrackingByCodeAndWa(
     await deleteDoc(doc(db, 'tracking_by_wa', last4, 'items', code));
   } catch {
     // Non-fatal cleanup
+  }
+}
+
+// ==================== LETTER SHARES (WHATSAPP GURU) ====================
+
+export async function publishLetterShareAndForward(
+  letter: IncomingLetter,
+  params: {
+    token: string;
+    guruWa: string;
+    sentAt: string;
+    disposisiOleh: string;
+    disposisiCatatan: string;
+    disposisiWaktu: string;
+    senderLabel?: string;
+    isLeaderDirect?: boolean;
+  }
+): Promise<void> {
+  const token = truncate(params.token, FIELD_LIMITS.shareToken);
+  const sharePath = `letterShares/${token}`;
+  const filePath = `letterShareFiles/${token}`;
+  try {
+    const shareRef = doc(db, 'letterShares', token);
+    const existingShare = await getDoc(shareRef);
+    const shareMeta = {
+      token,
+      letterId: truncate(letter.id, FIELD_LIMITS.id),
+      noSurat: truncate(letter.noSurat, FIELD_LIMITS.noSurat),
+      nomorMadrasah: truncate(letter.nomorMadrasah, FIELD_LIMITS.noSurat),
+      noSuratAsli: truncate(letter.noSuratAsli, FIELD_LIMITS.noSuratAsli),
+      tanggal: truncate(letter.tanggal, FIELD_LIMITS.tanggal),
+      pengirim: truncate(letter.pengirim, FIELD_LIMITS.pengirim),
+      instansi: truncate(letter.instansi, FIELD_LIMITS.instansi),
+      kontak: truncate(letter.kontak, FIELD_LIMITS.kontak),
+      perihal: truncate(letter.perihal, FIELD_LIMITS.perihal),
+      kategoriSurat: truncate(letter.kategoriSurat, FIELD_LIMITS.kategoriSurat),
+      kategoriSuratLainnya: truncate(letter.kategoriSuratLainnya, FIELD_LIMITS.kategoriSuratLainnya),
+      bidangLomba: truncate(letter.bidangLomba, FIELD_LIMITS.bidangLomba),
+      bidangLombaLainnya: truncate(letter.bidangLombaLainnya, FIELD_LIMITS.bidangLombaLainnya),
+      tingkatLomba: truncate(letter.tingkatLomba, FIELD_LIMITS.tingkatLomba),
+      batasPendaftaran: truncate(letter.batasPendaftaran, FIELD_LIMITS.batasPendaftaran),
+      tujuan: truncate(letter.tujuan, FIELD_LIMITS.tujuan),
+      disposisiOleh: truncate(params.disposisiOleh, FIELD_LIMITS.nama),
+      disposisiCatatan: truncate(params.disposisiCatatan, FIELD_LIMITS.catatan),
+      disposisiWaktu: truncate(params.disposisiWaktu, FIELD_LIMITS.tanggal),
+      guruWa: truncate(params.guruWa, FIELD_LIMITS.kontak),
+      guruWaSentAt: truncate(params.sentAt, FIELD_LIMITS.tanggal),
+      fileName: truncate(letter.fileName, FIELD_LIMITS.fileName),
+      fileType: truncate(letter.fileType, FIELD_LIMITS.fileType),
+      guruStatus: existingShare.exists()
+        ? ((existingShare.data() as LetterShare).guruStatus || '')
+        : (letter.guruStatus || ''),
+      guruAlasan: existingShare.exists()
+        ? truncate((existingShare.data() as LetterShare).guruAlasan || '', FIELD_LIMITS.catatan)
+        : truncate(letter.guruAlasan, FIELD_LIMITS.catatan),
+      guruKonfirmasiAt: existingShare.exists()
+        ? truncate((existingShare.data() as LetterShare).guruKonfirmasiAt || '', FIELD_LIMITS.tanggal)
+        : truncate(letter.guruKonfirmasiAt, FIELD_LIMITS.tanggal),
+    };
+
+    if (existingShare.exists()) {
+      await updateDoc(shareRef, {
+        ...shareMeta,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(shareRef, {
+        ...shareMeta,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const fileRef = doc(db, 'letterShareFiles', token);
+    const existingFile = await getDoc(fileRef);
+    const filePayload = {
+      token,
+      letterId: truncate(letter.id, FIELD_LIMITS.id),
+      fileName: truncate(letter.fileName, FIELD_LIMITS.fileName),
+      fileType: truncate(letter.fileType, FIELD_LIMITS.fileType),
+      fileData: letter.fileData || '',
+    };
+    if (existingFile.exists()) {
+      await updateDoc(fileRef, {
+        ...filePayload,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(fileRef, {
+        ...filePayload,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+
+    const isAlreadyDone = letter.status === 'Selesai';
+    const actionLabel = params.isLeaderDirect
+      ? STATUS_DITERUSKAN_LANGSUNG_WA
+      : STATUS_DITERUSKAN_GURU_WA;
+    const senderOleh = truncate(params.senderLabel || (params.isLeaderDirect ? 'Waka / Kepala TU' : 'Admin PTSP'), 100);
+    const completionMessage = params.isLeaderDirect
+      ? `Diinfokan langsung via WA (${params.guruWa}) — Selesai.`
+      : `Diteruskan ke Guru via WA (${params.guruWa}) — Selesai.`;
+    const riwayatRecipient = params.isLeaderDirect
+      ? `Pembina / Guru (${params.guruWa})`
+      : truncate(letter.tujuan || 'Pembina / Guru', 100);
+    const nextRiwayat: RiwayatEntry[] = [
+      ...(Array.isArray(letter.riwayat) ? letter.riwayat : []),
+      {
+        oleh: senderOleh,
+        aksi: actionLabel,
+        ke: truncate(riwayatRecipient, 100),
+        catatan: `WA: ${params.guruWa} — Otomatis Selesai`,
+        tanggal: params.sentAt,
+      },
+    ];
+
+    const letterChanges = isAlreadyDone
+      ? {
+          status: 'Selesai',
+          guruWa: params.guruWa,
+          guruWaSentAt: params.sentAt,
+          shareToken: token,
+          riwayat: nextRiwayat,
+        }
+      : {
+          status: 'Selesai',
+          keputusanStatus: 'DISETUJUI' as const,
+          keputusanOleh: letter.keputusanOleh || senderOleh,
+          keputusanTanggal: letter.keputusanTanggal || params.sentAt,
+          keputusanCatatan:
+            letter.keputusanCatatan || `${actionLabel} (WA: ${params.guruWa})`,
+          balasanAdminOleh: senderOleh,
+          balasanAdminTanggal: params.sentAt,
+          balasanAdminPesan: completionMessage,
+          guruWa: params.guruWa,
+          guruWaSentAt: params.sentAt,
+          shareToken: token,
+          riwayat: nextRiwayat,
+        };
+
+    await updateLetterTindakLanjut(
+      letter.id,
+      letterChanges,
+      !params.isLeaderDirect,
+      Boolean(params.isLeaderDirect)
+    );
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `${sharePath}|${filePath}`);
+  }
+}
+
+export function subscribeLetterShares(
+  onData: (items: Record<string, LetterShare>) => void,
+  onError: (err: unknown) => void
+) {
+  const path = 'letterShares';
+  const q = query(collection(db, path), limit(200));
+  return onSnapshot(
+    q,
+    (snap) => {
+      const map: Record<string, LetterShare> = {};
+      snap.docs.forEach((d) => {
+        const data = d.data() as LetterShare;
+        map[d.id] = { ...data, token: d.id };
+      });
+      onData(map);
+    },
+    (error) => {
+      onError(error);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function fetchLetterShareByToken(token: string): Promise<LetterShare | null> {
+  const clean = String(token || '').trim();
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(clean)) return null;
+  const path = `letterShares/${clean}`;
+  try {
+    const snap = await getDoc(doc(db, 'letterShares', clean));
+    if (!snap.exists()) return null;
+    return { ...(snap.data() as LetterShare), token: snap.id };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function fetchLetterShareFileByToken(token: string): Promise<LetterShareFile | null> {
+  const clean = String(token || '').trim();
+  if (!/^[A-Za-z0-9_-]{20,64}$/.test(clean)) return null;
+  const path = `letterShareFiles/${clean}`;
+  try {
+    const snap = await getDoc(doc(db, 'letterShareFiles', clean));
+    if (!snap.exists()) return null;
+    return snap.data() as LetterShareFile;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export async function submitTeacherConfirmation(
+  token: string,
+  params: {
+    guruStatus: Exclude<GuruStatus, ''>;
+    guruAlasan: string;
+    guruKonfirmasiAt: string;
+  }
+): Promise<void> {
+  const clean = String(token || '').trim();
+  const path = `letterShares/${clean}`;
+  try {
+    await updateDoc(doc(db, 'letterShares', clean), {
+      guruStatus: params.guruStatus,
+      guruAlasan: truncate(params.guruAlasan, FIELD_LIMITS.catatan),
+      guruKonfirmasiAt: truncate(params.guruKonfirmasiAt, FIELD_LIMITS.tanggal),
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }

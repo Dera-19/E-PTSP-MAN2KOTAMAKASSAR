@@ -1,35 +1,60 @@
 import { useMemo } from 'react';
-import { Bell, CheckCircle2, Eye, Gavel, History, Printer, ShieldCheck } from 'lucide-react';
-import { IncomingLetter } from '../types';
+import {
+  AlertTriangle,
+  Bell,
+  CheckCircle2,
+  Eye,
+  Gavel,
+  History,
+  MessageCircle,
+  Printer,
+  Send,
+  ShieldCheck,
+  Trophy,
+} from 'lucide-react';
+import { IncomingLetter, STATUS_DITERUSKAN_LANGSUNG_WA } from '../types';
+import { TindakLanjutAction } from './Modals';
 import {
   formatDisplayRoleOrName,
+  formatIsoDateIndo,
   formatRiwayatDisposisiLine,
+  formatWhatsAppUrl,
+  getBidangLombaDisplay,
+  getDeadlineBadgeInfo,
+  getKategoriSuratDisplay,
   getStatusRekapanSuratMasuk,
   hasAdminBalasSelesai,
   hasAtasanAcc,
   isLetterReadyForPejabatDisposition,
   isSuratForPejabat,
+  isSuratLomba,
+  normalizeTindakLanjutSpelling,
+  resolveActorJabatan,
 } from '../lib/letterLogic';
 
 interface Props {
   pejabatName: string;
   canDispose: boolean;
+  isWakaOrKtu?: boolean;
   letters: IncomingLetter[];
   loading: boolean;
   onPreviewDoc: (letter: IncomingLetter) => void;
-  onOpenTindakLanjut: (letter: IncomingLetter) => void;
+  onOpenTindakLanjut: (letter: IncomingLetter, preset?: TindakLanjutAction | '') => void;
   onOpenRiwayat: (letter: IncomingLetter) => void;
+  onOpenKirimWaDirect?: (letter: IncomingLetter) => void;
   onPrintDisposisi: (letter: IncomingLetter) => void;
 }
 
 export function PejabatView({
   pejabatName,
   canDispose,
+  isWakaOrKtu = false,
   letters,
   loading,
   onPreviewDoc,
   onOpenTindakLanjut,
   onOpenRiwayat,
+  onOpenKirimWaDirect,
   onPrintDisposisi,
 }: Props) {
   const mine = useMemo(
@@ -38,7 +63,14 @@ export function PejabatView({
   );
 
   const accWaitingAdmin = useMemo(
-    () => mine.filter((l) => hasAtasanAcc(l) && !hasAdminBalasSelesai(l)),
+    () =>
+      mine.filter(
+        (l) =>
+          hasAtasanAcc(l) &&
+          !hasAdminBalasSelesai(l) &&
+          l.status !== 'Selesai' &&
+          l.status !== STATUS_DITERUSKAN_LANGSUNG_WA
+      ),
     [mine]
   );
 
@@ -47,12 +79,14 @@ export function PejabatView({
       <div className="mb-6">
         <p className="text-xs font-medium text-teal-700 mb-1">Portal Pimpinan</p>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Ruang {formatDisplayRoleOrName(pejabatName)}
+          Akun {formatDisplayRoleOrName(pejabatName)}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          {canDispose
-            ? 'Daftar surat masuk yang siap ditinjau, disetujui, atau didisposisikan beserta riwayatnya.'
-            : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya (mode lihat saja).'}
+          {isWakaOrKtu
+            ? 'Pilih tindak lanjut untuk setiap surat masuk: Opsi A (Teruskan ke Admin PTSP untuk diinfokan via WA) atau Opsi B (Kirim WA Langsung / Tandai Sudah Diinfokan / Selesai tanpa kembali ke Admin PTSP).'
+            : canDispose
+              ? 'Surat masuk yang diteruskan Admin ke akun Anda. Disposisikan surat kepada Wakil Kepala Madrasah (Humas/Kesiswaan/Kurikulum/Sarpras) atau Kepala Tata Usaha (KTU) disertai catatan instruksi.'
+              : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya (mode lihat saja).'}
         </p>
       </div>
 
@@ -61,7 +95,7 @@ export function PejabatView({
           <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Akun ini hanya dapat melihat hasil dan riwayat disposisi. Pengisian disposisi hanya tersedia untuk <strong>Admin</strong>, <strong>Kepala Madrasah</strong>, dan <strong>Wakil Kepala Madrasah</strong>.
+              Akun ini hanya dapat melihat hasil dan riwayat disposisi. Pengisian disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong>, <strong>Kepala Tata Usaha</strong>, dan <strong>Wakil Kepala Madrasah</strong>.
             </span>
           </div>
         )}
@@ -110,16 +144,59 @@ export function PejabatView({
                     <tr key={l.id} className="hover:bg-slate-50 align-top">
                       <td className="py-3 px-4">
                         <div className="font-mono font-bold text-slate-900">
-                          {l.nomorMadrasah || l.noSurat}
+                          {l.nomorMadrasah || 'Belum Bernomor'}
                         </div>
-                        {l.nomorMadrasah && (
-                          <div className="text-[10px] font-mono text-slate-500">{l.noSurat}</div>
-                        )}
                         <div className="text-[11px] text-slate-500">{l.tanggal}</div>
-                        <div className="text-[11px] font-mono text-teal-700 mt-0.5">{l.noSuratAsli}</div>
+                        {l.noSuratAsli && (
+                          <div className="text-[11px] font-mono text-teal-700 mt-0.5">{l.noSuratAsli}</div>
+                        )}
                       </td>
-                      <td className="py-3 px-4 font-semibold text-slate-900">{l.pengirim}</td>
                       <td className="py-3 px-4">
+                        <div className="font-semibold text-slate-900">{l.pengirim}</div>
+                        {l.instansi && (
+                          <div className="text-[11px] text-slate-600 mt-0.5">{l.instansi}</div>
+                        )}
+                        {l.kontak && (
+                          <a
+                            href={formatWhatsAppUrl(l.kontak)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-[11px] text-emerald-700 hover:underline mt-0.5 font-mono whitespace-nowrap"
+                          >
+                            <MessageCircle className="w-3 h-3 shrink-0" />
+                            {l.kontak}
+                          </a>
+                        )}
+                      </td>
+                      <td className="py-3 px-4">
+                        {getKategoriSuratDisplay(l) && (
+                          <div className="flex flex-wrap gap-1 mb-1">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-900 border border-teal-200 text-[10px] font-bold">
+                              {isSuratLomba(l) && <Trophy className="w-2.5 h-2.5 text-amber-600 shrink-0" />}
+                              {getKategoriSuratDisplay(l)}
+                            </span>
+                            {isSuratLomba(l) && l.batasPendaftaran && (() => {
+                              const dl = getDeadlineBadgeInfo(l.batasPendaftaran);
+                              return dl.label ? (
+                                <span
+                                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                                    dl.isUrgent
+                                      ? 'bg-rose-50 text-rose-700 border-rose-200'
+                                      : 'bg-slate-100 text-slate-600 border-slate-200'
+                                  }`}
+                                >
+                                  {dl.isUrgent && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
+                                  {formatIsoDateIndo(l.batasPendaftaran)} · {dl.label}
+                                </span>
+                              ) : null;
+                            })()}
+                          </div>
+                        )}
+                        {isSuratLomba(l) && (getBidangLombaDisplay(l) || l.tingkatLomba) && (
+                          <div className="text-[10px] text-slate-500 mb-1">
+                            {[getBidangLombaDisplay(l), l.tingkatLomba].filter(Boolean).join(' · ')}
+                          </div>
+                        )}
                         <div className="text-slate-800 mb-1.5">{l.perihal}</div>
                         <button
                           type="button"
@@ -139,13 +216,19 @@ export function PejabatView({
                         ) : (
                           l.keputusanStatus !== 'NONE' && (
                             <div className="text-[11px] text-slate-600 mt-1">
-                              {formatDisplayRoleOrName(l.keputusanOleh)}: {l.keputusanCatatan || l.keputusanStatus}
+                              {resolveActorJabatan(l.keputusanOleh, l.tujuan)}: {normalizeTindakLanjutSpelling(l.keputusanCatatan) || l.keputusanStatus}
                             </div>
                           )
                         )}
+                        {l.guruStatus && (
+                          <div className="text-[11px] text-emerald-800 mt-1">
+                            Konfirmasi Guru: <strong>{l.guruStatus === 'Diterima' ? 'Diterima' : l.guruStatus}</strong>
+                            {l.guruAlasan ? ` — ${l.guruAlasan}` : ''}
+                          </div>
+                        )}
                         {canDispose && !isSelesai && !readyForDisposition && (
                           <div className="text-[11px] text-amber-700 mt-1 font-medium">
-                            Menunggu ACC / tindak lanjut Admin PTSP sebelum dapat didisposisikan.
+                            Menunggu diteruskan oleh Admin PTSP sebelum dapat didisposisikan.
                           </div>
                         )}
                         {l.lembarDisposisi && (
@@ -156,20 +239,51 @@ export function PejabatView({
                         )}
                       </td>
                       <td className="py-3 px-4 text-center">
-                        <div className="flex flex-col gap-1.5 items-center min-w-[140px]">
-                          {canDispose ? (
+                        <div className="flex flex-col gap-1.5 items-center min-w-[178px]">
+                          {isWakaOrKtu && !isSelesai && readyForDisposition ? (
+                            <div className="w-full space-y-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onOpenTindakLanjut(l, 'TERUSKAN_ADMIN')}
+                                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                              >
+                                <Send className="w-3 h-3 shrink-0" />
+                                Teruskan ke Admin PTSP
+                              </button>
+                              <div className="w-full rounded-xl bg-emerald-50/70 border border-emerald-200 p-1.5 space-y-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onOpenKirimWaDirect ? onOpenKirimWaDirect(l) : onOpenRiwayat(l)
+                                  }
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                                >
+                                  <MessageCircle className="w-3 h-3 shrink-0" />
+                                  Kirim WA Langsung
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenTindakLanjut(l, 'SELESAI_LANGSUNG')}
+                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-[10px] font-bold whitespace-nowrap cursor-pointer w-full"
+                                >
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  Sudah Diinfokan / Selesai
+                                </button>
+                              </div>
+                            </div>
+                          ) : canDispose ? (
                             <button
                               type="button"
                               disabled={isSelesai || !readyForDisposition}
-                              onClick={() => onOpenTindakLanjut(l)}
+                              onClick={() => onOpenTindakLanjut(l, isWakaOrKtu ? 'TERUSKAN_ADMIN' : 'DISPOSISI')}
                               className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:text-slate-600 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-full"
                             >
                               <Gavel className="w-3 h-3" />
                               {isSelesai
-                                ? 'Selesai'
+                                ? 'Sudah Diinfokan / Selesai'
                                 : !readyForDisposition
-                                  ? 'Menunggu ACC Admin'
-                                  : 'Tindak Lanjut'}
+                                  ? 'Menunggu Admin'
+                                  : 'Disposisi / Teruskan'}
                             </button>
                           ) : (
                             <span className="inline-flex items-center justify-center px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-[10px] font-bold whitespace-nowrap w-full">
