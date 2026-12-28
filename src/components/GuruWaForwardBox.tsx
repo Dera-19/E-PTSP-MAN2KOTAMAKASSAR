@@ -82,8 +82,12 @@ export function GuruWaForwardBox({
         ? letter.shareToken
         : generateShareToken(28);
       const shareUrl = buildLombaShareUrl(token);
+      const rawTarget = (latestDisp?.tujuan || letter.tujuan || '').trim();
       const message = buildGuruWaMessage({
-        guruTujuan: latestDisp?.tujuan || letter.tujuan || 'Guru Mata Pelajaran/Pembina',
+        guruTujuan:
+          rawTarget && !/^admin\s+(ptsp|tu)$/i.test(rawTarget)
+            ? rawTarget
+            : 'Guru Mata Pelajaran/Pembina',
         instansi: letter.instansi || letter.pengirim,
         pengirim: letter.pengirim,
         perihal: letter.perihal,
@@ -113,20 +117,39 @@ export function GuruWaForwardBox({
     }
   };
 
+  const hasSentWa = Boolean(letter.guruWaSentAt);
+
   return (
-    <div className="rounded-2xl bg-emerald-50/80 border border-emerald-200 p-4 space-y-3">
+    <div
+      className={`rounded-2xl border p-4 space-y-3 ${
+        hasSentWa ? 'bg-sky-50/70 border-sky-200' : 'bg-emerald-50/80 border-emerald-200'
+      }`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-emerald-950 font-extrabold text-xs sm:text-sm">
-          <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+        <div
+          className={`flex items-center gap-2 font-extrabold text-xs sm:text-sm ${
+            hasSentWa ? 'text-sky-950' : 'text-emerald-950'
+          }`}
+        >
+          {hasSentWa ? (
+            <CheckCircle2 className="w-4 h-4 text-sky-600 shrink-0" />
+          ) : (
+            <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
+          )}
           <span>
             {isLeader
               ? 'Kirim WA Langsung (Tanpa Kembali ke Admin PTSP)'
               : 'Tindak Lanjut Penerusan ke Guru'}
           </span>
         </div>
-        {letter.guruWaSentAt && (
-          <span className="text-[11px] font-semibold text-emerald-800">
-            Terkirim: {letter.guruWaSentAt}
+        {hasSentWa ? (
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-sky-600 text-white text-[10px] font-bold">
+            <CheckCircle2 className="w-3 h-3 shrink-0" />
+            Sudah Terkirim · {letter.guruWaSentAt}
+          </span>
+        ) : (
+          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100 text-amber-900 border border-amber-200 text-[10px] font-bold">
+            Belum Terkirim
           </span>
         )}
       </div>
@@ -187,21 +210,31 @@ export function GuruWaForwardBox({
           <button
             type="submit"
             disabled={sending || normalizedPhone.length < 9}
-            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300 text-white text-xs font-bold rounded-xl whitespace-nowrap cursor-pointer disabled:cursor-not-allowed"
+            className={`inline-flex items-center justify-center gap-1.5 px-5 py-2.5 text-white text-xs font-bold rounded-xl whitespace-nowrap cursor-pointer disabled:cursor-not-allowed transition-colors ${
+              hasSentWa
+                ? 'bg-sky-600 hover:bg-sky-700 disabled:bg-sky-300'
+                : 'bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-300'
+            }`}
           >
             {sending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Send className="w-3.5 h-3.5" />}
-            {isLeader ? 'Kirim WA Langsung' : 'Kirim WA'}
+            {hasSentWa
+              ? isLeader
+                ? 'Kirim Ulang WA Langsung'
+                : 'Kirim Ulang WA'
+              : isLeader
+                ? 'Kirim WA Langsung'
+                : 'Kirim WA'}
           </button>
         </div>
         {isUsingAuto && defaultTarget.source !== 'none' ? (
-          <p className="text-[11px] text-emerald-800">
+          <p className={`text-[11px] ${hasSentWa ? 'text-sky-800' : 'text-emerald-800'}`}>
             Terisi dari{' '}
             <strong>
               {defaultTarget.source === 'guru'
                 ? 'nomor WA pembina/guru tersimpan'
                 : `profil ${defaultTarget.label}`}
             </strong>{' '}
-            — klik {isLeader ? 'Kirim WA Langsung' : 'Kirim WA'} atau hapus untuk mengganti.
+            — klik {hasSentWa ? 'Kirim Ulang WA' : isLeader ? 'Kirim WA Langsung' : 'Kirim WA'} atau hapus untuk mengganti.
           </p>
         ) : (
           <p className="text-[11px] text-slate-600">
@@ -309,10 +342,16 @@ export function KirimWaModal({
           <div className="min-w-0 pr-3">
             <h2
               id="kirim-wa-modal-title"
-              className="text-base sm:text-lg font-extrabold flex items-center gap-2"
+              className="text-base sm:text-lg font-extrabold flex flex-wrap items-center gap-2"
             >
               <MessageCircle className="w-5 h-5 text-emerald-200 shrink-0" />
               {isLeader ? 'Kirim WA Langsung' : 'Kirim WA Pembina / Guru'}
+              {letter.guruWaSentAt && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-500/90 text-white text-[10px] font-bold">
+                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                  Sudah Terkirim
+                </span>
+              )}
             </h2>
             <p className="text-xs text-emerald-100/85 mt-0.5 truncate">
               {letter.perihal || letter.noSuratAsli || letter.noSurat}

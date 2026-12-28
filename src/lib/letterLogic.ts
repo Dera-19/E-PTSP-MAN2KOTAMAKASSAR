@@ -620,6 +620,7 @@ export function getDefaultKodeForJenis(jenis: string, customTpl?: CustomTemplate
   if (jenis === 'Surat Keterangan Telah Melakukan Penelitian') return 'TL.00';
   if (jenis === 'Surat Keterangan Telah Melakukan PPL') return 'TL.001';
   if (jenis === 'Surat Rekomendasi' || jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan') return 'HM.00';
+  if (jenis === 'Surat Balasan Kegiatan') return 'HM.01';
   return 'PP.00.6';
 }
 
@@ -1403,6 +1404,45 @@ export function buildAktifSiswaContentData(req: LetterRequest, ttdConfig?: Parti
   };
 }
 
+export function buildBalasanKegiatanContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null
+) {
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
+  const nomorPermohonan = String(req.noKemenag || '').trim() || '-';
+  const tglPermohonan = String(req.tglKemenag || '').trim() || '-';
+  const jenisKegiatan = String(req.keperluan || '').trim() || '-';
+  const hariTanggal = String(req.tglPenelitian || '').trim() || '-';
+  const jamMulai = String(req.lombaJamMulai || '').trim();
+  const jamSelesai = String(req.lombaJamSelesai || '').trim();
+  let waktuStr = '-';
+  if (jamMulai && jamSelesai) waktuStr = `${jamMulai} - ${jamSelesai}`;
+  else if (jamMulai) waktuStr = /(-|s\.?d\.?)/i.test(jamMulai) ? jamMulai : `${jamMulai} - Selesai`;
+  else if (jamSelesai) waktuStr = jamSelesai;
+  const tempat = String(req.alamat || '').trim() || 'MAN 2 Kota Makassar';
+
+  return {
+    pembuka: 'Yang bertanda tangan di bawah ini:',
+    pejabatRows: [
+      ['Nama', pejabat.nama],
+      ['NIP', pejabat.nip],
+      ['Jabatan', pejabat.jabatan],
+    ] as [string, string][],
+    pemohonRows: [
+      ['Nama', String(req.nama || '').trim() || '-'],
+      ['Instansi / Lembaga', String(req.instansi || '').trim() || '-'],
+    ] as [string, string][],
+    dasarKalimat: `Berdasarkan surat permohonan Nomor: ${nomorPermohonan} tanggal ${tglPermohonan}, dengan rincian sebagai berikut:`,
+    rincianRows: [
+      ['Jenis Kegiatan', jenisKegiatan],
+      ['Hari / Tanggal', hariTanggal],
+      ['Waktu', waktuStr],
+      ['Tempat', tempat],
+    ] as [string, string][],
+    penutup: 'Demikian surat izin ini dibuat untuk dipergunakan sebagaimana mestinya.',
+  };
+}
+
 export function applyTemplatePlaceholders(
   templateIsi: string,
   replacements: Record<string, string>
@@ -1450,16 +1490,18 @@ export function buildLetterBodyContent(
   }
 
   const defaultJudul =
-    jenis === 'Surat Keterangan Telah Melakukan Penelitian'
-      ? 'KETERANGAN PENELITIAN'
-      : jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan'
-        ? 'SURAT IZIN'
-        : jenis === 'Surat Keterangan Tidak Terbit SKHU' ||
-            jenis === 'Surat Keterangan Kelas XII' ||
-            jenis === 'Surat Keterangan Lulus' ||
-            jenis === 'Surat Keterangan Aktif Siswa'
-          ? 'SURAT KETERANGAN'
-          : jenis.toUpperCase();
+    jenis === 'Surat Balasan Kegiatan'
+      ? 'SURAT IZIN / PERSETUJUAN KEGIATAN'
+      : jenis === 'Surat Keterangan Telah Melakukan Penelitian'
+        ? 'KETERANGAN PENELITIAN'
+        : jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan'
+          ? 'SURAT IZIN'
+          : jenis === 'Surat Keterangan Tidak Terbit SKHU' ||
+              jenis === 'Surat Keterangan Kelas XII' ||
+              jenis === 'Surat Keterangan Lulus' ||
+              jenis === 'Surat Keterangan Aktif Siswa'
+            ? 'SURAT KETERANGAN'
+            : jenis.toUpperCase();
 
   return {
     judul: defaultJudul,

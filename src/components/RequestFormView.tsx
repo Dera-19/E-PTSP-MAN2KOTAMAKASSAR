@@ -123,7 +123,9 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       hintSiswa: '',
       tglPenelitian: false,
       lblTglPenelitian: 'Hari & Tanggal Pelaksanaan',
+      reqTglPenelitian: true,
       waktuLomba: false,
+      jamKegiatan: false,
       tglIzin: false,
       jamIzin: false,
       alamat: false,
@@ -281,6 +283,24 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.keperluan = true;
         cfg.reqKeperluan = true;
         break;
+      case 'Surat Balasan Kegiatan':
+        cfg.lblNama = 'Nama Pemohon / Ketua Rombongan';
+        cfg.identitas = false;
+        cfg.instansi = true;
+        cfg.reqInstansi = true;
+        cfg.kemenag = true;
+        cfg.keperluan = true;
+        cfg.lblKeperluan = 'Jenis Kegiatan (Sesuai surat yang dibalas)';
+        cfg.reqKeperluan = true;
+        cfg.tglPenelitian = true;
+        cfg.lblTglPenelitian = 'Hari / Tanggal Pelaksanaan (Opsional)';
+        cfg.reqTglPenelitian = false;
+        cfg.jamKegiatan = true;
+        cfg.alamat = true;
+        cfg.lblAlamat = 'Tempat Pelaksanaan (Kosong = MAN 2 Kota Makassar)';
+        cfg.reqAlamat = false;
+        cfg.bukti = false;
+        break;
       default:
         cfg.kelas = true;
         cfg.keperluan = true;
@@ -402,7 +422,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         tglKemenag: tglKemenag.trim(),
         siswaRekomendasi: siswaRekomendasi.trim(),
         tglPenelitian: tglPenelitian.trim(),
-        lombaHariTanggal: lombaPreview,
+        lombaHariTanggal: jenisRaw === 'Surat Balasan Kegiatan' ? '' : lombaPreview,
         lombaJamMulai: lombaJamMulai.trim(),
         lombaJamSelesai: lombaJamSelesai.trim(),
         izinHariTanggal: izinPreview,
@@ -629,7 +649,10 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
               {f.instansi && (
                 <div>
                   <label htmlFor="req-instansi" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Asal Perguruan Tinggi / Instansi {f.reqInstansi && <span className="text-rose-600">*</span>}
+                    {jenisRaw === 'Surat Balasan Kegiatan'
+                      ? 'Instansi / Lembaga'
+                      : 'Asal Perguruan Tinggi / Instansi'}{' '}
+                    {f.reqInstansi && <span className="text-rose-600">*</span>}
                   </label>
                   <input
                     id="req-instansi"
@@ -638,7 +661,11 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                     maxLength={FIELD_LIMITS.instansi}
                     value={instansi}
                     onChange={(e) => setInstansi(e.target.value)}
-                    placeholder="Cth: Universitas Negeri Makassar"
+                    placeholder={
+                      jenisRaw === 'Surat Balasan Kegiatan'
+                        ? 'Cth: UIN Alauddin Makassar / Komunitas...'
+                        : 'Cth: Universitas Negeri Makassar'
+                    }
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
                   />
                 </div>
@@ -705,7 +732,9 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-emerald-50/70 p-4 rounded-2xl border border-emerald-200/80">
                   <div>
                     <label htmlFor="req-no-kemenag" className="block text-xs font-bold text-emerald-950 mb-1">
-                      Nomor Surat Izin Kemenag (Opsional)
+                      {jenisRaw === 'Surat Balasan Kegiatan'
+                        ? 'Nomor Surat Permohonan'
+                        : 'Nomor Surat Izin Kemenag (Opsional)'}
                     </label>
                     <input
                       id="req-no-kemenag"
@@ -713,13 +742,19 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                       maxLength={FIELD_LIMITS.noKemenag}
                       value={noKemenag}
                       onChange={(e) => setNoKemenag(e.target.value)}
-                      placeholder="Cth: B-456/Kk.21.12/..."
+                      placeholder={
+                        jenisRaw === 'Surat Balasan Kegiatan'
+                          ? 'Cth: 012/PAN/XII/2026'
+                          : 'Cth: B-456/Kk.21.12/...'
+                      }
                       className="w-full px-3.5 py-2 border border-emerald-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
                   <div>
                     <label htmlFor="req-tgl-kemenag" className="block text-xs font-bold text-emerald-950 mb-1">
-                      Tanggal Surat Izin Kemenag
+                      {jenisRaw === 'Surat Balasan Kegiatan'
+                        ? 'Tanggal Surat Permohonan'
+                        : 'Tanggal Surat Izin Kemenag'}
                     </label>
                     <input
                       id="req-tgl-kemenag"
@@ -727,7 +762,11 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                       maxLength={FIELD_LIMITS.tglKemenag}
                       value={tglKemenag}
                       onChange={(e) => setTglKemenag(e.target.value)}
-                      placeholder="Cth: 10 November 2026"
+                      placeholder={
+                        jenisRaw === 'Surat Balasan Kegiatan'
+                          ? 'Cth: 29 Desember 2026'
+                          : 'Cth: 10 November 2026'
+                      }
                       className="w-full px-3.5 py-2 border border-emerald-200 rounded-xl text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
                     />
                   </div>
@@ -756,7 +795,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
               {f.tglPenelitian && (
                 <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
                   <div className="text-xs font-bold text-slate-800">
-                    {f.lblTglPenelitian} <span className="text-rose-600">*</span>
+                    {f.lblTglPenelitian} {f.reqTglPenelitian && <span className="text-rose-600">*</span>}
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
@@ -815,13 +854,55 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                   <input
                     id="req-tgl-penelitian"
                     type="text"
-                    required
+                    required={f.reqTglPenelitian}
                     maxLength={FIELD_LIMITS.tglPenelitian}
                     value={tglPenelitian}
                     onChange={(e) => setTglPenelitian(e.target.value)}
-                    placeholder="Hasil format hari & tanggal (bisa diedit manual)"
+                    placeholder={
+                      f.reqTglPenelitian
+                        ? 'Hasil format hari & tanggal (bisa diedit manual)'
+                        : 'Kosongkan jika belum ditentukan (tampil - di surat)'
+                    }
                     className="w-full px-3.5 py-2 border border-emerald-300 rounded-xl text-xs font-semibold bg-white"
                   />
+                </div>
+              )}
+
+              {f.jamKegiatan && (
+                <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-2.5">
+                  <div className="text-xs font-bold text-slate-800">
+                    Waktu Pelaksanaan (Opsional)
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="req-balasan-jam-mulai" className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Jam Mulai
+                      </label>
+                      <input
+                        id="req-balasan-jam-mulai"
+                        type="text"
+                        maxLength={FIELD_LIMITS.jam}
+                        value={lombaJamMulai}
+                        onChange={(e) => setLombaJamMulai(e.target.value)}
+                        placeholder="Cth: 08.00 WITA"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="req-balasan-jam-selesai" className="block text-[11px] font-medium text-slate-600 mb-1">
+                        Jam Selesai
+                      </label>
+                      <input
+                        id="req-balasan-jam-selesai"
+                        type="text"
+                        maxLength={FIELD_LIMITS.jam}
+                        value={lombaJamSelesai}
+                        onChange={(e) => setLombaJamSelesai(e.target.value)}
+                        placeholder="Kosong = Selesai"
+                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                      />
+                    </div>
+                  </div>
                 </div>
               )}
 
@@ -988,7 +1069,11 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                     maxLength={FIELD_LIMITS.alamat}
                     value={alamat}
                     onChange={(e) => setAlamat(e.target.value)}
-                    placeholder="Masukkan alamat / lokasi"
+                    placeholder={
+                      jenisRaw === 'Surat Balasan Kegiatan'
+                        ? 'Default: MAN 2 Kota Makassar'
+                        : 'Masukkan alamat / lokasi'
+                    }
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
                   />
                 </div>
@@ -1001,14 +1086,23 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                   </label>
                   <textarea
                     id="req-keperluan"
-                    rows={2}
+                    rows={jenisRaw === 'Surat Balasan Kegiatan' ? 4 : 2}
                     required={f.reqKeperluan}
                     maxLength={FIELD_LIMITS.keperluan}
                     value={keperluan}
                     onChange={(e) => setKeperluan(e.target.value)}
-                    placeholder="Tuliskan keperluan atau rincian..."
+                    placeholder={
+                      jenisRaw === 'Surat Balasan Kegiatan'
+                        ? 'Tuliskan jenis kegiatan sesuai surat yang dibalas...'
+                        : 'Tuliskan keperluan atau rincian...'
+                    }
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
                   />
+                  {jenisRaw === 'Surat Balasan Kegiatan' && (
+                    <p className="text-[11px] text-slate-500 mt-1 text-right">
+                      {keperluan.length}/{FIELD_LIMITS.keperluan} karakter
+                    </p>
+                  )}
                 </div>
               )}
 

@@ -479,7 +479,11 @@ async function renderLembarDisposisiPage(
     doc.setFont('times', 'normal');
     doc.setFontSize(8.8);
     if (entry) {
-      const content = [entry.aksi, entry.catatan ? `"${entry.catatan}"` : '']
+      const displayAksi = String(entry.aksi || '').replace(
+        /(Lembar disposisi telah diisi oleh)\s+[^()]+\s*\(([^()]+)\)\s+(pada\s+)/i,
+        '$1 $2 $3'
+      );
+      const content = [displayAksi, entry.catatan ? `"${entry.catatan}"` : '']
         .filter(Boolean)
         .join('\n');
       const lines = doc.splitTextToSize(content, bw - 5.5);

@@ -422,10 +422,22 @@ export function AdminRequestsView({
                                 {legMeta.isKurir ? 'Kurir / Ekspedisi' : 'Ambil di PTSP'}
                               </span>
                             </div>
-                            {legMeta.isKurir && r.alamat && (
-                              <div className="flex items-start gap-1 text-[11px] text-amber-950 bg-amber-50 border border-amber-200/80 rounded-lg px-2 py-1 leading-snug break-words">
-                                <MapPin className="w-3 h-3 text-amber-700 shrink-0 mt-0.5" />
-                                <span>{r.alamat}</span>
+                            {r.alamat && (
+                              <div
+                                className={`flex items-start gap-1 text-[11px] rounded-lg px-2 py-1 leading-snug break-words border ${
+                                  legMeta.isKurir
+                                    ? 'text-amber-950 bg-amber-50 border-amber-200/80'
+                                    : 'text-slate-700 bg-slate-50 border-slate-200/80'
+                                }`}
+                              >
+                                <MapPin
+                                  className={`w-3 h-3 shrink-0 mt-0.5 ${
+                                    legMeta.isKurir ? 'text-amber-700' : 'text-slate-500'
+                                  }`}
+                                />
+                                <span>
+                                  <strong>{legMeta.isKurir ? 'Kirim:' : 'Domisili:'}</strong> {r.alamat}
+                                </span>
                               </div>
                             )}
                             {legMeta.isKurir && r.nomorResi && (

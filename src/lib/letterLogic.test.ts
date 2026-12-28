@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   applyTemplatePlaceholders,
   buildAktifSiswaContentData,
+  buildBalasanKegiatanContentData,
   buildGuruWaMessage,
   buildLetterBodyContent,
   buildLombaShareUrl,
@@ -1258,6 +1259,54 @@ test('Lembar Disposisi helpers format exact riwayat sentence, enforce edit owner
   assert.equal(timeline.length, 1);
   assert.equal(timeline[0].kind, 'lembar_disposisi');
   assert.equal(timeline[0].body, msg);
+});
+
+test('buildBalasanKegiatanContentData formats Surat Izin / Persetujuan Kegiatan accurately', () => {
+  assert.equal(getDefaultKodeForJenis('Surat Balasan Kegiatan'), 'HM.01');
+  const req = {
+    ...baseRequest,
+    jenis: 'Surat Balasan Kegiatan',
+    noUrut: '002',
+    kodeKlasifikasi: 'HM.01',
+    bulanTahun: '12/2026',
+    nama: 'Budi Santoso',
+    instansi: 'UIN Alauddin Makassar',
+    noKemenag: '012/PAN/XII/2026',
+    tglKemenag: '29 Desember 2026',
+    keperluan: 'Sosialisasi Kampus\ndan Try Out Akbar',
+    tglPenelitian: '',
+    lombaJamMulai: '',
+    lombaJamSelesai: '',
+    alamat: '',
+  } as LetterRequest;
+
+  const meta = buildLetterBodyContent(req, []);
+  assert.equal(meta.judul, 'SURAT IZIN / PERSETUJUAN KEGIATAN');
+  assert.equal(meta.nomorSurat, 'B-002/Ma.21.12.02/HM.01/12/2026');
+
+  const data = buildBalasanKegiatanContentData(req, DEFAULT_TTD_CONFIG);
+  assert.equal(data.pejabatRows[0][1], DEFAULT_TTD_CONFIG.kepalaNama);
+  assert.equal(data.pejabatRows[1][1], DEFAULT_TTD_CONFIG.kepalaNip);
+  assert.equal(data.pejabatRows[2][1], DEFAULT_TTD_CONFIG.kepalaJabatan);
+  assert.deepEqual(data.pemohonRows, [
+    ['Nama', 'Budi Santoso'],
+    ['Instansi / Lembaga', 'UIN Alauddin Makassar'],
+  ]);
+  assert.equal(
+    data.dasarKalimat,
+    'Berdasarkan surat permohonan Nomor: 012/PAN/XII/2026 tanggal 29 Desember 2026, dengan rincian sebagai berikut:'
+  );
+  assert.doesNotMatch(data.dasarKalimat, /kegiatan di MAN 2 Kota Makassar/i);
+  assert.deepEqual(data.rincianRows, [
+    ['Jenis Kegiatan', 'Sosialisasi Kampus\ndan Try Out Akbar'],
+    ['Hari / Tanggal', '-'],
+    ['Waktu', '-'],
+    ['Tempat', 'MAN 2 Kota Makassar'],
+  ]);
+  assert.equal(
+    data.rincianRows.some(([lbl]) => /judul\s*\/\s*tema\s*\/\s*tujuan/i.test(lbl)),
+    false
+  );
 });
 
 

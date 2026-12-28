@@ -30,6 +30,8 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
   const [tanggalLahir, setTanggalLahir] = useState('');
   const [jumlahRangkap, setJumlahRangkap] = useState('');
   const [mekanismePengambilan, setMekanismePengambilan] = useState<string>(LEGALISASI_MEKANISME_OPTIONS[0]);
+  const [alamatDomisili, setAlamatDomisili] = useState('');
+  const [samaDenganDomisili, setSamaDenganDomisili] = useState(false);
   const [alamatPengiriman, setAlamatPengiriman] = useState('');
   const [keperluan, setKeperluan] = useState('');
   const [kontak, setKontak] = useState('');
@@ -70,6 +72,7 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
   const handleMekanismeChange = (val: string) => {
     setMekanismePengambilan(val);
     if (!isKurirPengambilan(val)) {
+      setSamaDenganDomisili(false);
       setAlamatPengiriman('');
     }
   };
@@ -84,6 +87,8 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
     setTanggalLahir('');
     setJumlahRangkap('');
     setMekanismePengambilan(LEGALISASI_MEKANISME_OPTIONS[0]);
+    setAlamatDomisili('');
+    setSamaDenganDomisili(false);
     setAlamatPengiriman('');
     setKeperluan('');
     setKontak('');
@@ -117,6 +122,10 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
       onToast('Silakan pilih mekanisme pengambilan berkas.', 'warning');
       return;
     }
+    if (!alamatDomisili.trim()) {
+      onToast('Silakan isi Alamat Sekarang / Domisili.', 'warning');
+      return;
+    }
     if (isKurir && !alamatPengiriman.trim()) {
       onToast('Silakan isi Alamat Lengkap Pengiriman untuk opsi kurir/ekspedisi.', 'warning');
       return;
@@ -138,6 +147,15 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
       const id = `LG-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
       const jenisLabel = isRapor ? 'Legalisasi Rapor' : 'Legalisasi Ijazah';
       const isDelivery = isKurirPengambilan(mekanismePengambilan);
+      const domisiliClean = alamatDomisili.trim();
+      const pengirimanClean = alamatPengiriman.trim();
+      const needsSeparateDomisili =
+        isDelivery && domisiliClean.toLowerCase() !== pengirimanClean.toLowerCase();
+      const keperluanText = (
+        needsSeparateDomisili
+          ? `Jumlah: ${jumlahRangkap} rangkap | Pengambilan: ${mekanismePengambilan} | Domisili: ${domisiliClean} — ${keperluan.trim()}`
+          : `Jumlah: ${jumlahRangkap} rangkap | Pengambilan: ${mekanismePengambilan} — ${keperluan.trim()}`
+      ).slice(0, FIELD_LIMITS.keperluan);
 
       const kodeReg = await createLetterRequest(
         {
@@ -168,8 +186,8 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
         izinHariTanggal: '',
         jamKeluar: '',
         jamKembali: '',
-        alamat: isDelivery ? alamatPengiriman.trim() : '',
-        keperluan: `Jumlah: ${jumlahRangkap} rangkap | Pengambilan: ${mekanismePengambilan} — ${keperluan.trim()}`,
+        alamat: isDelivery ? pengirimanClean : domisiliClean,
+        keperluan: keperluanText,
         kontak: kontak.trim(),
         buktiName: file.name,
         buktiType: file.type || 'application/octet-stream',
@@ -386,6 +404,26 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
               )}
 
               <div>
+                <label htmlFor="lg-alamat-domisili" className="block text-xs font-bold text-slate-700 mb-1.5">
+                  Alamat Sekarang / Domisili <span className="text-rose-600">*</span>
+                </label>
+                <textarea
+                  id="lg-alamat-domisili"
+                  rows={2}
+                  required
+                  maxLength={FIELD_LIMITS.alamat}
+                  value={alamatDomisili}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setAlamatDomisili(val);
+                    if (samaDenganDomisili) setAlamatPengiriman(val);
+                  }}
+                  placeholder="Cth: Jl. Sultan Alauddin No. 105, RT/RW, Kel., Kec., Kota/Kab."
+                  className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                />
+              </div>
+
+              <div>
                 <label htmlFor="lg-keperluan" className="block text-xs font-bold text-slate-700 mb-1.5">
                   Keperluan Legalisasi <span className="text-rose-600">*</span>
                 </label>
@@ -466,17 +504,35 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                 </div>
 
                 {isKurir && (
-                  <div>
-                    <label htmlFor="lg-alamat-kirim" className="block text-xs font-bold text-amber-950 mb-1.5">
-                      Alamat Lengkap Pengiriman <span className="text-rose-600">*</span>
-                    </label>
+                  <div className="space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <label htmlFor="lg-alamat-kirim" className="block text-xs font-bold text-amber-950">
+                        Alamat Lengkap Pengiriman <span className="text-rose-600">*</span>
+                      </label>
+                      <label className="inline-flex items-center gap-1.5 text-[11px] font-medium text-amber-900 cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={samaDenganDomisili}
+                          onChange={(e) => {
+                            const checked = e.target.checked;
+                            setSamaDenganDomisili(checked);
+                            if (checked) setAlamatPengiriman(alamatDomisili);
+                          }}
+                          className="rounded border-amber-400 text-amber-600 focus:ring-amber-500"
+                        />
+                        <span>Sama dengan alamat domisili</span>
+                      </label>
+                    </div>
                     <textarea
                       id="lg-alamat-kirim"
                       rows={3}
                       required
                       maxLength={FIELD_LIMITS.alamat}
                       value={alamatPengiriman}
-                      onChange={(e) => setAlamatPengiriman(e.target.value)}
+                      onChange={(e) => {
+                        setAlamatPengiriman(e.target.value);
+                        if (samaDenganDomisili) setSamaDenganDomisili(false);
+                      }}
                       placeholder="Masukkan alamat lengkap penerima (nama jalan, nomor rumah, RT/RW, kelurahan, kecamatan, kota/kabupaten, kode pos)"
                       className="w-full px-4 py-2.5 border border-amber-300 rounded-xl text-sm text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-amber-500"
                     />

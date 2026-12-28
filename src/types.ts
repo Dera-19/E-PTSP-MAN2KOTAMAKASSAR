@@ -511,6 +511,7 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Rekomendasi',
   'Surat Izin Mengikuti Lomba atau Kegiatan',
   'Surat Izin Keluar Madrasah',
+  'Surat Balasan Kegiatan',
 ] as const;
 
 export const DEFAULT_TUJUAN_DISPOSISI = [

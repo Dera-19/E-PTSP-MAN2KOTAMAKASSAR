@@ -21,12 +21,9 @@ import {
   BIDANG_LOMBA_OPTIONS,
   DEFAULT_TUJUAN_DISPOSISI,
   FIELD_LIMITS,
-  GURU_MAPEL_SUGGESTIONS,
   IncomingLetter,
   KODE_KATEGORI_DEFAULT,
   LetterRequest,
-  PEMBINA_KLUB_SUGGESTIONS,
-  PEMBINA_ORGANISASI_SUGGESTIONS,
   RekapanFilter,
   StaffMember,
   TINGKAT_LOMBA_OPTIONS,
@@ -46,8 +43,6 @@ import {
 } from '../lib/disposisiPdf';
 import {
   canEditSavedLembarDisposisi,
-  DispositionTargetCategory,
-  formatDispositionTarget,
   formatNomorSuratLengkap,
   getKodeKategoriPrefix,
   getSafeDriveHref,
@@ -456,9 +451,7 @@ export function TindakLanjutModal({
 }) {
   const canForward = isAdmin || isPejabat;
   const [aksi, setAksi] = useState<TindakLanjutAction | ''>(presetAction);
-  const [targetCategory, setTargetCategory] = useState<DispositionTargetCategory>('pejabat');
   const [tujuan, setTujuan] = useState('');
-  const [customTujuan, setCustomTujuan] = useState('');
   const [catatan, setCatatan] = useState('');
   const [instansiDraft, setInstansiDraft] = useState('');
   const [bidangDraft, setBidangDraft] = useState('');
@@ -488,34 +481,6 @@ export function TindakLanjutModal({
     return result;
   }, [staffList, currentStaffEmail]);
 
-  const registeredCustomSuggestions = useMemo(() => {
-    const names = staffList
-      .filter(
-        (s) =>
-          s.role === 'pejabat' &&
-          s.email.toLowerCase() !== currentStaffEmail.toLowerCase() &&
-          !isDispositionAuthorized('pejabat', s.name)
-      )
-      .map((s) => s.name.trim())
-      .filter(Boolean);
-    if (targetCategory === 'organisasi') {
-      return Array.from(
-        new Set([...PEMBINA_ORGANISASI_SUGGESTIONS, ...names.filter((n) => /pembina|osis|pmr|pramuka|rohis|paskibra|pik/i.test(n))])
-      );
-    }
-    if (targetCategory === 'klub') {
-      return Array.from(
-        new Set([...PEMBINA_KLUB_SUGGESTIONS, ...names.filter((n) => /klub|club|kir|ekskul|pembina/i.test(n))])
-      );
-    }
-    if (targetCategory === 'guru') {
-      return Array.from(
-        new Set([...GURU_MAPEL_SUGGESTIONS, ...names.filter((n) => /guru|mapel|wali/i.test(n))])
-      );
-    }
-    return [];
-  }, [staffList, currentStaffEmail, targetCategory]);
-
   useEffect(() => {
     if (!letter) return;
     let safePreset = presetAction;
@@ -539,12 +504,7 @@ export function TindakLanjutModal({
     ) {
       safePreset = canDispose ? 'DISPOSISI' : canForward ? 'TERUSKAN' : '';
     }
-    const lomba = isSuratLomba(letter);
     setAksi(safePreset);
-    setTargetCategory(
-      safePreset === 'TERUSKAN_ADMIN' || (lomba && !isAdmin) ? 'guru' : 'pejabat'
-    );
-    setCustomTujuan('');
     setCatatan(
       safePreset === 'BALAS_SELESAI'
         ? 'Selesai diproses dan ditindaklanjuti.'
@@ -574,10 +534,7 @@ export function TindakLanjutModal({
   const isDisposisiAction = aksi === 'DISPOSISI';
   const isTeruskanAdminAction = aksi === 'TERUSKAN_ADMIN';
   const isNoteOptional = aksi === 'TERUSKAN';
-  const isCustomTarget = isTeruskanAdminAction && targetCategory !== 'pejabat';
-  const resolvedTujuan = isCustomTarget
-    ? formatDispositionTarget(targetCategory, customTujuan)
-    : tujuan;
+  const resolvedTujuan = isTeruskanAdminAction ? 'Admin PTSP' : tujuan;
   const hasSavedDisposisi = Boolean(letter.lembarDisposisi);
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -624,30 +581,12 @@ export function TindakLanjutModal({
 
     if (!isNoteOptional && !catatan.trim()) return;
     if (aksi === 'TERUSKAN' && (!canForward || !tujuan)) return;
-    if (isTeruskanAdminAction && (!canDispose || !resolvedTujuan)) return;
+    if (isTeruskanAdminAction && !canDispose) return;
     if (aksi === 'SELESAI_LANGSUNG' && !isWakaOrKtu) return;
     if (aksi === 'ACC' && !canDispose) return;
-    if (
-      isLomba &&
-      isTeruskanAdminAction &&
-      bidangDraft === 'Lainnya' &&
-      !bidangLainnyaDraft.trim()
-    ) {
-      return;
-    }
     setSaving(true);
     try {
-      const meta: TindakLanjutMeta | undefined =
-        isLomba && isTeruskanAdminAction
-          ? {
-              instansi: instansiDraft.trim(),
-              bidangLomba: bidangDraft,
-              bidangLombaLainnya: bidangDraft === 'Lainnya' ? bidangLainnyaDraft.trim() : '',
-              tingkatLomba: tingkatDraft,
-              batasPendaftaran: batasDraft,
-            }
-          : undefined;
-      await onSave(aksi, resolvedTujuan, catatan.trim(), meta);
+      await onSave(aksi, resolvedTujuan, catatan.trim());
     } catch {
       // Error feedback is already displayed via toast in App.tsx
     } finally {
@@ -700,9 +639,6 @@ export function TindakLanjutModal({
                 }
                 if (next === 'SELESAI_LANGSUNG' && !catatan) {
                   setCatatan('Sudah diinfokan langsung kepada tujuan — Selesai.');
-                }
-                if (next === 'TERUSKAN_ADMIN') {
-                  setTargetCategory('guru');
                 }
                 setDispError('');
               }}
@@ -828,9 +764,8 @@ export function TindakLanjutModal({
             </div>
           )}
 
-          {(isDisposisiAction || isTeruskanAdminAction) && (
+          {isDisposisiAction && isLomba && (
             <div className="space-y-3">
-              {isLomba && (
                 <div className="rounded-2xl bg-emerald-50/70 border border-emerald-200 p-3.5 space-y-2.5">
                   <div className="text-[11px] font-extrabold uppercase tracking-wide text-emerald-900">
                     Data Undangan / Proposal Lomba (Dapat Disunting)
@@ -920,85 +855,6 @@ export function TindakLanjutModal({
                     />
                   </div>
                 </div>
-              )}
-
-              {isTeruskanAdminAction && (
-                <>
-                  <div>
-                    <label htmlFor="tl-target-cat" className="block text-xs font-bold text-slate-700 mb-1.5">
-                      Tujuan Disposisi <span className="text-rose-600">*</span>
-                    </label>
-                    <select
-                      id="tl-target-cat"
-                      value={targetCategory}
-                      onChange={(e) => {
-                        setTargetCategory(e.target.value as DispositionTargetCategory);
-                        setCustomTujuan('');
-                      }}
-                      className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
-                    >
-                      <option value="guru">Guru Mata Pelajaran / Pembina / Staf</option>
-                      <option value="organisasi">Pembina Organisasi (OSIS, Pramuka, PMR, dll.)</option>
-                      <option value="klub">Pembina Klub (Sains, Olahraga, Bahasa, dll.)</option>
-                      <option value="pejabat">Pimpinan / Wakamad / Kepala TU</option>
-                    </select>
-                  </div>
-
-                  {targetCategory === 'pejabat' ? (
-                    <div>
-                      <label htmlFor="tl-tujuan-select" className="block text-xs font-bold text-slate-700 mb-1.5">
-                        Teruskan Ke <span className="text-rose-600">*</span>
-                      </label>
-                      <select
-                        id="tl-tujuan-select"
-                        required
-                        value={tujuan}
-                        onChange={(e) => setTujuan(e.target.value)}
-                        className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
-                      >
-                        {tujuanOptions.map((opt) => (
-                          <option key={opt} value={opt}>
-                            {opt}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  ) : (
-                    <div>
-                      <label htmlFor="tl-custom-tujuan" className="block text-xs font-bold text-slate-700 mb-1.5">
-                        {targetCategory === 'organisasi'
-                          ? 'Nama Pembina / Organisasi'
-                          : targetCategory === 'klub'
-                            ? 'Nama Pembina / Klub'
-                            : 'Guru Mapel / Nama Guru'}{' '}
-                        <span className="text-rose-600">*</span>
-                      </label>
-                      <input
-                        id="tl-custom-tujuan"
-                        type="text"
-                        required
-                        maxLength={80}
-                        list="tl-custom-suggestions"
-                        value={customTujuan}
-                        onChange={(e) => setCustomTujuan(e.target.value)}
-                        placeholder={
-                          targetCategory === 'organisasi'
-                            ? 'Cth: Pembina OSIS / Pembina PMR'
-                            : targetCategory === 'klub'
-                              ? 'Cth: Pembina Klub Sains / Olahraga'
-                              : 'Cth: Guru Mapel Matematika (Nama Guru)'
-                        }
-                        className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm bg-white"
-                      />
-                      <datalist id="tl-custom-suggestions">
-                        {registeredCustomSuggestions.map((item) => (
-                          <option key={item} value={item} />
-                        ))}
-                      </datalist>
-                    </div>
-                  )}
-                </>
-              )}
             </div>
           )}
 

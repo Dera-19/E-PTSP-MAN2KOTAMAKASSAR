@@ -547,17 +547,34 @@ export function AdminInboxView({
                       <td className="py-3 px-4">
                         <div className="flex flex-col gap-1.5 min-w-[126px]">
                           {(isLetterWaitingAdminForward(l) ||
+                            Boolean(l.guruWaSentAt) ||
                             l.status === STATUS_DITERUSKAN_GURU_WA ||
                             l.status === STATUS_DITERUSKAN_LANGSUNG_WA ||
                             (isSuratLomba(l) && (l.riwayat_disposisi || []).length > 0)) && (
-                            <button
-                              type="button"
-                              onClick={() => (onOpenKirimWa ? onOpenKirimWa(l) : onOpenRiwayat(l))}
-                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-                            >
-                              <MessageCircle className="w-3 h-3" />
-                              {l.guruWaSentAt ? 'Kelola WA Guru' : 'Kirim WA Guru'}
-                            </button>
+                            <div className="flex flex-col gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() => (onOpenKirimWa ? onOpenKirimWa(l) : onOpenRiwayat(l))}
+                                title={l.guruWaSentAt ? `Pesan WA terkirim pada ${l.guruWaSentAt}` : 'Kirim pesan WhatsApp ke pembina/guru'}
+                                className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                                  l.guruWaSentAt
+                                    ? 'bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300'
+                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                }`}
+                              >
+                                {l.guruWaSentAt ? (
+                                  <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                ) : (
+                                  <MessageCircle className="w-3 h-3 shrink-0" />
+                                )}
+                                {l.guruWaSentAt ? 'WA Terkirim · Kirim Ulang' : 'Kirim WA Guru'}
+                              </button>
+                              {l.guruWaSentAt && (
+                                <span className="text-[9px] text-sky-700 font-medium text-center leading-tight">
+                                  Terkirim: {l.guruWaSentAt}
+                                </span>
+                              )}
+                            </div>
                           )}
                           <button
                             type="button"

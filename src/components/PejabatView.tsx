@@ -284,23 +284,51 @@ export function PejabatView({
                             <div className="w-full space-y-1.5">
                               <button
                                 type="button"
+                                onClick={() => onOpenTindakLanjut(l, 'DISPOSISI')}
+                                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                              >
+                                <Gavel className="w-3 h-3 shrink-0" />
+                                Disposisi / Teruskan
+                              </button>
+                              <button
+                                type="button"
                                 onClick={() => onOpenTindakLanjut(l, 'TERUSKAN_ADMIN')}
                                 className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
                               >
                                 <Send className="w-3 h-3 shrink-0" />
                                 Teruskan ke Admin PTSP
                               </button>
-                              <div className="w-full rounded-xl bg-emerald-50/70 border border-emerald-200 p-1.5 space-y-1">
+                              <div
+                                className={`w-full rounded-xl border p-1.5 space-y-1 ${
+                                  l.guruWaSentAt
+                                    ? 'bg-sky-50/70 border-sky-200'
+                                    : 'bg-emerald-50/70 border-emerald-200'
+                                }`}
+                              >
                                 <button
                                   type="button"
                                   onClick={() =>
                                     onOpenKirimWaDirect ? onOpenKirimWaDirect(l) : onOpenRiwayat(l)
                                   }
-                                  className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                                  title={l.guruWaSentAt ? `Pesan WA terkirim pada ${l.guruWaSentAt}` : 'Kirim pesan WhatsApp langsung'}
+                                  className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full transition-colors ${
+                                    l.guruWaSentAt
+                                      ? 'bg-white hover:bg-sky-100 text-sky-800 border border-sky-300'
+                                      : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                  }`}
                                 >
-                                  <MessageCircle className="w-3 h-3 shrink-0" />
-                                  Kirim WA Langsung
+                                  {l.guruWaSentAt ? (
+                                    <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                  ) : (
+                                    <MessageCircle className="w-3 h-3 shrink-0" />
+                                  )}
+                                  {l.guruWaSentAt ? 'WA Terkirim · Kirim Ulang' : 'Kirim WA Langsung'}
                                 </button>
+                                {l.guruWaSentAt && (
+                                  <div className="text-[9px] text-sky-700 font-medium text-center leading-tight">
+                                    Terkirim: {l.guruWaSentAt}
+                                  </div>
+                                )}
                                 <button
                                   type="button"
                                   onClick={() => onOpenTindakLanjut(l, 'SELESAI_LANGSUNG')}
@@ -312,29 +340,64 @@ export function PejabatView({
                               </div>
                             </div>
                           ) : canDispose ? (
-                            <button
-                              type="button"
-                              disabled={isSelesai || !readyForDisposition}
-                              onClick={() => onOpenTindakLanjut(l, isWakaOrKtu ? 'TERUSKAN_ADMIN' : 'DISPOSISI')}
-                              className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:text-slate-600 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-full"
-                            >
-                              <Gavel className="w-3 h-3" />
-                              {isSelesai
-                                ? 'Sudah Diinfokan / Selesai'
-                                : !readyForDisposition
+                            <div className="w-full flex flex-col gap-1">
+                              <button
+                                type="button"
+                                disabled={!readyForDisposition && !isSelesai && !latestDisp && !l.lembarDisposisi}
+                                onClick={() => onOpenTindakLanjut(l, 'DISPOSISI')}
+                                className={`inline-flex items-center justify-center gap-1 px-3 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed disabled:bg-slate-300 disabled:text-slate-600 w-full transition-colors ${
+                                  latestDisp || l.lembarDisposisi || isSelesai
+                                    ? 'bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-300'
+                                    : 'bg-teal-600 hover:bg-teal-700 text-white'
+                                }`}
+                              >
+                                <Gavel className="w-3 h-3 shrink-0" />
+                                {!readyForDisposition && !isSelesai && !latestDisp && !l.lembarDisposisi
                                   ? 'Menunggu Admin'
                                   : 'Disposisi / Teruskan'}
-                            </button>
+                              </button>
+                              {isSelesai && (
+                                <span className="inline-flex items-center justify-center gap-1 text-[9px] font-bold text-emerald-700 leading-tight">
+                                  <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
+                                  Sudah Diinfokan / Selesai
+                                </span>
+                              )}
+                            </div>
                           ) : (
-                            <button
-                              type="button"
-                              disabled={isSelesai}
-                              onClick={() => onOpenTindakLanjut(l, 'TERUSKAN')}
-                              className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:text-slate-600 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-full"
-                            >
-                              <Send className="w-3 h-3" />
-                              {isSelesai ? 'Sudah Diinfokan / Selesai' : 'Teruskan Surat'}
-                            </button>
+                            <div className="w-full flex flex-col gap-1">
+                              <button
+                                type="button"
+                                onClick={() => onOpenTindakLanjut(l, 'TERUSKAN')}
+                                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
+                              >
+                                <Send className="w-3 h-3 shrink-0" />
+                                Teruskan Surat
+                              </button>
+                              {isSelesai && (
+                                <span className="inline-flex items-center justify-center gap-1 text-[9px] font-bold text-emerald-700 leading-tight">
+                                  <CheckCircle2 className="w-2.5 h-2.5 shrink-0" />
+                                  Sudah Diinfokan / Selesai
+                                </span>
+                              )}
+                            </div>
+                          )}
+                          {Boolean(l.guruWaSentAt) && !(isWakaOrKtu && !isSelesai && readyForDisposition) && (
+                            <div className="w-full flex flex-col gap-0.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  onOpenKirimWaDirect ? onOpenKirimWaDirect(l) : onOpenRiwayat(l)
+                                }
+                                title={`Pesan WA terkirim pada ${l.guruWaSentAt}`}
+                                className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-300 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full transition-colors"
+                              >
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                WA Terkirim · Kirim Ulang
+                              </button>
+                              <span className="text-[9px] text-sky-700 font-medium text-center leading-tight">
+                                Terkirim: {l.guruWaSentAt}
+                              </span>
+                            </div>
                           )}
                           <button
                             type="button"

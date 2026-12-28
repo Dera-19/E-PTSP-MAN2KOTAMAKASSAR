@@ -11,6 +11,7 @@ import {
 import {
   applyTemplatePlaceholders,
   buildAktifSiswaContentData,
+  buildBalasanKegiatanContentData,
   buildIzinLombaContentData,
   buildKelasXIIContentData,
   buildLetterBodyContent,
@@ -175,7 +176,8 @@ function drawSignaturePDF(
   yStart: number,
   roleKey: SignatoryKey,
   tglCetak: string,
-  ttdConfig: TtdConfig
+  ttdConfig: TtdConfig,
+  kepalaLabelOverride?: string
 ): number {
   const sig = getSignatoryInfo(roleKey, ttdConfig);
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -206,7 +208,7 @@ function drawSignaturePDF(
     y += 5.5;
   }
 
-  doc.text(sig.jabatanBaris1, sigX, y);
+  doc.text(roleKey === 'kepala' && kepalaLabelOverride ? kepalaLabelOverride : sig.jabatanBaris1, sigX, y);
   y += 22;
 
   doc.setFont('times', 'bold');
@@ -387,7 +389,8 @@ function buildLetterRequestPdfDoc(
 
   doc.setFont('times', 'normal');
   doc.setFontSize(11.5);
-  doc.text(`Nomor : ${meta.nomorSurat}`, pageWidth / 2, y, { align: 'center' });
+  const nomorLabel = req.jenis === 'Surat Balasan Kegiatan' ? `Nomor: ${meta.nomorSurat}` : `Nomor : ${meta.nomorSurat}`;
+  doc.text(nomorLabel, pageWidth / 2, y, { align: 'center' });
   y += 10;
 
   const addParagraph = (text: string, indent = false) => {
@@ -589,6 +592,69 @@ function buildLetterRequestPdfDoc(
         5.8
       ) + 3;
       addParagraph('Demikian surat izin keluar ini diberikan untuk dipergunakan sebagaimana mestinya.', true);
+    } else if (jenis === 'Surat Balasan Kegiatan') {
+      const data = buildBalasanKegiatanContentData(req, ttdConfig);
+      const labelX = marginX + 6;
+      const colonX = marginX + 47;
+      const valX = marginX + 51;
+      const maxValWidth = pageWidth - marginX - valX;
+      const pageHeight = doc.internal.pageSize.getHeight();
+
+      y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 1.8;
+      y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, labelX, colonX, valX, 5.8) + 3.5;
+
+      // "Menyatakan menerima dan mengizinkan kepada:" with bold phrase
+      doc.setFontSize(11.5);
+      let cursorX = marginX;
+      const part1 = 'Menyatakan ';
+      const part2 = 'menerima dan mengizinkan';
+      const part3 = ' kepada:';
+      doc.setFont('times', 'normal');
+      doc.text(part1, cursorX, y);
+      cursorX += doc.getTextWidth(part1);
+      doc.setFont('times', 'bold');
+      doc.text(part2, cursorX, y);
+      cursorX += doc.getTextWidth(part2);
+      doc.setFont('times', 'normal');
+      doc.text(part3, cursorX, y);
+      y += 7.4;
+
+      y = drawAlignedFieldsPDF(doc, data.pemohonRows, y, labelX, colonX, valX, 5.8) + 3.5;
+      y = drawJustifiedParagraphPDF(doc, data.dasarKalimat, marginX, y, contentWidth, 5.8, 0) + 2;
+
+      // Rincian rows preserving explicit newlines in Jenis Kegiatan
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11.5);
+      data.rincianRows.forEach(([label, val]) => {
+        if (y > pageHeight - 20) {
+          doc.addPage();
+          y = 20;
+        }
+        doc.text(label, labelX, y);
+        doc.text(':', colonX, y);
+        const paragraphs = String(val || '-').split('\n');
+        let fieldY = y;
+        paragraphs.forEach((pLine, pIdx) => {
+          const trimmed = pLine.trim();
+          if (!trimmed) {
+            if (pIdx > 0) fieldY += 5.0;
+            return;
+          }
+          const wrapped = doc.splitTextToSize(trimmed, maxValWidth) as string[];
+          wrapped.forEach((wl) => {
+            if (fieldY > pageHeight - 20) {
+              doc.addPage();
+              fieldY = 20;
+            }
+            doc.text(wl, valX, fieldY);
+            fieldY += 5.8;
+          });
+        });
+        y = Math.max(y + 5.8, fieldY);
+      });
+
+      y += 4;
+      y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else {
       addParagraph(
         'Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar menerangkan bahwa:',
@@ -608,7 +674,14 @@ function buildLetterRequestPdfDoc(
     }
   }
 
-  drawSignaturePDF(doc, y + 6, roleKey, meta.tglCetak, ttdConfig);
+  drawSignaturePDF(
+    doc,
+    y + 6,
+    roleKey,
+    meta.tglCetak,
+    ttdConfig,
+    req.jenis === 'Surat Balasan Kegiatan' ? 'Kepala Madrasah,' : undefined
+  );
   const safeName = (req.nama || 'Pemohon').replace(/[^a-zA-Z0-9_-]/g, '_');
   return {
     doc,
@@ -763,6 +836,19 @@ export function exportLetterRequestWord(
       40,
       150
     )}<p style="text-indent:28pt; text-align:justify;">Demikian surat izin keluar ini diberikan untuk dipergunakan sebagaimana mestinya.</p>`;
+  } else if (jenis === 'Surat Balasan Kegiatan') {
+    const d = buildBalasanKegiatanContentData(req, ttdConfig);
+    const rincianTrs = d.rincianRows
+      .map(
+        ([label, val]) => `
+    <tr>
+      <td style="width:128pt; padding:2pt 0 2pt 18pt; vertical-align:top;">${escapeHtml(label)}</td>
+      <td style="width:12pt; padding:2pt 0; vertical-align:top;">:</td>
+      <td style="padding:2pt 0; vertical-align:top; text-align:left; word-break:break-word;">${escapeHtml(val).replace(/\n/g, '<br/>')}</td>
+    </tr>`
+      )
+      .join('');
+    bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 18, 128)}<p style="margin:10pt 0 6pt 0;">Menyatakan <strong>menerima dan mengizinkan</strong> kepada:</p>${buildFieldsTableWord(d.pemohonRows, 18, 128)}<p style="margin:10pt 0 6pt 0; text-align:justify;">${escapeHtml(d.dasarKalimat)}</p><table style="width:100%; border-collapse:collapse; margin:6pt 0; font-size:12pt;">${rincianTrs}</table><p style="margin:10pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
   } else {
     bodyHtml = `<p style="text-indent:28pt; text-align:justify;">Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar menerangkan bahwa:</p>${buildFieldsTableWord([
       ['Nama Lengkap', req.nama],
@@ -772,23 +858,28 @@ export function exportLetterRequestWord(
     ])}<p style="text-indent:28pt; text-align:justify;">Demikian surat ini dibuat untuk dipergunakan sebagaimana mestinya.</p>`;
   }
 
+  const sigJabatanBaris1 =
+    jenis === 'Surat Balasan Kegiatan' && roleKey === 'kepala'
+      ? 'Kepala Madrasah,'
+      : sig.jabatanBaris1;
   const matchAnWord = roleKey !== 'kepala' ? String(sig.jabatanAtas || '').match(/^(a\.n\.)\s*(.*)$/i) : null;
   const sigBlockHtml = matchAnWord
     ? `<table style="width:100%; border-collapse:collapse; table-layout:fixed; margin-top:22pt; font-size:12pt; line-height:1.3;">
         <tr><td style="width:248pt;"></td><td style="width:24pt;"></td><td style="width:210pt;">Makassar, ${escapeHtml(meta.tglCetak)}</td></tr>
         <tr><td></td><td style="text-align:right; padding-right:4pt; white-space:nowrap;">${escapeHtml(matchAnWord[1])}</td><td>${escapeHtml(matchAnWord[2])}</td></tr>
-        <tr><td></td><td></td><td>${escapeHtml(sig.jabatanBaris1)}</td></tr>
+        <tr><td></td><td></td><td>${escapeHtml(sigJabatanBaris1)}</td></tr>
         <tr><td colspan="3" style="height:48pt;"></td></tr>
         <tr><td></td><td></td><td style="font-weight:bold;">${escapeHtml(sig.nama)}</td></tr>
       </table>`
     : `<div style="margin-top:22pt; margin-left:56%; font-size:12pt; line-height:1.3;">
         <div>Makassar, ${escapeHtml(meta.tglCetak)}</div>
         ${roleKey !== 'kepala' ? `<div>${escapeHtml(sig.jabatanAtas)}</div>` : ''}
-        <div>${escapeHtml(sig.jabatanBaris1)}</div>
+        <div>${escapeHtml(sigJabatanBaris1)}</div>
         <div style="height:48pt;"></div>
         <div style="font-weight:bold;">${escapeHtml(sig.nama)}</div>
       </div>`;
 
+  const nomorLabelWord = jenis === 'Surat Balasan Kegiatan' ? `Nomor: ${escapeHtml(meta.nomorSurat)}` : `Nomor : ${escapeHtml(meta.nomorSurat)}`;
   const fullHtml = `
     <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
     <head>
@@ -803,7 +894,7 @@ export function exportLetterRequestWord(
       ${buildKopWord()}
       <div style="text-align:center; margin-bottom:14pt;">
         <div style="font-size:12.5pt; font-weight:bold; text-decoration:underline;">${escapeHtml(meta.judul)}</div>
-        <div style="font-size:12pt;">Nomor : ${escapeHtml(meta.nomorSurat)}</div>
+        <div style="font-size:12pt;">${nomorLabelWord}</div>
       </div>
       ${bodyHtml}
       ${sigBlockHtml}
