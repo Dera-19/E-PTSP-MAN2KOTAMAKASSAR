@@ -65,8 +65,6 @@ import {
   exportIncomingPDF,
   exportLetterRequestPDF,
   exportLetterRequestWord,
-  exportRekapLombaCSV,
-  exportRekapLombaPDF,
   exportRequestsCSV,
   exportRequestsPDF,
   previewTemplatePDF,
@@ -115,7 +113,6 @@ import { AdminStaffView } from './components/AdminStaffView';
 import { AdminTemplatesView } from './components/AdminTemplatesView';
 import { AdminTtdView } from './components/AdminTtdView';
 import { PejabatView } from './components/PejabatView';
-import { RekapSuratLombaView } from './components/RekapSuratLombaView';
 import { TeacherShareView } from './components/TeacherShareView';
 import { ProfileView } from './components/ProfileView';
 import { RiwayatDisposisiModal } from './components/RiwayatDisposisiTimeline';
@@ -564,7 +561,7 @@ function EptspApp() {
         setActiveTab('login');
         return;
       }
-      if ((tab === 'profil' || tab === 'rekap-lomba') && !isAdmin && !isPejabat) {
+      if (tab === 'profil' && !isAdmin && !isPejabat) {
         setActiveTab('login');
         return;
       }
@@ -714,7 +711,6 @@ function EptspApp() {
       return c !== 'SELESAI' && c !== 'DITOLAK' && l.status !== STATUS_DITERUSKAN_LANGSUNG_WA;
     }).length;
     const reqPending = requests.filter((r) => !isRequestEffectivelyDone(r)).length;
-    const lombaCount = mergedLetters.filter(isSuratLomba).length;
     const pejabatPending =
       isPejabat && session
         ? mergedLetters.filter(
@@ -725,7 +721,7 @@ function EptspApp() {
           ).length
         : 0;
     const notificationTotal = isAdmin ? incomingPending + reqPending : pejabatPending;
-    return { incomingPending, reqPending, pejabatPending, lombaCount, notificationTotal };
+    return { incomingPending, reqPending, pejabatPending, notificationTotal };
   }, [mergedLetters, requests, isAdmin, isPejabat, session]);
 
   // Action handlers
@@ -772,16 +768,18 @@ function EptspApp() {
     try {
 
     if (aksi === 'TERUSKAN') {
-      if (!isAdmin) {
-        addToast('Hanya Admin PTSP yang dapat meneruskan surat masuk ke pimpinan.', 'error');
+      if (!isAdmin && !isPejabat) {
+        addToast('Hanya Admin PTSP atau akun pejabat yang dapat meneruskan surat.', 'error');
         return;
       }
       nextTujuan = tujuan || 'Kepala Madrasah';
-      const forwardMsg = formatAdminForwardMessage(nextTujuan);
+      const forwardMsg = isAdmin
+        ? formatAdminForwardMessage(nextTujuan)
+        : `${namaLengkap} meneruskan surat kepada ${nextTujuan} untuk didisposisikan.`;
       nextStatus = `Diteruskan ke ${nextTujuan}`;
       nextNote = catatan || forwardMsg;
       riwayat.push({
-        oleh: 'Admin PTSP',
+        oleh: isAdmin ? 'Admin PTSP' : namaLengkap,
         aksi: forwardMsg,
         ke: nextTujuan,
         catatan,
@@ -794,7 +792,7 @@ function EptspApp() {
           status: nextStatus,
           riwayat,
         },
-        true
+        isAdmin
       );
     } else if (aksi === 'TERUSKAN_ADMIN') {
       if (!isWakaOrKtu) {
@@ -1101,7 +1099,7 @@ function EptspApp() {
       const msg = err instanceof Error ? err.message : String(err);
       if (/insufficient permissions|permission-denied/i.test(msg)) {
         addToast(
-          'Izin ditolak saat memperbarui surat. Pastikan akun Anda terdaftar sebagai Admin PTSP, Kepala Madrasah, Wakil Kepala Madrasah, atau Kepala Tata Usaha dan muat ulang halaman.',
+          'Izin ditolak saat memperbarui surat. Pastikan akun Anda terdaftar sebagai Admin PTSP atau pejabat yang berwenang dan muat ulang halaman.',
           'error'
         );
       } else {
@@ -1646,7 +1644,6 @@ function EptspApp() {
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
           badgePejabat={badges.pejabatPending}
-          badgeLomba={badges.lombaCount}
           badgeNotification={badges.notificationTotal}
           soundEnabled={soundEnabled}
           onToggleSound={handleToggleSound}
@@ -1863,33 +1860,6 @@ function EptspApp() {
             />
           )}
 
-          {activeTab === 'rekap-lomba' && (isAdmin || isPejabat) && (
-            <RekapSuratLombaView
-              letters={mergedLetters}
-              loading={dataLoading}
-              isAdmin={isAdmin}
-              onPreviewDoc={(letter) =>
-                setPreviewDoc({
-                  title: `Surat Lomba: ${letter.perihal || letter.noSuratAsli || 'Dokumen'}`,
-                  fileName: letter.fileName,
-                  fileType: letter.fileType,
-                  fileData: letter.fileData,
-                  letterId: letter.id,
-                })
-              }
-              onOpenRiwayat={(letter) => setDetailLetterId(letter.id)}
-              onOpenKirimWa={(letter) => setWaLetterId(letter.id)}
-              onExportCSV={(rows) => {
-                exportRekapLombaCSV(rows);
-                addToast('Rekap surat lomba (CSV/Excel) berhasil diunduh.', 'success');
-              }}
-              onExportPDF={(rows) => {
-                exportRekapLombaPDF(rows);
-                addToast('Laporan PDF rekap surat lomba berhasil diunduh.', 'success');
-              }}
-            />
-          )}
-
           {activeTab === 'profil' && (isAdmin || isPejabat) && session && (
             <ProfileView
               key={emailToStaffId(session.email)}
@@ -1908,7 +1878,6 @@ function EptspApp() {
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
           badgePejabat={badges.pejabatPending}
-          badgeLomba={badges.lombaCount}
         />
       </div>
 
@@ -1978,6 +1947,7 @@ function EptspApp() {
         }
         presetAction={tindakLanjutTarget?.preset || ''}
         isAdmin={isAdmin}
+        isPejabat={isPejabat}
         canDispose={canDispose}
         isWakaOrKtu={isWakaOrKtu}
         staffList={staffList}

@@ -1,12 +1,12 @@
 {
-  "projectId": "aerobic-diode-lc70r",
-  "appId": "1:637767454233:web:98279cf36d66e0aeb02488",
-  "apiKey": "AIzaSyBUxB-7Kg5rpqyU1srKVM6OXPw6XBIQ7lU",
-  "authDomain": "aerobic-diode-lc70r.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-remixeptspman2ko-10498687-c519-4108-bfcd-732d48dc41d7",
-  "storageBucket": "aerobic-diode-lc70r.firebasestorage.app",
-  "messagingSenderId": "637767454233",
+  "projectId": "e-ptsp",
+  "appId": "1:539302518876:web:00a964320beb8e204e8699",
+  "apiKey": "AIzaSyDWWEU9VsKBCFcfQ8vkhj42HamEGiadUd0",
+  "authDomain": "e-ptsp.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "e-ptsp.firebasestorage.app",
+  "messagingSenderId": "539302518876",
   "measurementId": "",
-  "oAuthClientId": "637767454233-g483giqsf9fu4lca1v71b8jm0ugja1h7.apps.googleusercontent.com",
+  "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }

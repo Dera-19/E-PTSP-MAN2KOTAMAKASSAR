@@ -1,15 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { CloudUpload, Loader2, Send, Trophy } from 'lucide-react';
-import {
-  BIDANG_LOMBA_OPTIONS,
-  FIELD_LIMITS,
-  KATEGORI_SURAT_OPTIONS,
-  MAX_UPLOAD_BYTES,
-  TINGKAT_LOMBA_OPTIONS,
-} from '../types';
+import { CalendarRange, CloudUpload, Loader2, Send, Trophy } from 'lucide-react';
+import { FIELD_LIMITS, MAX_UPLOAD_BYTES } from '../types';
 import { createIncomingLetter } from '../lib/dataService';
 import { readFileAsDataURL } from '../lib/documentExport';
-import { getTanggalHariIniIndo } from '../lib/letterLogic';
+import { formatIsoDateIndo, getTanggalHariIniIndo, truncate } from '../lib/letterLogic';
 
 interface Props {
   onBack: () => void;
@@ -22,11 +16,8 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
   const [instansi, setInstansi] = useState('');
   const [kontak, setKontak] = useState('');
   const [noSuratAsli, setNoSuratAsli] = useState('');
-  const [kategoriSurat, setKategoriSurat] = useState('');
-  const [kategoriSuratLainnya, setKategoriSuratLainnya] = useState('');
-  const [bidangLomba, setBidangLomba] = useState('');
-  const [bidangLombaLainnya, setBidangLombaLainnya] = useState('');
-  const [tingkatLomba, setTingkatLomba] = useState('');
+  const [isLomba, setIsLomba] = useState(false);
+  const [tglMulaiDaftar, setTglMulaiDaftar] = useState('');
   const [batasPendaftaran, setBatasPendaftaran] = useState('');
   const [perihal, setPerihal] = useState('');
   const [file, setFile] = useState<File | null>(null);
@@ -34,9 +25,39 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const isLomba = kategoriSurat === 'Undangan/Proposal Lomba';
-  const isKategoriLainnya = kategoriSurat === 'Lainnya';
-  const isBidangLainnya = isLomba && bidangLomba === 'Lainnya';
+  const handleKontakKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const allowedKeys = [
+      'Backspace',
+      'Delete',
+      'Tab',
+      'Enter',
+      'Escape',
+      'ArrowLeft',
+      'ArrowRight',
+      'ArrowUp',
+      'ArrowDown',
+      'Home',
+      'End',
+    ];
+    if (allowedKeys.includes(e.key)) return;
+    if (!/^\d$/.test(e.key)) {
+      e.preventDefault();
+    }
+  };
+
+  const handleKontakChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digitsOnly = e.target.value.replace(/\D/g, '').slice(0, FIELD_LIMITS.kontak);
+    setKontak(digitsOnly);
+  };
+
+  const handleLombaToggle = (checked: boolean) => {
+    setIsLomba(checked);
+    if (!checked) {
+      setTglMulaiDaftar('');
+      setBatasPendaftaran('');
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const selected = e.target.files?.[0] || null;
@@ -56,52 +77,32 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
     setFileError('');
   };
 
-  const handleKategoriChange = (val: string) => {
-    setKategoriSurat(val);
-    if (val !== 'Lainnya') setKategoriSuratLainnya('');
-    if (val !== 'Undangan/Proposal Lomba') {
-      setBidangLomba('');
-      setBidangLombaLainnya('');
-      setTingkatLomba('');
-      setBatasPendaftaran('');
-    }
-  };
-
-  const handleBidangChange = (val: string) => {
-    setBidangLomba(val);
-    if (val !== 'Lainnya') setBidangLombaLainnya('');
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanKontak = kontak.replace(/\D/g, '');
     if (
       !pengirim.trim() ||
       !instansi.trim() ||
-      !kontak.trim() ||
+      !cleanKontak ||
       !noSuratAsli.trim() ||
-      !kategoriSurat ||
       !perihal.trim()
     ) {
       onToast('Mohon lengkapi semua kolom wajib.', 'warning');
       return;
     }
-    if (isKategoriLainnya && !kategoriSuratLainnya.trim()) {
-      onToast('Mohon sebutkan kategori surat/proposal secara spesifik.', 'warning');
+    if (!/^\d+$/.test(cleanKontak) || cleanKontak.length < 6) {
+      onToast('Nomor WhatsApp wajib berupa angka saja (minimal 6 digit).', 'warning');
       return;
     }
     if (isLomba) {
-      if (!bidangLomba || !tingkatLomba || !batasPendaftaran) {
-        onToast('Mohon lengkapi Bidang Lomba, Tingkat Lomba, dan Batas Waktu Pendaftaran.', 'warning');
+      if (!tglMulaiDaftar || !batasPendaftaran) {
+        onToast('Mohon lengkapi Tanggal Pendaftaran sampai Akhir Tanggal Lomba.', 'warning');
         return;
       }
-      if (isBidangLainnya && !bidangLombaLainnya.trim()) {
-        onToast('Mohon sebutkan bidang lomba secara spesifik.', 'warning');
+      if (tglMulaiDaftar > batasPendaftaran) {
+        onToast('Tanggal akhir lomba tidak boleh lebih awal dari tanggal mulai pendaftaran.', 'warning');
         return;
       }
-    }
-    if (kontak.trim().length < 6) {
-      onToast('Nomor WhatsApp tidak valid (minimal 6 karakter).', 'warning');
-      return;
     }
     if (!file) {
       onToast('Silakan unggah dokumen surat (PDF / JPG / PNG).', 'warning');
@@ -115,56 +116,64 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
       const tglNow = getTanggalHariIniIndo(now);
       const id = `SM-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
+      const jadwalLabel =
+        isLomba && tglMulaiDaftar && batasPendaftaran
+          ? `Pendaftaran s.d. Akhir Lomba: ${formatIsoDateIndo(tglMulaiDaftar)} s.d. ${formatIsoDateIndo(batasPendaftaran)}`
+          : '';
+      const finalPerihal = jadwalLabel
+        ? truncate(`${perihal.trim()} (${jadwalLabel})`, FIELD_LIMITS.perihal)
+        : perihal.trim();
+
       const noReg = await createIncomingLetter(
         {
           id,
           noSurat: '',
           noSuratAsli: noSuratAsli.trim(),
-        tanggal: tglNow,
-        timestamp: now.getTime(),
-        pengirim: pengirim.trim(),
-        instansi: instansi.trim(),
-        kontak: kontak.trim(),
-        perihal: perihal.trim(),
-        kategoriSurat,
-        kategoriSuratLainnya: isKategoriLainnya ? kategoriSuratLainnya.trim() : '',
-        bidangLomba: isLomba ? bidangLomba : '',
-        bidangLombaLainnya: isBidangLainnya ? bidangLombaLainnya.trim() : '',
-        tingkatLomba: isLomba ? tingkatLomba : '',
-        batasPendaftaran: isLomba ? batasPendaftaran : '',
-        fileName: file.name,
-        fileType: file.type || 'application/octet-stream',
-        fileData,
-        tujuan: 'Admin TU',
-        status: 'Menunggu Verifikasi',
-        keputusanStatus: 'NONE',
-        keputusanOleh: '',
-        keputusanTanggal: '',
-        keputusanCatatan: '',
-        balasanAdminOleh: '',
-        balasanAdminPesan: '',
-        balasanAdminTanggal: '',
-        riwayat: [
-          {
-            oleh: 'Pemohon',
-            aksi: 'Surat Masuk Dikirim',
-            ke: 'Admin TU',
-            catatan: 'Dokumen berhasil diterima sistem.',
-            tanggal: tglNow,
-          },
-        ],
-      }, { serviceCode: 'MSK', date: now });
+          tanggal: tglNow,
+          timestamp: now.getTime(),
+          pengirim: pengirim.trim(),
+          instansi: instansi.trim(),
+          kontak: cleanKontak,
+          perihal: finalPerihal,
+          kategoriSurat: isLomba ? 'Undangan/Proposal Lomba' : '',
+          kategoriSuratLainnya: '',
+          bidangLomba: '',
+          bidangLombaLainnya: '',
+          tingkatLomba: '',
+          batasPendaftaran: isLomba ? batasPendaftaran : '',
+          fileName: file.name,
+          fileType: file.type || 'application/octet-stream',
+          fileData,
+          tujuan: 'Admin TU',
+          status: 'Menunggu Verifikasi',
+          keputusanStatus: 'NONE',
+          keputusanOleh: '',
+          keputusanTanggal: '',
+          keputusanCatatan: '',
+          balasanAdminOleh: '',
+          balasanAdminPesan: '',
+          balasanAdminTanggal: '',
+          riwayat: [
+            {
+              oleh: 'Pemohon',
+              aksi: 'Surat Masuk Dikirim',
+              ke: 'Admin TU',
+              catatan: jadwalLabel
+                ? truncate(`Dokumen berhasil diterima sistem. ${jadwalLabel}.`, FIELD_LIMITS.catatan)
+                : 'Dokumen berhasil diterima sistem.',
+              tanggal: tglNow,
+            },
+          ],
+        },
+        { serviceCode: 'MSK', date: now }
+      );
 
-      const savedWa = kontak.trim();
       setPengirim('');
       setInstansi('');
       setKontak('');
       setNoSuratAsli('');
-      setKategoriSurat('');
-      setKategoriSuratLainnya('');
-      setBidangLomba('');
-      setBidangLombaLainnya('');
-      setTingkatLomba('');
+      setIsLomba(false);
+      setTglMulaiDaftar('');
       setBatasPendaftaran('');
       setPerihal('');
       setFile(null);
@@ -173,7 +182,7 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
       onSuccess(
         'Surat Masuk Berhasil Dikirim',
         noReg,
-        savedWa,
+        cleanKontak,
         'Dokumen Anda telah masuk ke antrean Admin TU'
       );
     } catch (err) {
@@ -210,13 +219,13 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
                 maxLength={FIELD_LIMITS.pengirim}
                 value={pengirim}
                 onChange={(e) => setPengirim(e.target.value)}
-                placeholder="Ahmad Fauzi"
+                placeholder="Cth: Ahmad Fauzi"
                 className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
               />
             </div>
             <div>
               <label htmlFor="sm-instansi" className="block text-xs font-bold text-slate-700 mb-1.5">
-                Nama Instansi/Lembaga <span className="text-rose-600">*</span>
+                Nama Asal Instansi / Lembaga <span className="text-rose-600">*</span>
               </label>
               <input
                 id="sm-instansi"
@@ -225,7 +234,7 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
                 maxLength={FIELD_LIMITS.instansi}
                 value={instansi}
                 onChange={(e) => setInstansi(e.target.value)}
-                placeholder="Kemenag Kota Makassar / BEM UNHAS"
+                placeholder="Cth: Kemenag Kota Makassar / BEM UNHAS"
                 className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
               />
             </div>
@@ -238,14 +247,19 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
               </label>
               <input
                 id="sm-kontak"
-                type="tel"
+                type="text"
+                inputMode="numeric"
+                pattern="[0-9]*"
+                autoComplete="tel-national"
                 required
                 maxLength={FIELD_LIMITS.kontak}
                 value={kontak}
-                onChange={(e) => setKontak(e.target.value)}
+                onKeyDown={handleKontakKeyDown}
+                onChange={handleKontakChange}
                 placeholder="Cth: 081234567890"
                 className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
               />
+              <p className="text-[11px] text-slate-500 mt-1">Wajib angka saja (tanpa huruf atau simbol).</p>
             </div>
             <div>
               <label htmlFor="sm-no-asli" className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -264,126 +278,63 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
             </div>
           </div>
 
-          <div>
-            <label htmlFor="sm-kategori" className="block text-xs font-bold text-slate-700 mb-1.5">
-              Kategori Surat/Proposal <span className="text-rose-600">*</span>
-            </label>
-            <select
-              id="sm-kategori"
-              required
-              value={kategoriSurat}
-              onChange={(e) => handleKategoriChange(e.target.value)}
-              className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/60 p-4 space-y-3">
+            <label
+              htmlFor="sm-is-lomba"
+              className="flex items-center gap-2.5 cursor-pointer select-none"
             >
-              <option value="">-- Pilih Kategori Surat/Proposal --</option>
-              {KATEGORI_SURAT_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {isKategoriLainnya && (
-            <div>
-              <label htmlFor="sm-kategori-lainnya" className="block text-xs font-bold text-slate-700 mb-1.5">
-                Sebutkan Kategori Surat/Proposal <span className="text-rose-600">*</span>
-              </label>
               <input
-                id="sm-kategori-lainnya"
-                type="text"
-                required
-                maxLength={FIELD_LIMITS.kategoriSuratLainnya}
-                value={kategoriSuratLainnya}
-                onChange={(e) => setKategoriSuratLainnya(e.target.value)}
-                placeholder="Tuliskan kategori surat/proposal secara spesifik..."
-                className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                id="sm-is-lomba"
+                type="checkbox"
+                checked={isLomba}
+                onChange={(e) => handleLombaToggle(e.target.checked)}
+                className="w-4 h-4 rounded accent-emerald-600 cursor-pointer"
               />
-            </div>
-          )}
+              <Trophy className="w-4 h-4 text-amber-600 shrink-0" />
+              <span className="text-xs font-bold text-slate-800">
+                Centang jika merupakan surat undangan/proposal lomba
+              </span>
+            </label>
 
-          {isLomba && (
-            <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/70 border border-amber-200 space-y-4">
-              <div className="flex items-center gap-2 text-amber-900 text-xs font-extrabold">
-                <Trophy className="w-4 h-4 text-amber-600 shrink-0" />
-                <span>Detail Undangan / Proposal Lomba</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                <div>
-                  <label htmlFor="sm-bidang-lomba" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Bidang Lomba <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    id="sm-bidang-lomba"
-                    required
-                    value={bidangLomba}
-                    onChange={(e) => handleBidangChange(e.target.value)}
-                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
-                  >
-                    <option value="">-- Pilih Bidang Lomba --</option>
-                    {BIDANG_LOMBA_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+            {isLomba && (
+              <div className="pt-2 border-t border-amber-200/80 space-y-3">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-amber-900">
+                  <CalendarRange className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+                  <span>Periode Pendaftaran sampai Akhir Tanggal Lomba</span>
                 </div>
-
-                <div>
-                  <label htmlFor="sm-tingkat-lomba" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Tingkat Lomba <span className="text-rose-600">*</span>
-                  </label>
-                  <select
-                    id="sm-tingkat-lomba"
-                    required
-                    value={tingkatLomba}
-                    onChange={(e) => setTingkatLomba(e.target.value)}
-                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
-                  >
-                    <option value="">-- Pilih Tingkat Lomba --</option>
-                    {TINGKAT_LOMBA_OPTIONS.map((opt) => (
-                      <option key={opt} value={opt}>
-                        {opt}
-                      </option>
-                    ))}
-                  </select>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  <div>
+                    <label htmlFor="sm-mulai-daftar" className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Tanggal Mulai Pendaftaran <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="sm-mulai-daftar"
+                      type="date"
+                      required={isLomba}
+                      value={tglMulaiDaftar}
+                      max={batasPendaftaran || undefined}
+                      onChange={(e) => setTglMulaiDaftar(e.target.value)}
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="sm-akhir-lomba" className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Akhir Tanggal Lomba <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="sm-akhir-lomba"
+                      type="date"
+                      required={isLomba}
+                      value={batasPendaftaran}
+                      min={tglMulaiDaftar || undefined}
+                      onChange={(e) => setBatasPendaftaran(e.target.value)}
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
+                    />
+                  </div>
                 </div>
               </div>
-
-              {isBidangLainnya && (
-                <div>
-                  <label htmlFor="sm-bidang-lainnya" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Sebutkan Bidang Lomba <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="sm-bidang-lainnya"
-                    type="text"
-                    required
-                    maxLength={FIELD_LIMITS.bidangLombaLainnya}
-                    value={bidangLombaLainnya}
-                    onChange={(e) => setBidangLombaLainnya(e.target.value)}
-                    placeholder="Tuliskan bidang lomba secara spesifik..."
-                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
-                  />
-                </div>
-              )}
-
-              <div>
-                <label htmlFor="sm-batas-daftar" className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Batas Waktu Pendaftaran <span className="text-rose-600">*</span>
-                </label>
-                <input
-                  id="sm-batas-daftar"
-                  type="date"
-                  required
-                  value={batasPendaftaran}
-                  onChange={(e) => setBatasPendaftaran(e.target.value)}
-                  className="w-full sm:max-w-xs px-4 py-2.5 field-input rounded-xl text-sm bg-white"
-                />
-              </div>
-            </div>
-          )}
+            )}
+          </div>
 
           <div>
             <label htmlFor="sm-perihal" className="block text-xs font-bold text-slate-700 mb-1.5">

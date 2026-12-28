@@ -88,7 +88,7 @@ export function PejabatView({
             ? 'Pilih tindak lanjut untuk setiap surat masuk: Opsi A (Teruskan ke Admin PTSP untuk diinfokan via WA) atau Opsi B (Kirim WA Langsung / Tandai Sudah Diinfokan / Selesai tanpa kembali ke Admin PTSP).'
             : canDispose
               ? 'Surat masuk yang diteruskan Admin ke akun Anda. Disposisikan surat kepada Wakil Kepala Madrasah (Humas/Kesiswaan/Kurikulum/Sarpras) atau Kepala Tata Usaha (KTU) disertai catatan instruksi.'
-              : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya (mode lihat saja).'}
+              : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya. Anda juga dapat meneruskan surat kepada pejabat lain.'}
         </p>
       </div>
 
@@ -97,7 +97,7 @@ export function PejabatView({
           <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Akun ini hanya dapat melihat hasil dan riwayat disposisi. Pengisian disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong>, <strong>Kepala Tata Usaha</strong>, dan <strong>Wakil Kepala Madrasah</strong>.
+              Akun ini dapat melihat riwayat dan <strong>meneruskan surat</strong>. Pengisian Lembar Disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong>, <strong>Kepala Tata Usaha</strong>, dan <strong>Wakil Kepala Madrasah</strong>.
             </span>
           </div>
         )}
@@ -326,9 +326,15 @@ export function PejabatView({
                                   : 'Disposisi / Teruskan'}
                             </button>
                           ) : (
-                            <span className="inline-flex items-center justify-center px-3 py-1 bg-slate-100 text-slate-600 border border-slate-200 rounded-lg text-[10px] font-bold whitespace-nowrap w-full">
-                              Hanya Lihat
-                            </span>
+                            <button
+                              type="button"
+                              disabled={isSelesai}
+                              onClick={() => onOpenTindakLanjut(l, 'TERUSKAN')}
+                              className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 disabled:text-slate-600 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer disabled:cursor-not-allowed w-full"
+                            >
+                              <Send className="w-3 h-3" />
+                              {isSelesai ? 'Sudah Diinfokan / Selesai' : 'Teruskan Surat'}
+                            </button>
                           )}
                           <button
                             type="button"

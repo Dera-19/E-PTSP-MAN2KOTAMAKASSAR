@@ -13,7 +13,6 @@ import {
   SearchCheck,
   Send,
   ShieldCheck,
-  Trophy,
   UserCheck,
   UserCircle,
   UserPlus,
@@ -29,7 +28,6 @@ interface Props {
   badgeIncoming: number;
   badgeRequests: number;
   badgePejabat: number;
-  badgeLomba?: number;
   badgeNotification?: number;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
@@ -44,7 +42,6 @@ export function Sidebar({
   badgeIncoming,
   badgeRequests,
   badgePejabat,
-  badgeLomba = 0,
   badgeNotification = 0,
   soundEnabled = true,
   onToggleSound,
@@ -72,7 +69,6 @@ export function Sidebar({
   }> = [
     { id: 'admin', label: 'Kotak Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming },
     { id: 'req-admin', label: 'Kelola Permintaan', shortLabel: 'Kelola', Icon: ClipboardList, badge: badgeRequests },
-    { id: 'rekap-lomba', label: 'Rekap Surat Lomba', shortLabel: 'Lomba', Icon: Trophy, badge: badgeLomba },
   ];
 
   const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = [
@@ -254,25 +250,6 @@ export function Sidebar({
                   </span>
                 ) : null}
               </button>
-              <button
-                type="button"
-                onClick={() => onSelectTab('rekap-lomba')}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass('rekap-lomba')}`}
-              >
-                <span className="flex items-center gap-3">
-                  <Trophy className={`w-4 h-4 shrink-0 ${iconClass('rekap-lomba')}`} />
-                  <span>Rekap Surat Lomba</span>
-                </span>
-                {badgeLomba > 0 ? (
-                  <span
-                    className={`text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-md ${
-                      activeTab === 'rekap-lomba' ? 'bg-white/20 text-white' : 'bg-amber-50 text-amber-800'
-                    }`}
-                  >
-                    {badgeLomba}
-                  </span>
-                ) : null}
-              </button>
 
               <div className="pt-4 px-3 pb-1.5 text-[11px] font-semibold text-slate-400">
                 Akun Saya
@@ -427,7 +404,6 @@ export function MobileBottomNav({
   badgeIncoming,
   badgeRequests,
   badgePejabat,
-  badgeLomba = 0,
 }: Omit<Props, 'onLogout'>) {
   const isAdmin = session?.role === 'admin';
   const isPejabat = session?.role === 'pejabat';
@@ -493,15 +469,6 @@ export function MobileBottomNav({
               </span>
             )}
           </button>
-          <button type="button" onClick={() => onSelectTab('rekap-lomba')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('rekap-lomba')}`}>
-            <Trophy className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Lomba</span>
-            {badgeLomba > 0 && (
-              <span className="absolute top-0.5 right-3 text-[9px] font-mono font-bold bg-amber-500 text-white rounded-full px-1 leading-tight">
-                {badgeLomba}
-              </span>
-            )}
-          </button>
           <button type="button" onClick={() => onSelectTab('akun')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('akun')}`}>
             <UserPlus className="w-4 h-4 mb-0.5" />
             <span className="text-[10px] whitespace-nowrap">Akun</span>
@@ -529,15 +496,6 @@ export function MobileBottomNav({
             {badgePejabat > 0 && (
               <span className="absolute top-0.5 right-1/4 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1.5">
                 {badgePejabat}
-              </span>
-            )}
-          </button>
-          <button type="button" onClick={() => onSelectTab('rekap-lomba')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('rekap-lomba')}`}>
-            <Trophy className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Lomba</span>
-            {badgeLomba > 0 && (
-              <span className="absolute top-0.5 right-1/4 text-[9px] font-mono font-bold bg-amber-500 text-white rounded-full px-1.5">
-                {badgeLomba}
               </span>
             )}
           </button>

@@ -21,7 +21,6 @@ export type AppTab =
   | 'template'
   | 'ttd'
   | 'pejabat'
-  | 'rekap-lomba'
   | 'profil';
 
 export type StaffRole = 'admin' | 'pejabat';

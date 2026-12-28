@@ -428,6 +428,7 @@ export function TindakLanjutModal({
   letter,
   presetAction,
   isAdmin,
+  isPejabat = false,
   canDispose,
   isWakaOrKtu = false,
   staffList,
@@ -439,6 +440,7 @@ export function TindakLanjutModal({
   letter: IncomingLetter | null;
   presetAction: TindakLanjutAction | '';
   isAdmin: boolean;
+  isPejabat?: boolean;
   canDispose: boolean;
   isWakaOrKtu?: boolean;
   staffList: StaffMember[];
@@ -452,6 +454,7 @@ export function TindakLanjutModal({
     meta?: TindakLanjutMeta
   ) => Promise<void>;
 }) {
+  const canForward = isAdmin || isPejabat;
   const [aksi, setAksi] = useState<TindakLanjutAction | ''>(presetAction);
   const [targetCategory, setTargetCategory] = useState<DispositionTargetCategory>('pejabat');
   const [tujuan, setTujuan] = useState('');
@@ -524,15 +527,17 @@ export function TindakLanjutModal({
         safePreset === 'SELESAI_LANGSUNG')
     ) {
       safePreset = 'TERUSKAN';
-    } else if (!isAdmin && (safePreset === 'TERUSKAN' || safePreset === 'BALAS_SELESAI')) {
+    } else if (!canForward && safePreset === 'TERUSKAN') {
+      safePreset = '';
+    } else if (!isAdmin && safePreset === 'BALAS_SELESAI') {
       safePreset = '';
     } else if (safePreset === 'DISPOSISI' && !canDispose) {
-      safePreset = '';
+      safePreset = canForward ? 'TERUSKAN' : '';
     } else if (
       (safePreset === 'TERUSKAN_ADMIN' || safePreset === 'SELESAI_LANGSUNG') &&
       !isWakaOrKtu
     ) {
-      safePreset = canDispose ? 'DISPOSISI' : '';
+      safePreset = canDispose ? 'DISPOSISI' : canForward ? 'TERUSKAN' : '';
     }
     const lomba = isSuratLomba(letter);
     setAksi(safePreset);
@@ -555,7 +560,7 @@ export function TindakLanjutModal({
     setBatasDraft(letter.batasPendaftaran || '');
     setDispError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [letter?.id, presetAction, canDispose, isAdmin, isWakaOrKtu]);
+  }, [letter?.id, presetAction, canDispose, isAdmin, isPejabat, isWakaOrKtu]);
 
   useEffect(() => {
     if (letter?.lembarDisposisi) {
@@ -618,7 +623,7 @@ export function TindakLanjutModal({
     }
 
     if (!isNoteOptional && !catatan.trim()) return;
-    if (aksi === 'TERUSKAN' && (!isAdmin || !tujuan)) return;
+    if (aksi === 'TERUSKAN' && (!canForward || !tujuan)) return;
     if (isTeruskanAdminAction && (!canDispose || !resolvedTujuan)) return;
     if (aksi === 'SELESAI_LANGSUNG' && !isWakaOrKtu) return;
     if (aksi === 'ACC' && !canDispose) return;
@@ -719,25 +724,31 @@ export function TindakLanjutModal({
                     Opsi B — Tandai Sudah Diinfokan / Selesai
                   </option>
                   <option value="DISPOSISI">Disposisi dan Teruskan</option>
+                  <option value="TERUSKAN">Teruskan Surat</option>
                   <option value="TOLAK">Tolak Surat</option>
                 </>
               ) : canDispose ? (
                 <>
                   <option value="ACC">Setujui / ACC Surat</option>
                   <option value="DISPOSISI">Disposisi dan Teruskan</option>
+                  <option value="TERUSKAN">Teruskan Surat</option>
                   <option value="TOLAK">Tolak Surat</option>
                 </>
+              ) : canForward ? (
+                <option value="TERUSKAN">Teruskan Surat</option>
               ) : (
                 <option value="" disabled>
-                  Hanya Kepala Madrasah / Kepala Tata Usaha / Wakil Kepala Madrasah
+                  Tidak memiliki izin tindak lanjut
                 </option>
               )}
             </select>
           </div>
 
-          {isAdmin && aksi === 'TERUSKAN' && (
+          {aksi === 'TERUSKAN' && (
             <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 leading-relaxed">
-              Admin PTSP hanya meneruskan surat kepada penerima terpilih (Kepala Madrasah, Kepala Tata Usaha, atau Wakil Kepala Madrasah) untuk didisposisikan.
+              {isAdmin
+                ? 'Admin PTSP hanya meneruskan surat kepada penerima terpilih (Kepala Madrasah, Kepala Tata Usaha, atau Wakil Kepala Madrasah) untuk didisposisikan.'
+                : 'Surat akan diteruskan kepada penerima terpilih untuk ditindaklanjuti atau didisposisikan.'}
             </div>
           )}
 
@@ -1057,7 +1068,7 @@ export function TindakLanjutModal({
             </button>
             <button
               type="submit"
-              disabled={saving || (!isAdmin && !canDispose)}
+              disabled={saving || (!canForward && !canDispose)}
               className={`px-5 py-2.5 text-white text-xs font-bold rounded-xl cursor-pointer disabled:opacity-60 ${
                 aksi === 'TERUSKAN_ADMIN'
                   ? 'bg-indigo-600 hover:bg-indigo-700'

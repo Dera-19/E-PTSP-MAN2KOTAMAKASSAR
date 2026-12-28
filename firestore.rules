@@ -711,15 +711,7 @@ service cloud.firestore {
             'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
             'riwayat', 'updatedAt'
           ])) ||
-          (isKepalaMadrasah() && incoming().diff(existing()).affectedKeys().hasOnly([
-            'lembarDisposisi', 'riwayat', 'updatedAt'
-          ])) ||
-          (isDispositionLeader()
-            && isLetterReadyForLeader(existing())
-            && incoming().diff(existing()).affectedKeys().hasOnly([
-              'lembarDisposisi', 'riwayat', 'updatedAt'
-            ])) ||
-          ((isKepalaMadrasah() || (isDispositionLeader() && isLetterReadyForLeader(existing())))
+          (isPejabat()
             && (!('status' in existing()) || existing().status != 'Selesai')
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'tujuan', 'status',
@@ -730,14 +722,21 @@ service cloud.firestore {
               'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
               'lembarDisposisi', 'riwayat', 'riwayat_disposisi', 'updatedAt'
             ])) ||
-          (isDispositionLeader()
+          (isPejabat()
             && ('status' in existing())
             && existing().status == 'Selesai'
-            && isLetterReadyForLeader(existing())
             && incoming().diff(existing()).affectedKeys().hasOnly([
               'guruWa', 'guruWaSentAt', 'shareToken',
               'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
               'riwayat', 'updatedAt'
+            ])) ||
+          (isKepalaMadrasah() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'lembarDisposisi', 'riwayat', 'updatedAt'
+          ])) ||
+          (isDispositionLeader()
+            && isLetterReadyForLeader(existing())
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'lembarDisposisi', 'riwayat', 'updatedAt'
             ]))
         );
       allow delete: if isValidId(letterId) && isAdmin();
