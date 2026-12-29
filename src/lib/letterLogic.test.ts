@@ -14,9 +14,12 @@ import {
   composeHariTanggalRange,
   computeCutiDaysIndo,
   computeNextTrackingStages,
+  convertCopiedTemplateText,
+  detectTemplateFields,
   emailToStaffId,
   encodeCutiDecisionCompact,
   encodeCutiMeta,
+  encodeCustomFieldsMeta,
   encodeMutasiMeta,
   formatAdminForwardMessage,
   formatCompactTrackingTime,
@@ -74,6 +77,7 @@ import {
   parseLegalisasiMeta,
   parseCutiDecisionCompact,
   parseCutiMeta,
+  parseCustomFieldsMeta,
   parseMutasiMeta,
   parsePPLStudentsList,
   parseRekomendasiStudentsList,
@@ -1369,5 +1373,101 @@ test('Cuti helpers round-trip metadata, compact decisions, durations, and filter
   assert.equal(parsed.pejabatNama, 'Dr. H. Muhammad, S.Ag.,M.Ag');
 });
 
+test('convertCopiedTemplateText converts blank identity lines and detects exact required form fields', () => {
+  const raw = [
+    'SURAT KETERANGAN BERKELAKUAN BAIK',
+    'Yang bertanda tangan di bawah ini menerangkan bahwa:',
+    'Nama Lengkap : ..........',
+    'NISN : ____',
+    'NIP : ____',
+    'Pangkat / Golongan : ...',
+    'Nama Orang Tua / Wali : ____',
+    'Tempat, Tanggal Lahir : [isi]',
+    'Kelas : ',
+    'Instansi : MAN 2 Kota Makassar',
+    'Untuk keperluan [keperluan].',
+  ].join('\n');
 
+  const res = convertCopiedTemplateText(raw);
+  assert.equal(res.suggestedJudul, 'SURAT KETERANGAN BERKELAKUAN BAIK');
+  assert.ok(res.text.includes('Nama Lengkap : {nama}'));
+  assert.ok(res.text.includes('NISN : {nisn}'));
+  assert.ok(res.text.includes('NIP : {nip}'));
+  assert.ok(res.text.includes('Pangkat / Golongan : {pangkat_golongan}'));
+  assert.ok(res.text.includes('Nama Orang Tua / Wali : {nama_ortu}'));
+  assert.ok(res.text.includes('Tempat, Tanggal Lahir : {ttl}'));
+  assert.ok(res.text.includes('Kelas : {kelas}'));
+  // Fixed template line must stay untouched
+  assert.ok(res.text.includes('Instansi : MAN 2 Kota Makassar'));
+  assert.ok(res.text.includes('Untuk keperluan {keperluan}.'));
 
+  const d = detectTemplateFields(res.text);
+  assert.equal(d.hasNama, true);
+  assert.equal(d.useIdentitas, false);
+  assert.equal(d.useNisn, true);
+  assert.equal(d.useNip, true);
+  assert.equal(d.usePangkatGolongan, true);
+  assert.equal(d.useNamaOrtu, true);
+  assert.equal(d.useTtl, true);
+  assert.equal(d.useKelas, true);
+  assert.equal(d.useKeperluan, true);
+  assert.equal(d.useInstansi, false);
+  assert.equal(d.useAlamat, false);
+  assert.equal(d.useTahun, false);
+  assert.equal(d.useWaktu, false);
+});
+
+test('encodeCustomFieldsMeta / parseCustomFieldsMeta round-trip and buildLetterBodyContent expands new identity tokens', () => {
+  const encoded = encodeCustomFieldsMeta({
+    nisn: '0081234567',
+    nip: '198505122010011005',
+    pangkatGolongan: 'Penata Tk. I / III/d',
+  });
+  assert.deepEqual(parseCustomFieldsMeta(encoded), {
+    nisn: '0081234567',
+    nip: '198505122010011005',
+    pangkatGolongan: 'Penata Tk. I / III/d',
+  });
+  assert.deepEqual(parseCustomFieldsMeta('bukan metadata custom'), {
+    nisn: '',
+    nip: '',
+    pangkatGolongan: '',
+  });
+
+  const req: LetterRequest = {
+    ...baseRequest,
+    id: 'SR-CUSTOM-1',
+    jenis: 'Surat Keterangan Khusus',
+    customTemplateId: 'tpl-1',
+    nama: 'Ahmad Fauzi',
+    identitas: '0081234567',
+    namaOrtu: 'H. Abdul Rahman',
+    siswaRekomendasi: encoded,
+  };
+  const meta = buildLetterBodyContent(req, [
+    {
+      id: 'tpl-1',
+      nama: 'Surat Keterangan Khusus',
+      judul: 'SURAT KETERANGAN KHUSUS',
+      kode: 'PP.00.6',
+      lblNama: 'Nama',
+      lblIdentitas: 'NISN',
+      lblKeperluan: 'Keperluan',
+      lblWaktu: 'Tanggal',
+      useIdentitas: false,
+      useKelas: false,
+      useTahun: false,
+      useTtl: false,
+      useAlamat: false,
+      useInstansi: false,
+      useKeperluan: false,
+      useWaktu: false,
+      isi: 'Nama : {nama}\nNISN : {nisn}\nNIP : {nip}\nPangkat / Golongan : {pangkat_golongan}\nNama Orang Tua / Wali : {nama_ortu}',
+    },
+  ]);
+  assert.equal(meta.isCustom, true);
+  assert.ok(meta.customIsi.includes('NISN : 0081234567'));
+  assert.ok(meta.customIsi.includes('NIP : 198505122010011005'));
+  assert.ok(meta.customIsi.includes('Pangkat / Golongan : Penata Tk. I / III/d'));
+  assert.ok(meta.customIsi.includes('Nama Orang Tua / Wali : H. Abdul Rahman'));
+});

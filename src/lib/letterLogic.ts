@@ -1468,6 +1468,224 @@ export function applyTemplatePlaceholders(
   return isi;
 }
 
+export interface DetectedTemplateFields {
+  hasNama: boolean;
+  hasKontak: boolean;
+  useIdentitas: boolean;
+  useNisn: boolean;
+  useNip: boolean;
+  usePangkatGolongan: boolean;
+  useNamaOrtu: boolean;
+  useKelas: boolean;
+  useTahun: boolean;
+  useTtl: boolean;
+  useAlamat: boolean;
+  useInstansi: boolean;
+  useKeperluan: boolean;
+  useWaktu: boolean;
+  tokens: string[];
+}
+
+export function detectTemplateFields(templateIsi: string): DetectedTemplateFields {
+  const text = templateIsi || '';
+  const hasNama = /\{nama\}/i.test(text);
+  const hasKontak = /\{kontak\}/i.test(text);
+  const useIdentitas = /\{identitas\}/i.test(text);
+  const useNisn = /\{nisn\}/i.test(text);
+  const useNip = /\{nip\}/i.test(text);
+  const usePangkatGolongan = /\{pangkat_golongan\}/i.test(text);
+  const useNamaOrtu = /\{nama_ortu\}/i.test(text);
+  const useKelas = /\{kelas\}/i.test(text);
+  const useTahun = /\{tahun_ajaran\}/i.test(text);
+  const useTtl = /\{ttl\}/i.test(text);
+  const useAlamat = /\{alamat\}/i.test(text);
+  const useInstansi = /\{instansi\}/i.test(text);
+  const useKeperluan = /\{keperluan\}/i.test(text);
+  const useWaktu = /\{(hari_tanggal|waktu)\}/i.test(text);
+
+  const tokens: string[] = [];
+  if (hasNama) tokens.push('{nama}');
+  if (useIdentitas) tokens.push('{identitas}');
+  if (useNisn) tokens.push('{nisn}');
+  if (useNip) tokens.push('{nip}');
+  if (usePangkatGolongan) tokens.push('{pangkat_golongan}');
+  if (useNamaOrtu) tokens.push('{nama_ortu}');
+  if (useKelas) tokens.push('{kelas}');
+  if (useTahun) tokens.push('{tahun_ajaran}');
+  if (useTtl) tokens.push('{ttl}');
+  if (useAlamat) tokens.push('{alamat}');
+  if (useInstansi) tokens.push('{instansi}');
+  if (useKeperluan) tokens.push('{keperluan}');
+  if (/\{hari_tanggal\}/i.test(text)) tokens.push('{hari_tanggal}');
+  if (/\{waktu\}/i.test(text)) tokens.push('{waktu}');
+  if (hasKontak) tokens.push('{kontak}');
+
+  return {
+    hasNama,
+    hasKontak,
+    useIdentitas,
+    useNisn,
+    useNip,
+    usePangkatGolongan,
+    useNamaOrtu,
+    useKelas,
+    useTahun,
+    useTtl,
+    useAlamat,
+    useInstansi,
+    useKeperluan,
+    useWaktu,
+    tokens,
+  };
+}
+
+const CUSTOM_FIELDS_META_PREFIX = 'CUSTMETA:';
+
+export interface CustomTemplateExtraMeta {
+  nisn: string;
+  nip: string;
+  pangkatGolongan: string;
+}
+
+export function encodeCustomFieldsMeta(meta: Partial<CustomTemplateExtraMeta>): string {
+  const clean = {
+    nisn: String(meta.nisn || '').trim().slice(0, 40),
+    nip: String(meta.nip || '').trim().slice(0, 40),
+    pangkatGolongan: String(meta.pangkatGolongan || '').trim().slice(0, 120),
+  };
+  if (!clean.nisn && !clean.nip && !clean.pangkatGolongan) return '';
+  return `${CUSTOM_FIELDS_META_PREFIX}${JSON.stringify(clean)}`;
+}
+
+export function parseCustomFieldsMeta(raw?: string | null): CustomTemplateExtraMeta {
+  const str = String(raw || '').trim();
+  if (!str.startsWith(CUSTOM_FIELDS_META_PREFIX)) {
+    return { nisn: '', nip: '', pangkatGolongan: '' };
+  }
+  try {
+    const parsed = JSON.parse(str.slice(CUSTOM_FIELDS_META_PREFIX.length)) as Partial<CustomTemplateExtraMeta>;
+    return {
+      nisn: String(parsed?.nisn || '').trim(),
+      nip: String(parsed?.nip || '').trim(),
+      pangkatGolongan: String(parsed?.pangkatGolongan || '').trim(),
+    };
+  } catch {
+    return { nisn: '', nip: '', pangkatGolongan: '' };
+  }
+}
+
+function isBlankPlaceholderValue(rawVal: string): boolean {
+  const trimmed = rawVal.trim();
+  if (!trimmed) return true;
+  if (/^[\.\_\-\u2026\s]+$/.test(trimmed)) return true;
+  if (/^(\[[^\]]*\]|<[^>]*>|\([^)]*isi[^)]*\))$/i.test(trimmed)) return true;
+  return false;
+}
+
+export function convertCopiedTemplateText(rawText: string): {
+  text: string;
+  convertedCount: number;
+  suggestedJudul: string;
+  suggestedLblIdentitas: string;
+  detected: DetectedTemplateFields;
+} {
+  let convertedCount = 0;
+  let suggestedLblIdentitas = '';
+  let text = String(rawText || '').replace(/\r\n/g, '\n');
+
+  // Normalize explicit bracketed/angled variants into canonical tokens
+  const bracketRules: Array<[RegExp, string]> = [
+    [/[\[\{<]\s*nama(?:\s+lengkap|\s+siswa|\s+pegawai|\s+pemohon)?\s*[\]\}>]/gi, '{nama}'],
+    [/[\[\{<]\s*nisn\s*[\]\}>]/gi, '{nisn}'],
+    [/[\[\{<]\s*nip\s*[\]\}>]/gi, '{nip}'],
+    [/[\[\{<]\s*(?:pangkat[\s,\/&]*(?:dan\s+)?(?:gol(?:ongan)?(?:[\s\/]*ruang)?)?|gol(?:ongan)?(?:[\s\/]*ruang)?)\s*[\]\}>]/gi, '{pangkat_golongan}'],
+    [/[\[\{<]\s*(?:nama\s+)?(?:orang\s+tua(?:\s*\/\s*wali)?|ortu(?:\s*\/\s*wali)?|wali|ayah|ibu)\s*[\]\}>]/gi, '{nama_ortu}'],
+    [/[\[\{<]\s*(?:nis|nim|nik|identitas|no\.?\s*identitas|nomor\s+identitas)\s*[\]\}>]/gi, '{identitas}'],
+    [/[\[\{<]\s*(?:kelas|kelas\s*\/\s*jurusan|rombel)\s*[\]\}>]/gi, '{kelas}'],
+    [/[\[\{<]\s*(?:tahun[\s_]+(?:ajaran|pelajaran))\s*[\]\}>]/gi, '{tahun_ajaran}'],
+    [/[\[\{<]\s*(?:ttl|tempat[\s,\/&]*(?:tgl|tanggal)[\s]*lahir)\s*[\]\}>]/gi, '{ttl}'],
+    [/[\[\{<]\s*(?:alamat(?:\s+lengkap|\s+sekarang)?)\s*[\]\}>]/gi, '{alamat}'],
+    [/[\[\{<]\s*(?:instansi|asal\s+instansi|asal\s+sekolah|sekolah\s+asal|universitas|perguruan\s+tinggi)\s*[\]\}>]/gi, '{instansi}'],
+    [/[\[\{<]\s*(?:keperluan(?:\s*\/\s*keterangan)?)\s*[\]\}>]/gi, '{keperluan}'],
+    [/[\[\{<]\s*(?:hari[\s,\/_]*tanggal|tanggal\s+pelaksanaan)\s*[\]\}>]/gi, '{hari_tanggal}'],
+    [/[\[\{<]\s*(?:waktu(?:\s+pelaksanaan)?)\s*[\]\}>]/gi, '{waktu}'],
+    [/[\[\{<]\s*(?:kontak|no\.?\s*(?:wa|hp)|nomor\s+(?:wa|whatsapp|hp))\s*[\]\}>]/gi, '{kontak}'],
+  ];
+
+  for (const [pattern, replacement] of bracketRules) {
+    text = text.replace(pattern, (match) => {
+      if (match !== replacement) convertedCount += 1;
+      return replacement;
+    });
+  }
+
+  // Convert label : blank/dots/underscores/[isi] lines without altering fixed template text
+  const labelRules: Array<{ match: RegExp; token: string; idLabel?: string }> = [
+    { match: /^nama(?:\s+lengkap|\s+siswa|\s+pegawai|\s+pemohon)?$/i, token: '{nama}' },
+    { match: /^nisn$/i, token: '{nisn}' },
+    { match: /^nip$/i, token: '{nip}' },
+    {
+      match: /^(?:pangkat[\s,\/&]*(?:dan\s+)?(?:gol(?:ongan)?(?:[\s\/]*ruang)?)?|gol(?:ongan)?(?:[\s\/]*ruang)?)$/i,
+      token: '{pangkat_golongan}',
+    },
+    {
+      match: /^(?:nama\s+)?(?:orang\s+tua(?:\s*\/\s*wali)?|ortu(?:\s*\/\s*wali)?|wali|ayah|ibu)$/i,
+      token: '{nama_ortu}',
+    },
+    { match: /^nis$/i, token: '{identitas}', idLabel: 'NIS' },
+    { match: /^nim$/i, token: '{identitas}', idLabel: 'NIM' },
+    { match: /^nik$/i, token: '{identitas}', idLabel: 'NIK' },
+    { match: /^(?:no\.?\s*identitas|nomor\s+identitas|identitas)$/i, token: '{identitas}', idLabel: 'NISN / NIM / NIP' },
+    { match: /^(?:kelas|kelas\s*\/\s*jurusan|rombel)$/i, token: '{kelas}' },
+    { match: /^tahun\s+(?:ajaran|pelajaran)$/i, token: '{tahun_ajaran}' },
+    { match: /^(?:tempat[\s,\/&]+(?:tgl\.?|tanggal)\s+lahir|ttl)$/i, token: '{ttl}' },
+    { match: /^alamat(?:\s+lengkap|\s+sekarang|\s+domisili)?$/i, token: '{alamat}' },
+    { match: /^(?:instansi|asal\s+instansi|sekolah\s+asal|asal\s+sekolah|perguruan\s+tinggi|universitas)$/i, token: '{instansi}' },
+    { match: /^(?:keperluan|keperluan\s+surat|keterangan)$/i, token: '{keperluan}' },
+    { match: /^(?:hari\s*[,\/]\s*tanggal|hari\s+dan\s+tanggal|tanggal\s+pelaksanaan)$/i, token: '{hari_tanggal}' },
+    { match: /^(?:no\.?\s*(?:hp|wa|telepon)|nomor\s+(?:wa|whatsapp|hp)|kontak)$/i, token: '{kontak}' },
+  ];
+
+  const lines = text.split('\n').map((line) => {
+    const colonMatch = line.match(/^(\s*)([^:\n]{2,45}?)(\s*:\s*)(.*)$/);
+    if (!colonMatch) return line;
+    const [, indent, rawLabel, sep, rawValue] = colonMatch;
+    const cleanLabel = rawLabel.trim();
+    if (!isBlankPlaceholderValue(rawValue)) return line;
+    const rule = labelRules.find((r) => r.match.test(cleanLabel));
+    if (!rule) return line;
+    if (rule.idLabel && !suggestedLblIdentitas) suggestedLblIdentitas = rule.idLabel;
+    convertedCount += 1;
+    return `${indent}${rawLabel}${sep}${rule.token}`;
+  });
+  text = lines.join('\n');
+
+  // Suggest uppercase heading from the first non-empty line if it looks like a letter title
+  let suggestedJudul = '';
+  const firstLine = text
+    .split('\n')
+    .map((l) => l.trim())
+    .find(Boolean);
+  if (
+    firstLine &&
+    firstLine.length >= 6 &&
+    firstLine.length <= 80 &&
+    !firstLine.includes(':') &&
+    firstLine === firstLine.toUpperCase() &&
+    /[A-Z]{4,}/.test(firstLine)
+  ) {
+    suggestedJudul = firstLine;
+  }
+
+  return {
+    text,
+    convertedCount,
+    suggestedJudul,
+    suggestedLblIdentitas,
+    detected: detectTemplateFields(text),
+  };
+}
+
 export function buildLetterBodyContent(
   req: LetterRequest,
   customTemplates: CustomTemplate[]
@@ -1480,9 +1698,14 @@ export function buildLetterBodyContent(
     const tpl = customTemplates.find((t) => t.id === req.customTemplateId);
     if (tpl) {
       const waktuVal = req.tglPenelitian || req.lombaHariTanggal || req.izinHariTanggal || '-';
+      const extraMeta = parseCustomFieldsMeta(req.siswaRekomendasi);
       const customIsi = applyTemplatePlaceholders(tpl.isi, {
         '{nama}': req.nama || '-',
-        '{identitas}': req.identitas || '-',
+        '{identitas}': req.identitas || extraMeta.nisn || extraMeta.nip || '-',
+        '{nisn}': extraMeta.nisn || req.identitas || '-',
+        '{nip}': extraMeta.nip || req.identitas || '-',
+        '{pangkat_golongan}': extraMeta.pangkatGolongan || '-',
+        '{nama_ortu}': req.namaOrtu || '-',
         '{kelas}': req.kelas || '-',
         '{tahun_ajaran}': req.tahunAjaran || '-',
         '{ttl}': req.ttl || '-',

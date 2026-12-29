@@ -11,6 +11,8 @@ import { readFileAsDataURL } from '../lib/documentExport';
 import {
   composeHariTanggalRange,
   composeTtl,
+  detectTemplateFields,
+  encodeCustomFieldsMeta,
   getDefaultKodeForJenis,
   getKodeBulanTahunSekarang,
   getTanggalHariIniIndo,
@@ -30,6 +32,9 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
   const [nama, setNama] = useState('');
   const [identitas, setIdentitas] = useState('');
   const [namaOrtu, setNamaOrtu] = useState('');
+  const [customNisn, setCustomNisn] = useState('');
+  const [customNip, setCustomNip] = useState('');
+  const [customPangkatGol, setCustomPangkatGol] = useState('');
   const [kelas, setKelas] = useState('');
   const [tahunAjaran, setTahunAjaran] = useState('2025/2026');
   const [tempatLahir, setTempatLahir] = useState('');
@@ -105,6 +110,9 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       lblNama: 'Nama Lengkap',
       lblIdentitas: 'NISN / NIM / NIP',
       reqIdentitas: false,
+      nisn: false,
+      nip: false,
+      pangkatGolongan: false,
       namaOrtu: false,
       kelas: false,
       reqKelas: false,
@@ -140,10 +148,15 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
     if (!jenisRaw) return cfg;
 
     if (selectedCustomTpl) {
+      const detected = detectTemplateFields(selectedCustomTpl.isi);
       cfg.lblNama = selectedCustomTpl.lblNama || 'Nama Lengkap';
       cfg.lblIdentitas = selectedCustomTpl.lblIdentitas || 'NISN / NIM / NIP';
       cfg.identitas = Boolean(selectedCustomTpl.useIdentitas);
       cfg.reqIdentitas = Boolean(selectedCustomTpl.useIdentitas);
+      cfg.nisn = detected.useNisn;
+      cfg.nip = detected.useNip;
+      cfg.pangkatGolongan = detected.usePangkatGolongan;
+      cfg.namaOrtu = detected.useNamaOrtu;
       cfg.kelas = Boolean(selectedCustomTpl.useKelas);
       cfg.reqKelas = Boolean(selectedCustomTpl.useKelas);
       cfg.tahunAjaran = Boolean(selectedCustomTpl.useTahun);
@@ -345,6 +358,9 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
     setNoKemenag('');
     setTglKemenag('');
     setSiswaRekomendasi('');
+    setCustomNisn('');
+    setCustomNip('');
+    setCustomPangkatGol('');
     setPenHariMulai('AUTO');
     setPenTglMulai('');
     setPenHariSelesai('AUTO');
@@ -409,7 +425,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         jenis: jenisLabel,
         customTemplateId: selectedCustomTpl?.id || '',
         nama: nama.trim(),
-        identitas: identitas.trim(),
+        identitas: (identitas.trim() || customNisn.trim() || customNip.trim()),
         namaOrtu: namaOrtu.trim(),
         kelas: kelas.trim(),
         tahunAjaran: tahunAjaran.trim() || '2025/2026',
@@ -420,7 +436,14 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         prodi: prodi.trim(),
         noKemenag: noKemenag.trim(),
         tglKemenag: tglKemenag.trim(),
-        siswaRekomendasi: siswaRekomendasi.trim(),
+        siswaRekomendasi:
+          selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
+            ? encodeCustomFieldsMeta({
+                nisn: customNisn,
+                nip: customNip,
+                pangkatGolongan: customPangkatGol,
+              })
+            : siswaRekomendasi.trim(),
         tglPenelitian: tglPenelitian.trim(),
         lombaHariTanggal: jenisRaw === 'Surat Balasan Kegiatan' ? '' : lombaPreview,
         lombaJamMulai: lombaJamMulai.trim(),
@@ -544,6 +567,11 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
 
           {jenisRaw && (
             <div className="space-y-4 pt-4 border-t border-slate-100">
+              {selectedCustomTpl && (
+                <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed">
+                  Anda hanya perlu mengisi data identitas di bawah ini. Seluruh isi dan format surat lainnya mengikuti template resmi <strong>{selectedCustomTpl.nama}</strong>.
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className={f.identitas ? '' : 'sm:col-span-2'}>
                   <label htmlFor="req-nama" className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -579,10 +607,67 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                 )}
               </div>
 
+              {(f.nisn || f.nip) && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                  {f.nisn && (
+                    <div>
+                      <label htmlFor="req-custom-nisn" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        NISN <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="req-custom-nisn"
+                        type="text"
+                        required
+                        maxLength={40}
+                        value={customNisn}
+                        onChange={(e) => setCustomNisn(e.target.value)}
+                        placeholder="Masukkan NISN"
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+                      />
+                    </div>
+                  )}
+                  {f.nip && (
+                    <div>
+                      <label htmlFor="req-custom-nip" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        NIP <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="req-custom-nip"
+                        type="text"
+                        required
+                        maxLength={40}
+                        value={customNip}
+                        onChange={(e) => setCustomNip(e.target.value)}
+                        placeholder="Masukkan NIP"
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {f.pangkatGolongan && (
+                <div>
+                  <label htmlFor="req-custom-pangkat" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Pangkat / Golongan <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="req-custom-pangkat"
+                    type="text"
+                    required
+                    maxLength={120}
+                    value={customPangkatGol}
+                    onChange={(e) => setCustomPangkatGol(e.target.value)}
+                    placeholder="Cth: Penata Tk. I / III/d"
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                  />
+                </div>
+              )}
+
               {f.namaOrtu && (
                 <div>
                   <label htmlFor="req-ortu" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Nama Orang Tua <span className="text-rose-600">*</span>
+                    Nama Orang Tua / Wali <span className="text-rose-600">*</span>
                   </label>
                   <input
                     id="req-ortu"
@@ -591,7 +676,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                     maxLength={FIELD_LIMITS.nama}
                     value={namaOrtu}
                     onChange={(e) => setNamaOrtu(e.target.value)}
-                    placeholder="Masukkan nama orang tua"
+                    placeholder="Masukkan nama orang tua / wali"
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
                   />
                 </div>

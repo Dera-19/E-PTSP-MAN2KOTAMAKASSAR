@@ -9,7 +9,6 @@ import {
   FileSignature,
   MessageCircle,
   Search,
-  SearchCheck,
   Send,
   X,
 } from 'lucide-react';
@@ -90,17 +89,6 @@ const SERVICES: ServiceCardItem[] = [
     Icon: ArrowRightLeft,
     iconBoxCls: 'bg-teal-950 text-emerald-200',
   },
-  {
-    id: 'tracking',
-    title: 'Lacak Layanan',
-    tag: 'pelacakan',
-    description:
-      'Pantau progres verifikasi, disposisi, dan unduh hasil surat menggunakan kode registrasi dan nomor WA.',
-    footerLabel: 'Cek status',
-    categories: ['surat', 'akademik', 'kepegawaian'],
-    Icon: SearchCheck,
-    iconBoxCls: 'bg-emerald-100 text-emerald-900 border border-emerald-200',
-  },
 ];
 
 const FILTERS: Array<{ id: ServiceFilter; label: string }> = [
@@ -131,35 +119,14 @@ export function HomeView({ onNavigate, onCopyPhone }: Props) {
   return (
     <div className="min-h-full bg-white view-enter">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-7 sm:py-8">
-        {/* Section Heading & Primary Actions */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
-              Layanan Digital Madrasah
-            </h1>
-            <p className="text-sm text-slate-500 mt-1">
-              Pelayanan Terpadu Satu Pintu &ldquo;CERIA&rdquo; — Cepat, Efektif, Ramah, Integritas, Adaptif.
-            </p>
-          </div>
-          <div className="flex items-center gap-2.5 shrink-0">
-            <a
-              href={formatWhatsAppUrl(NARAHUBUNG_WA)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 hover:border-emerald-300 text-slate-700 text-sm font-semibold transition-colors whitespace-nowrap"
-            >
-              <MessageCircle className="w-4 h-4 text-emerald-700" />
-              <span>Hubungi TU</span>
-            </a>
-            <button
-              type="button"
-              onClick={() => onNavigate('tracking')}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-emerald-900 hover:bg-emerald-800 text-white text-sm font-semibold transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <SearchCheck className="w-4 h-4 text-lime-300" />
-              <span>Lacak Layanan</span>
-            </button>
-          </div>
+        {/* Section Heading */}
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">
+            Layanan Digital Madrasah
+          </h1>
+          <p className="text-sm text-slate-500 mt-1">
+            Pelayanan Terpadu Satu Pintu &ldquo;CERIA&rdquo; — Cepat, Efektif, Ramah, Integritas, Adaptif.
+          </p>
         </div>
 
         {/* Segmented Filter Bar & Search */}

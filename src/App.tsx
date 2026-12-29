@@ -102,7 +102,7 @@ import {
 } from './lib/letterLogic';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastContainer } from './components/ToastContainer';
-import { MobileBottomNav } from './components/Sidebar';
+import { MobileBottomNav, MobileHeader, Sidebar } from './components/Sidebar';
 import { TopHeader } from './components/TopHeader';
 import { HomeView } from './components/HomeView';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
@@ -297,9 +297,9 @@ function EptspApp() {
       setAuthLoading(false);
 
       if (role === 'admin') {
-        setActiveTab((prev) => (prev === 'login' ? 'admin' : prev));
+        setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'admin' : prev));
       } else if (role === 'pejabat') {
-        setActiveTab((prev) => (prev === 'login' ? 'pejabat' : prev));
+        setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'pejabat' : prev));
       }
     };
 
@@ -575,6 +575,16 @@ function EptspApp() {
       }
       if (tab === 'profil' && !isAdmin && !isPejabat) {
         setActiveTab('login');
+        return;
+      }
+      if (tab === 'home' && isAdmin) {
+        setActiveTab('admin');
+        if (mainRef.current) mainRef.current.scrollTop = 0;
+        return;
+      }
+      if (tab === 'home' && isPejabat) {
+        setActiveTab('pejabat');
+        if (mainRef.current) mainRef.current.scrollTop = 0;
         return;
       }
       setActiveTab(tab);
@@ -1707,28 +1717,72 @@ function EptspApp() {
     addToast('Pengaturan pejabat & TTD dikembalikan ke bawaan.', 'info');
   };
 
+  const isStaffShell = isAdmin || isPejabat;
+
   return (
-    <div className="flex flex-col h-screen overflow-hidden bg-white text-slate-800">
-      <TopHeader
-        activeTab={activeTab}
-        onSelectTab={navigate}
-        session={session}
-        profileDisplayName={myProfile?.namaLengkap || undefined}
-        onLogout={handleLogout}
-        badgeIncoming={badges.incomingPending}
-        badgeRequests={badges.reqPending}
-        badgeCuti={badges.cutiPending}
-        badgePejabat={badges.pejabatPending}
-        badgeNotification={badges.notificationTotal}
-        soundEnabled={soundEnabled}
-        onToggleSound={handleToggleSound}
-      />
+    <div
+      className={
+        isStaffShell
+          ? 'flex h-screen overflow-hidden bg-inner-canvas text-slate-800'
+          : 'flex flex-col h-screen overflow-hidden bg-white text-slate-800'
+      }
+    >
+      {isStaffShell ? (
+        <div className="hidden md:flex shrink-0">
+          <Sidebar
+            activeTab={activeTab}
+            onSelectTab={navigate}
+            session={session}
+            profileDisplayName={myProfile?.namaLengkap || undefined}
+            onLogout={handleLogout}
+            badgeIncoming={badges.incomingPending}
+            badgeRequests={badges.reqPending}
+            badgeCuti={badges.cutiPending}
+            badgePejabat={badges.pejabatPending}
+            badgeNotification={badges.notificationTotal}
+            soundEnabled={soundEnabled}
+            onToggleSound={handleToggleSound}
+          />
+        </div>
+      ) : (
+        <TopHeader
+          activeTab={activeTab}
+          onSelectTab={navigate}
+          session={session}
+          profileDisplayName={myProfile?.namaLengkap || undefined}
+          onLogout={handleLogout}
+          badgeIncoming={badges.incomingPending}
+          badgeRequests={badges.reqPending}
+          badgeCuti={badges.cutiPending}
+          badgePejabat={badges.pejabatPending}
+          badgeNotification={badges.notificationTotal}
+          soundEnabled={soundEnabled}
+          onToggleSound={handleToggleSound}
+        />
+      )}
 
       <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        {isStaffShell && (
+          <MobileHeader
+            onSelectTab={navigate}
+            session={session}
+            profileDisplayName={myProfile?.namaLengkap || undefined}
+            onLogout={handleLogout}
+            badgeNotification={badges.notificationTotal}
+            soundEnabled={soundEnabled}
+            onToggleSound={handleToggleSound}
+          />
+        )}
+
         <ToastContainer toasts={toasts} onClose={closeToast} />
 
-        <main ref={mainRef} className="flex-1 overflow-y-auto no-scrollbar bg-slate-50/70">
-          {activeTab === 'home' && (
+        <main
+          ref={mainRef}
+          className={`flex-1 overflow-y-auto no-scrollbar ${
+            isStaffShell ? '' : 'bg-slate-50/70'
+          }`}
+        >
+          {activeTab === 'home' && !isStaffShell && (
             <HomeView onNavigate={navigate} onCopyPhone={handleCopyText} />
           )}
 
@@ -1981,7 +2035,7 @@ function EptspApp() {
       </div>
 
       {/* Floating WhatsApp Widget (public pages) */}
-      {['home', 'user', 'req-user', 'legalisir', 'cuti', 'mutasi-masuk', 'tracking', 'login'].includes(activeTab) && (
+      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'cuti', 'mutasi-masuk', 'tracking', 'login'].includes(activeTab) && (
         <FloatingWhatsApp onCopyPhone={handleCopyText} />
       )}
 

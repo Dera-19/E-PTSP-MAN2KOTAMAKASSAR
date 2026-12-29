@@ -1,11 +1,12 @@
-import React, { useRef, useState } from 'react';
-import { Edit3, FileText, Sparkles, Trash2 } from 'lucide-react';
+import React, { useMemo, useRef, useState } from 'react';
+import { CheckCircle2, Edit3, FileText, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import {
   CustomTemplate,
   FIELD_LIMITS,
   KODE_SURAT_OPTIONS,
   SAMPLE_TEMPLATE_TEXT,
 } from '../types';
+import { convertCopiedTemplateText, detectTemplateFields } from '../lib/letterLogic';
 
 interface Props {
   templates: CustomTemplate[];
@@ -17,6 +18,10 @@ interface Props {
 const PLACEHOLDERS = [
   '{nama}',
   '{identitas}',
+  '{nisn}',
+  '{nip}',
+  '{pangkat_golongan}',
+  '{nama_ortu}',
   '{kelas}',
   '{tahun_ajaran}',
   '{ttl}',
@@ -28,6 +33,12 @@ const PLACEHOLDERS = [
   '{kontak}',
 ];
 
+function toTitleCaseFromHeading(heading: string): string {
+  return heading
+    .toLowerCase()
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
 export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }: Props) {
   const [editId, setEditId] = useState('');
   const [nama, setNama] = useState('');
@@ -37,17 +48,135 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
   const [lblIdentitas, setLblIdentitas] = useState('NISN / NIM / NIP');
   const [lblKeperluan, setLblKeperluan] = useState('Keperluan / Keterangan');
   const [lblWaktu, setLblWaktu] = useState('Hari / Tanggal Pelaksanaan');
-  const [useIdentitas, setUseIdentitas] = useState(true);
+  const [useIdentitas, setUseIdentitas] = useState(false);
+  const [useNisn, setUseNisn] = useState(false);
+  const [useNip, setUseNip] = useState(false);
+  const [usePangkatGolongan, setUsePangkatGolongan] = useState(false);
+  const [useNamaOrtu, setUseNamaOrtu] = useState(false);
   const [useKelas, setUseKelas] = useState(false);
   const [useTahun, setUseTahun] = useState(false);
   const [useTtl, setUseTtl] = useState(false);
   const [useAlamat, setUseAlamat] = useState(false);
   const [useInstansi, setUseInstansi] = useState(false);
-  const [useKeperluan, setUseKeperluan] = useState(true);
+  const [useKeperluan, setUseKeperluan] = useState(false);
   const [useWaktu, setUseWaktu] = useState(false);
   const [isi, setIsi] = useState('');
   const [saving, setSaving] = useState(false);
+  const [syncNotice, setSyncNotice] = useState('');
   const isiRef = useRef<HTMLTextAreaElement>(null);
+
+  const activeFieldLabels = useMemo(() => {
+    const list: string[] = [lblNama.trim() || 'Nama Lengkap'];
+    if (useIdentitas) list.push(lblIdentitas.trim() || 'NISN / NIM / NIP');
+    if (useNisn) list.push('NISN');
+    if (useNip) list.push('NIP');
+    if (usePangkatGolongan) list.push('Pangkat / Golongan');
+    if (useNamaOrtu) list.push('Nama Orang Tua / Wali');
+    if (useKelas) list.push('Kelas');
+    if (useTahun) list.push('Tahun Ajaran');
+    if (useTtl) list.push('Tempat, Tgl Lahir');
+    if (useAlamat) list.push('Alamat');
+    if (useInstansi) list.push('Instansi');
+    if (useKeperluan) list.push(lblKeperluan.trim() || 'Keperluan / Keterangan');
+    if (useWaktu) list.push(lblWaktu.trim() || 'Hari / Tanggal Pelaksanaan');
+    list.push('Nomor WhatsApp');
+    return list;
+  }, [
+    lblNama,
+    lblIdentitas,
+    lblKeperluan,
+    lblWaktu,
+    useIdentitas,
+    useNisn,
+    useNip,
+    usePangkatGolongan,
+    useNamaOrtu,
+    useKelas,
+    useTahun,
+    useTtl,
+    useAlamat,
+    useInstansi,
+    useKeperluan,
+    useWaktu,
+  ]);
+
+  const applyDetectedFlags = (rawIsi: string) => {
+    const d = detectTemplateFields(rawIsi);
+    setUseIdentitas(d.useIdentitas);
+    setUseNisn(d.useNisn);
+    setUseNip(d.useNip);
+    setUsePangkatGolongan(d.usePangkatGolongan);
+    setUseNamaOrtu(d.useNamaOrtu);
+    setUseKelas(d.useKelas);
+    setUseTahun(d.useTahun);
+    setUseTtl(d.useTtl);
+    setUseAlamat(d.useAlamat);
+    setUseInstansi(d.useInstansi);
+    setUseKeperluan(d.useKeperluan);
+    setUseWaktu(d.useWaktu);
+    return d;
+  };
+
+  const toggleTokenField = (
+    token: string,
+    defaultLine: string,
+    checked: boolean,
+    setter: (v: boolean) => void
+  ) => {
+    setter(checked);
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const tokenRegex = new RegExp(escaped, 'i');
+    if (checked) {
+      if (!tokenRegex.test(isi)) {
+        setIsi((prev) => (prev.trim() ? `${prev.replace(/\s+$/, '')}\n${defaultLine}` : defaultLine));
+      }
+    } else if (tokenRegex.test(isi)) {
+      const cleaned = isi
+        .split('\n')
+        .filter((line) => !(tokenRegex.test(line) && line.trim() === defaultLine.trim()))
+        .join('\n')
+        .replace(new RegExp(escaped, 'gi'), '');
+      setIsi(cleaned);
+    }
+  };
+
+  const runSmartConvert = (rawText: string, mode: 'paste' | 'manual') => {
+    const result = convertCopiedTemplateText(rawText);
+    setIsi(result.text);
+    setUseIdentitas(result.detected.useIdentitas);
+    setUseNisn(result.detected.useNisn);
+    setUseNip(result.detected.useNip);
+    setUsePangkatGolongan(result.detected.usePangkatGolongan);
+    setUseNamaOrtu(result.detected.useNamaOrtu);
+    setUseKelas(result.detected.useKelas);
+    setUseTahun(result.detected.useTahun);
+    setUseTtl(result.detected.useTtl);
+    setUseAlamat(result.detected.useAlamat);
+    setUseInstansi(result.detected.useInstansi);
+    setUseKeperluan(result.detected.useKeperluan);
+    setUseWaktu(result.detected.useWaktu);
+
+    if (result.suggestedLblIdentitas) {
+      setLblIdentitas(result.suggestedLblIdentitas);
+    }
+    if (result.suggestedJudul) {
+      if (!judul.trim()) setJudul(result.suggestedJudul);
+      if (!nama.trim()) setNama(toTitleCaseFromHeading(result.suggestedJudul));
+    }
+
+    const totalTokens = result.detected.tokens.length;
+    if (totalTokens > 0 || result.convertedCount > 0) {
+      setSyncNotice(
+        `${mode === 'paste' ? 'Template berhasil ditempel.' : 'Deteksi selesai.'} ` +
+          `${result.convertedCount > 0 ? `${result.convertedCount} baris identitas otomatis diubah ke kolom isian. ` : ''}` +
+          `Form pemohon disesuaikan otomatis (${totalTokens} penanda terdeteksi).`
+      );
+    } else {
+      setSyncNotice(
+        'Belum ada kolom identitas pemohon terdeteksi di isi template. Pemohon hanya mengisi Nama Lengkap & Nomor WhatsApp, atau klik tombol +{token} di bawah untuk menambahkan kolom isian.'
+      );
+    }
+  };
 
   const resetForm = () => {
     setEditId('');
@@ -58,18 +187,24 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
     setLblIdentitas('NISN / NIM / NIP');
     setLblKeperluan('Keperluan / Keterangan');
     setLblWaktu('Hari / Tanggal Pelaksanaan');
-    setUseIdentitas(true);
+    setUseIdentitas(false);
+    setUseNisn(false);
+    setUseNip(false);
+    setUsePangkatGolongan(false);
+    setUseNamaOrtu(false);
     setUseKelas(false);
     setUseTahun(false);
     setUseTtl(false);
     setUseAlamat(false);
     setUseInstansi(false);
-    setUseKeperluan(true);
+    setUseKeperluan(false);
     setUseWaktu(false);
     setIsi('');
+    setSyncNotice('');
   };
 
   const handleEdit = (tpl: CustomTemplate) => {
+    const d = detectTemplateFields(tpl.isi);
     setEditId(tpl.id);
     setNama(tpl.nama);
     setJudul(tpl.judul);
@@ -79,6 +214,10 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
     setLblKeperluan(tpl.lblKeperluan || 'Keperluan / Keterangan');
     setLblWaktu(tpl.lblWaktu || 'Hari / Tanggal Pelaksanaan');
     setUseIdentitas(Boolean(tpl.useIdentitas));
+    setUseNisn(d.useNisn);
+    setUseNip(d.useNip);
+    setUsePangkatGolongan(d.usePangkatGolongan);
+    setUseNamaOrtu(d.useNamaOrtu);
     setUseKelas(Boolean(tpl.useKelas));
     setUseTahun(Boolean(tpl.useTahun));
     setUseTtl(Boolean(tpl.useTtl));
@@ -87,33 +226,52 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
     setUseKeperluan(Boolean(tpl.useKeperluan));
     setUseWaktu(Boolean(tpl.useWaktu));
     setIsi(tpl.isi);
+    setSyncNotice('');
   };
 
   const insertToken = (token: string) => {
     const el = isiRef.current;
+    let next = '';
     if (!el) {
-      setIsi((prev) => prev + token);
+      next = isi + token;
+      setIsi(next);
+      applyDetectedFlags(next);
       return;
     }
     const start = el.selectionStart || 0;
     const end = el.selectionEnd || 0;
-    const next = isi.slice(0, start) + token + isi.slice(end);
+    next = isi.slice(0, start) + token + isi.slice(end);
     setIsi(next);
+    applyDetectedFlags(next);
     requestAnimationFrame(() => {
       el.focus();
       el.setSelectionRange(start + token.length, start + token.length);
     });
   };
 
+  const handlePaste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const pasted = e.clipboardData.getData('text');
+    if (!pasted) return;
+    // Only auto-convert full template paste when pasting into empty textarea or pasting multi-line content
+    if (!isi.trim() || pasted.includes('\n')) {
+      e.preventDefault();
+      const el = isiRef.current;
+      const start = el?.selectionStart ?? isi.length;
+      const end = el?.selectionEnd ?? isi.length;
+      const combined = isi.slice(0, start) + pasted + isi.slice(end);
+      runSmartConvert(combined, 'paste');
+    }
+  };
+
   const fillSample = () => {
     setNama('Surat Keterangan Berkelakuan Baik');
     setJudul('SURAT KETERANGAN BERKELAKUAN BAIK');
     setKode('PP.00.6');
-    setUseIdentitas(true);
-    setUseKelas(true);
-    setUseTahun(true);
-    setUseKeperluan(true);
     setIsi(SAMPLE_TEMPLATE_TEXT);
+    const d = applyDetectedFlags(SAMPLE_TEMPLATE_TEXT);
+    setSyncNotice(
+      `Contoh dimuat. Form pemohon disesuaikan otomatis (${d.tokens.length} penanda terdeteksi).`
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -158,12 +316,12 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
           Kelola Format Surat Tambahan
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Tambahkan jenis surat baru agar otomatis tersedia pada formulir pengajuan pemohon.
+          Cukup salin dan tempel template surat; sistem otomatis menyesuaikan kolom identitas pemohon sementara isi surat lainnya tetap mengikuti template.
         </p>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <form onSubmit={handleSubmit} className="surface-card rounded-3xl p-6 lg:col-span-7 space-y-4">
+        <form onSubmit={handleSubmit} className="surface-card rounded-3xl p-6 lg:col-span-7 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
               <h2 className="text-base font-bold text-slate-900">
@@ -183,10 +341,65 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
             </button>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          {/* Step 1: Paste Template */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="tpl-isi" className="block text-xs font-bold text-slate-800">
+                1. Tempel (Copy-Paste) Template Isi Surat <span className="text-rose-600">*</span>
+              </label>
+              <button
+                type="button"
+                onClick={() => runSmartConvert(isi, 'manual')}
+                disabled={!isi.trim()}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-600 hover:bg-teal-700 disabled:bg-slate-300 text-white text-[11px] font-bold rounded-lg transition-colors cursor-pointer disabled:cursor-not-allowed"
+              >
+                <Wand2 className="w-3.5 h-3.5" />
+                Deteksi &amp; Sesuaikan Form
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Baris seperti <span className="font-mono text-slate-700">Nama : ...</span>,{' '}
+              <span className="font-mono text-slate-700">NISN : ...</span>, atau{' '}
+              <span className="font-mono text-slate-700">[kelas]</span> otomatis diubah menjadi kolom isian pemohon saat ditempel. Kalimat lain tetap utuh mengikuti template.
+            </p>
+            <textarea
+              ref={isiRef}
+              id="tpl-isi"
+              rows={9}
+              required
+              minLength={10}
+              maxLength={FIELD_LIMITS.templateIsi}
+              value={isi}
+              onPaste={handlePaste}
+              onChange={(e) => setIsi(e.target.value)}
+              placeholder={`Tempel template surat Anda di sini, contoh:\n\nYang bertanda tangan di bawah ini menerangkan bahwa:\nNama Lengkap : .......\nNISN : .......\nKelas : .......\n\nAdalah benar siswa MAN 2 Kota Makassar...`}
+              className="w-full px-4 py-3 field-input rounded-2xl text-xs font-mono leading-relaxed"
+            />
+            <div className="flex flex-wrap gap-1.5 pt-0.5">
+              {PLACEHOLDERS.map((tok) => (
+                <button
+                  key={tok}
+                  type="button"
+                  onClick={() => insertToken(tok)}
+                  className="px-2 py-1 bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 rounded-md text-[11px] font-mono font-semibold transition-colors cursor-pointer"
+                >
+                  +{tok}
+                </button>
+              ))}
+            </div>
+            {syncNotice && (
+              <div className="flex items-start gap-2 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs leading-relaxed">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <span>{syncNotice}</span>
+              </div>
+            )}
+          </div>
+
+          {/* Step 2: Jenis & Identitas Surat */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
             <div>
               <label htmlFor="tpl-nama" className="block text-xs font-bold text-slate-700 mb-1.5">
-                Nama Jenis Surat <span className="text-rose-600">*</span>
+                2. Nama Jenis Surat <span className="text-rose-600">*</span>
               </label>
               <input
                 id="tpl-nama"
@@ -264,91 +477,110 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
             </div>
           </div>
 
+          {/* Step 3: Auto-synced Applicant Fields */}
           <div className="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
-            <div className="text-xs font-bold text-slate-700">Kolom yang Harus Diisi Pemohon:</div>
+            <div className="text-xs font-bold text-slate-800">
+              3. Kolom Identitas Pemohon yang Aktif (Otomatis Sesuai Template):
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
               {[
-                { label: 'No. Identitas', val: useIdentitas, set: setUseIdentitas },
-                { label: 'Kelas', val: useKelas, set: setUseKelas },
-                { label: 'Tahun Ajaran', val: useTahun, set: setUseTahun },
-                { label: 'Tempat, Tgl Lahir', val: useTtl, set: setUseTtl },
-                { label: 'Alamat', val: useAlamat, set: setUseAlamat },
-                { label: 'Instansi', val: useInstansi, set: setUseInstansi },
-                { label: 'Keperluan', val: useKeperluan, set: setUseKeperluan },
-                { label: 'Hari & Tanggal', val: useWaktu, set: setUseWaktu },
+                { label: 'No. Identitas', val: useIdentitas, onChange: setUseIdentitas },
+                {
+                  label: 'NISN',
+                  val: useNisn,
+                  onChange: (v: boolean) => toggleTokenField('{nisn}', 'NISN : {nisn}', v, setUseNisn),
+                },
+                {
+                  label: 'NIP',
+                  val: useNip,
+                  onChange: (v: boolean) => toggleTokenField('{nip}', 'NIP : {nip}', v, setUseNip),
+                },
+                {
+                  label: 'Pangkat / Golongan',
+                  val: usePangkatGolongan,
+                  onChange: (v: boolean) =>
+                    toggleTokenField(
+                      '{pangkat_golongan}',
+                      'Pangkat / Golongan : {pangkat_golongan}',
+                      v,
+                      setUsePangkatGolongan
+                    ),
+                },
+                {
+                  label: 'Nama Orang Tua / Wali',
+                  val: useNamaOrtu,
+                  onChange: (v: boolean) =>
+                    toggleTokenField(
+                      '{nama_ortu}',
+                      'Nama Orang Tua / Wali : {nama_ortu}',
+                      v,
+                      setUseNamaOrtu
+                    ),
+                },
+                { label: 'Kelas', val: useKelas, onChange: setUseKelas },
+                { label: 'Tahun Ajaran', val: useTahun, onChange: setUseTahun },
+                { label: 'Tempat, Tgl Lahir', val: useTtl, onChange: setUseTtl },
+                { label: 'Alamat', val: useAlamat, onChange: setUseAlamat },
+                { label: 'Instansi', val: useInstansi, onChange: setUseInstansi },
+                { label: 'Keperluan', val: useKeperluan, onChange: setUseKeperluan },
+                { label: 'Hari & Tanggal', val: useWaktu, onChange: setUseWaktu },
               ].map((item) => (
                 <label
                   key={item.label}
-                  className="flex items-center gap-2 bg-white px-2.5 py-2 rounded-lg border border-slate-200 cursor-pointer"
+                  className={`flex items-center gap-2 px-2.5 py-2 rounded-lg border cursor-pointer transition-colors ${
+                    item.val
+                      ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+                      : 'bg-white border-slate-200 text-slate-500'
+                  }`}
                 >
                   <input
                     type="checkbox"
                     checked={item.val}
-                    onChange={(e) => item.set(e.target.checked)}
+                    onChange={(e) => item.onChange(e.target.checked)}
                     className="rounded text-emerald-600 focus:ring-emerald-500"
                   />
-                  <span className="font-medium text-slate-700 truncate">{item.label}</span>
+                  <span className="font-medium leading-tight">{item.label}</span>
                 </label>
               ))}
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label htmlFor="tpl-lbl-kep" className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Label Kolom Keperluan
-                </label>
-                <input
-                  id="tpl-lbl-kep"
-                  type="text"
-                  maxLength={FIELD_LIMITS.templateLabel}
-                  value={lblKeperluan}
-                  onChange={(e) => setLblKeperluan(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
-                />
+            {(useKeperluan || useWaktu) && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                {useKeperluan && (
+                  <div>
+                    <label htmlFor="tpl-lbl-kep" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Label Kolom Keperluan
+                    </label>
+                    <input
+                      id="tpl-lbl-kep"
+                      type="text"
+                      maxLength={FIELD_LIMITS.templateLabel}
+                      value={lblKeperluan}
+                      onChange={(e) => setLblKeperluan(e.target.value)}
+                      className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                    />
+                  </div>
+                )}
+                {useWaktu && (
+                  <div>
+                    <label htmlFor="tpl-lbl-waktu" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                      Label Kolom Hari &amp; Tanggal
+                    </label>
+                    <input
+                      id="tpl-lbl-waktu"
+                      type="text"
+                      maxLength={FIELD_LIMITS.templateLabel}
+                      value={lblWaktu}
+                      onChange={(e) => setLblWaktu(e.target.value)}
+                      className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
+                    />
+                  </div>
+                )}
               </div>
-              <div>
-                <label htmlFor="tpl-lbl-waktu" className="block text-[11px] font-semibold text-slate-600 mb-1">
-                  Label Kolom Hari &amp; Tanggal
-                </label>
-                <input
-                  id="tpl-lbl-waktu"
-                  type="text"
-                  maxLength={FIELD_LIMITS.templateLabel}
-                  value={lblWaktu}
-                  onChange={(e) => setLblWaktu(e.target.value)}
-                  className="w-full px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white"
-                />
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="tpl-isi" className="block text-xs font-bold text-slate-700 mb-1.5">
-              Format Isi Surat <span className="text-rose-600">*</span>
-            </label>
-            <div className="flex flex-wrap gap-1.5 mb-2">
-              {PLACEHOLDERS.map((tok) => (
-                <button
-                  key={tok}
-                  type="button"
-                  onClick={() => insertToken(tok)}
-                  className="px-2 py-1 bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 rounded-md text-[11px] font-mono font-semibold transition-colors cursor-pointer"
-                >
-                  +{tok}
-                </button>
-              ))}
-            </div>
-            <textarea
-              ref={isiRef}
-              id="tpl-isi"
-              rows={9}
-              required
-              minLength={10}
-              maxLength={FIELD_LIMITS.templateIsi}
-              value={isi}
-              onChange={(e) => setIsi(e.target.value)}
-              placeholder="Tulis susunan kalimat isi surat di sini..."
-              className="w-full px-4 py-3 field-input rounded-2xl text-xs font-mono leading-relaxed"
-            />
+            )}
+            <p className="text-[11px] text-slate-600 pt-2 border-t border-slate-200/80 leading-relaxed">
+              <strong className="text-slate-800">Pemohon hanya mengisi:</strong>{' '}
+              {activeFieldLabels.join(', ')}. Seluruh isi &amp; redaksi surat lainnya mengikuti template.
+            </p>
           </div>
 
           <div className="flex flex-wrap gap-2.5 pt-2">
@@ -392,37 +624,56 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
             </div>
           ) : (
             <div className="space-y-3">
-              {templates.map((tpl) => (
-                <div
-                  key={tpl.id}
-                  className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3"
-                >
-                  <div className="min-w-0">
-                    <div className="font-bold text-slate-900 text-xs">{tpl.nama}</div>
-                    <div className="text-[11px] font-mono text-teal-700 mt-0.5">
-                      Kode: {tpl.kode || 'PP.00.6'}
+              {templates.map((tpl) => {
+                const d = detectTemplateFields(tpl.isi);
+                const fields: string[] = [tpl.lblNama || 'Nama'];
+                if (tpl.useIdentitas) fields.push(tpl.lblIdentitas || 'Identitas');
+                if (d.useNisn) fields.push('NISN');
+                if (d.useNip) fields.push('NIP');
+                if (d.usePangkatGolongan) fields.push('Pangkat/Gol');
+                if (d.useNamaOrtu) fields.push('Orang Tua/Wali');
+                if (tpl.useKelas) fields.push('Kelas');
+                if (tpl.useTahun) fields.push('Tahun');
+                if (tpl.useTtl) fields.push('TTL');
+                if (tpl.useAlamat) fields.push('Alamat');
+                if (tpl.useInstansi) fields.push('Instansi');
+                if (tpl.useKeperluan) fields.push('Keperluan');
+                if (tpl.useWaktu) fields.push('Hari/Tgl');
+                return (
+                  <div
+                    key={tpl.id}
+                    className="p-4 rounded-2xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-3"
+                  >
+                    <div className="min-w-0">
+                      <div className="font-bold text-slate-900 text-xs">{tpl.nama}</div>
+                      <div className="text-[11px] font-mono text-teal-700 mt-0.5">
+                        Kode: {tpl.kode || 'PP.00.6'}
+                      </div>
+                      <div className="text-[11px] text-slate-500 mt-1">
+                        Isian: {fields.join(', ')}
+                      </div>
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleEdit(tpl)}
+                        aria-label={`Edit format ${tpl.nama}`}
+                        className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg cursor-pointer"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(tpl.id)}
+                        aria-label={`Hapus format ${tpl.nama}`}
+                        className="p-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => handleEdit(tpl)}
-                      aria-label={`Edit format ${tpl.nama}`}
-                      className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg cursor-pointer"
-                    >
-                      <Edit3 className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onDelete(tpl.id)}
-                      aria-label={`Hapus format ${tpl.nama}`}
-                      className="p-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg cursor-pointer"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>

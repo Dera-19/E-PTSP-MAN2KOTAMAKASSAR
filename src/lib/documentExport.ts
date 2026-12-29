@@ -916,6 +916,10 @@ export function previewTemplatePDF(
   const isi = applyTemplatePlaceholders(tpl.isi.trim(), {
     '{nama}': 'Ahmad Fauzan',
     '{identitas}': '0081234567',
+    '{nisn}': '0081234567',
+    '{nip}': '198505122010011005',
+    '{pangkat_golongan}': 'Penata Tk. I / III/d',
+    '{nama_ortu}': 'H. Abdul Rahman',
     '{kelas}': 'XII IPA 1',
     '{tahun_ajaran}': '2025/2026',
     '{ttl}': 'Makassar, 12 Mei 2008',

@@ -10,6 +10,7 @@ import {
   Home,
   Inbox,
   LogOut,
+  MessageCircle,
   PenTool,
   SearchCheck,
   Send,
@@ -18,7 +19,8 @@ import {
   UserCircle,
   UserPlus,
 } from 'lucide-react';
-import { AppTab, AuthSession } from '../types';
+import { AppTab, AuthSession, NARAHUBUNG_WA } from '../types';
+import { formatWhatsAppUrl } from '../lib/letterLogic';
 
 interface TopHeaderProps {
   activeTab: AppTab;
@@ -185,8 +187,13 @@ export function TopHeader({
                 className="w-full h-full object-contain"
               />
             </span>
-            <span className="text-[15px] font-extrabold text-white tracking-tight whitespace-nowrap">
-              E-PTSP
+            <span className="flex flex-col sm:flex-row sm:items-baseline sm:gap-1.5 leading-tight">
+              <span className="text-[14px] sm:text-[15px] font-extrabold text-white tracking-tight whitespace-nowrap">
+                E-PTSP
+              </span>
+              <span className="text-[10px] sm:text-[15px] font-bold sm:font-extrabold text-lime-300 tracking-wide sm:tracking-tight whitespace-nowrap">
+                MAN 2 KOTA MAKASSAR
+              </span>
             </span>
           </button>
 
@@ -271,9 +278,6 @@ export function TopHeader({
         <div className="flex items-center gap-2 shrink-0">
           {!isLoggedInStaff ? (
             <>
-              <span className="hidden lg:inline text-xs font-medium text-emerald-100/75 whitespace-nowrap mr-1">
-                MAN 2 Kota Makassar
-              </span>
               <button
                 type="button"
                 onClick={() => onSelectTab('login')}
@@ -348,43 +352,78 @@ export function TopHeader({
         </div>
       </div>
 
-      {/* Row 2: Section Title + Horizontal Underline Tabs (Desktop) */}
-      <div className="hidden md:block max-w-7xl mx-auto px-4 sm:px-6 pt-5">
-        <div className="text-[26px] font-extrabold text-white tracking-tight leading-tight">
-          {sectionHeading}
-        </div>
-        <nav
-          aria-label="Sub navigasi"
-          className="mt-4 flex items-center gap-5 overflow-x-auto no-scrollbar"
-        >
-          {subTabs.map(({ id, label, badge }) => {
-            const active = activeTab === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => onSelectTab(id)}
-                className={`relative pb-3 text-[13px] whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer border-b-2 focus:outline-none ${
-                  active
-                    ? 'text-white font-semibold border-lime-300'
-                    : 'text-emerald-100/75 hover:text-white font-medium border-transparent'
-                }`}
+      {/* Row 2: Centered Quick Actions on Home / Section Title on Subpages */}
+      {(() => {
+        const isPublicHome = !isLoggedInStaff && activeTab === 'home';
+        const showSubTabs = isLoggedInStaff && !(isAdmin && adminGroup === 'public');
+        if (isPublicHome) {
+          return (
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-center gap-3 flex-wrap">
+              <a
+                href={formatWhatsAppUrl(NARAHUBUNG_WA)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors whitespace-nowrap"
               >
-                <span>{label}</span>
-                {badge && badge > 0 ? (
-                  <span
-                    className={`text-[11px] font-mono font-bold tabular-nums px-1.5 py-0.5 rounded-md leading-none ${
-                      active ? 'bg-lime-300 text-emerald-950' : 'bg-white/15 text-white'
-                    }`}
-                  >
-                    {badge}
-                  </span>
-                ) : null}
+                <MessageCircle className="w-4 h-4 text-lime-300" />
+                <span>Hubungi Admin</span>
+              </a>
+              <button
+                type="button"
+                onClick={() => onSelectTab('tracking')}
+                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-lime-300 hover:bg-lime-200 text-emerald-950 text-sm font-bold transition-colors whitespace-nowrap cursor-pointer shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <SearchCheck className="w-4 h-4" />
+                <span>Lacak Layanan</span>
               </button>
-            );
-          })}
-        </nav>
-      </div>
+            </div>
+          );
+        }
+        return (
+          <div
+            className={`hidden md:block max-w-7xl mx-auto px-4 sm:px-6 pt-5 ${
+              showSubTabs ? '' : 'pb-5'
+            }`}
+          >
+            <div className="text-[26px] font-extrabold text-white tracking-tight leading-tight">
+              {sectionHeading}
+            </div>
+            {showSubTabs && (
+              <nav
+                aria-label="Sub navigasi"
+                className="mt-4 flex items-center gap-5 overflow-x-auto no-scrollbar"
+              >
+                {subTabs.map(({ id, label, badge }) => {
+                  const active = activeTab === id;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onSelectTab(id)}
+                      className={`relative pb-3 text-[13px] whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer border-b-2 focus:outline-none ${
+                        active
+                          ? 'text-white font-semibold border-lime-300'
+                          : 'text-emerald-100/75 hover:text-white font-medium border-transparent'
+                      }`}
+                    >
+                      <span>{label}</span>
+                      {badge && badge > 0 ? (
+                        <span
+                          className={`text-[11px] font-mono font-bold tabular-nums px-1.5 py-0.5 rounded-md leading-none ${
+                            active ? 'bg-lime-300 text-emerald-950' : 'bg-white/15 text-white'
+                          }`}
+                        >
+                          {badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </nav>
+            )}
+          </div>
+        );
+      })()}
     </header>
   );
 }

@@ -185,57 +185,6 @@ export function Sidebar({
                 </button>
               ))}
 
-              <div className="pt-4 px-3 pb-1.5 text-[11px] font-semibold text-slate-400">
-                Formulir Publik
-              </div>
-              <button
-                type="button"
-                onClick={() => onSelectTab('user')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-left leading-snug transition-colors ${navBtnClass('user')}`}
-              >
-                <Send className={`w-4 h-4 shrink-0 ${iconClass('user')}`} />
-                <span>Pengiriman Surat/Proposal</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectTab('req-user')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-left leading-snug transition-colors ${navBtnClass('req-user')}`}
-              >
-                <FileSignature className={`w-4 h-4 shrink-0 ${iconClass('req-user')}`} />
-                <span>Permohonan Surat</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectTab('legalisir')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-left leading-snug transition-colors ${navBtnClass('legalisir')}`}
-              >
-                <BadgeCheck className={`w-4 h-4 shrink-0 ${iconClass('legalisir')}`} />
-                <span>Legalisasi Ijazah/Rapor</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectTab('cuti')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-left leading-snug transition-colors ${navBtnClass('cuti')}`}
-              >
-                <CalendarOff className={`w-4 h-4 shrink-0 ${iconClass('cuti')}`} />
-                <span>Pengajuan Cuti</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectTab('mutasi-masuk')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-left leading-snug transition-colors ${navBtnClass('mutasi-masuk')}`}
-              >
-                <ArrowRightLeft className={`w-4 h-4 shrink-0 ${iconClass('mutasi-masuk')}`} />
-                <span>Mutasi Masuk</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => onSelectTab('tracking')}
-                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass('tracking')}`}
-              >
-                <SearchCheck className={`w-4 h-4 shrink-0 ${iconClass('tracking')}`} />
-                <span>Lacak Layanan</span>
-              </button>
             </>
           )}
 
