@@ -196,7 +196,7 @@ test('numbering helpers format official codes accurately', () => {
   assert.equal(formatNomorSuratLengkap({ noUrut: '5', kodeKlasifikasi: 'HM.00', bulanTahun: '12/2026' }), 'B-005/Ma.21.12.02/HM.00/12/2026');
   assert.equal(getKodeKategoriPrefix('TL.001'), 'TL');
   assert.equal(getKodeKategoriPrefix('UNKNOWN.1'), 'PP');
-  assert.equal(getDefaultKodeForJenis('Surat Keterangan Telah Melakukan PPL'), 'TL.001');
+  assert.equal(getDefaultKodeForJenis('Surat Keterangan Telah Melakukan PPL'), 'TL.01.1');
   assert.equal(getNextReqUrut([{ noUrut: '003' }, { noUrut: '012' }, { noUrut: '008' }]), '013');
 });
 

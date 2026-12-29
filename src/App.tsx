@@ -102,7 +102,8 @@ import {
 } from './lib/letterLogic';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastContainer } from './components/ToastContainer';
-import { MobileBottomNav, MobileHeader, Sidebar } from './components/Sidebar';
+import { MobileBottomNav } from './components/Sidebar';
+import { TopHeader } from './components/TopHeader';
 import { HomeView } from './components/HomeView';
 import { FloatingWhatsApp } from './components/FloatingWhatsApp';
 import { IncomingFormView } from './components/IncomingFormView';
@@ -1707,39 +1708,26 @@ function EptspApp() {
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-inner-canvas text-slate-800">
-      <div className="hidden md:flex shrink-0">
-        <Sidebar
-          activeTab={activeTab}
-          onSelectTab={navigate}
-          session={session}
-          profileDisplayName={myProfile?.namaLengkap || undefined}
-          onLogout={handleLogout}
-          badgeIncoming={badges.incomingPending}
-          badgeRequests={badges.reqPending}
-          badgeCuti={badges.cutiPending}
-          badgePejabat={badges.pejabatPending}
-          badgeNotification={badges.notificationTotal}
-          soundEnabled={soundEnabled}
-          onToggleSound={handleToggleSound}
-        />
-      </div>
+    <div className="flex flex-col h-screen overflow-hidden bg-white text-slate-800">
+      <TopHeader
+        activeTab={activeTab}
+        onSelectTab={navigate}
+        session={session}
+        profileDisplayName={myProfile?.namaLengkap || undefined}
+        onLogout={handleLogout}
+        badgeIncoming={badges.incomingPending}
+        badgeRequests={badges.reqPending}
+        badgeCuti={badges.cutiPending}
+        badgePejabat={badges.pejabatPending}
+        badgeNotification={badges.notificationTotal}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
+      />
 
-      <div className="flex-1 flex flex-col h-screen overflow-hidden min-w-0">
-        {/* Mobile Header */}
-        <MobileHeader
-          onSelectTab={navigate}
-          session={session}
-          profileDisplayName={myProfile?.namaLengkap || undefined}
-          onLogout={handleLogout}
-          badgeNotification={badges.notificationTotal}
-          soundEnabled={soundEnabled}
-          onToggleSound={handleToggleSound}
-        />
-
+      <div className="flex-1 flex flex-col overflow-hidden min-w-0">
         <ToastContainer toasts={toasts} onClose={closeToast} />
 
-        <main ref={mainRef} className="flex-1 overflow-y-auto no-scrollbar">
+        <main ref={mainRef} className="flex-1 overflow-y-auto no-scrollbar bg-slate-50/70">
           {activeTab === 'home' && (
             <HomeView onNavigate={navigate} onCopyPhone={handleCopyText} />
           )}

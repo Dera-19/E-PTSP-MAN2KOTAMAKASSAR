@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { Loader2, Paperclip, Send } from 'lucide-react';
+import { CheckCircle2, FileText, Loader2, Paperclip, Send } from 'lucide-react';
 import {
   BUILTIN_JENIS_SURAT,
   CustomTemplate,
@@ -457,8 +457,8 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
   };
 
   return (
-    <div className="min-h-full bg-beranda-custom py-8 px-4 sm:px-6 view-enter">
-      <div className="max-w-4xl mx-auto rounded-3xl shadow-xl border border-white/15 overflow-hidden">
+    <div className="min-h-full bg-slate-50/70 py-7 px-4 sm:px-6 view-enter">
+      <div className="max-w-4xl mx-auto rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
         <div className="bg-gradient-to-br from-teal-950 via-emerald-900 to-teal-800 p-6 sm:p-8 text-white">
           <p className="text-xs font-medium text-lime-200 mb-1.5">
             Layanan Pengajuan Surat Keluar · MAN 2 Kota Makassar
@@ -472,29 +472,59 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         </div>
 
         <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 space-y-5">
-          <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
-            <label htmlFor="req-jenis" className="block text-xs font-bold text-emerald-950 mb-2">
-              Pilih Jenis Surat <span className="text-rose-600">*</span>
-            </label>
-            <select
-              id="req-jenis"
-              required
-              value={jenisRaw}
-              onChange={(e) => setJenisRaw(e.target.value)}
-              className="w-full px-4 py-2.5 border border-emerald-300 rounded-xl text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          <div className="space-y-3">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <div id="req-jenis-label" className="text-xs font-bold text-emerald-950">
+                Pilih Jenis Surat <span className="text-rose-600">*</span>
+              </div>
+              {jenisRaw ? (
+                <span className="text-xs font-medium text-emerald-700">
+                  Terpilih: {customTemplates.find((t) => `CUSTOM:${t.id}` === jenisRaw)?.nama || jenisRaw}
+                </span>
+              ) : (
+                <span className="text-xs text-slate-500">
+                  Klik salah satu jenis surat di bawah
+                </span>
+              )}
+            </div>
+            <div
+              role="radiogroup"
+              aria-labelledby="req-jenis-label"
+              className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"
             >
-              <option value="">-- Pilih Jenis Surat --</option>
-              {BUILTIN_JENIS_SURAT.map((name) => (
-                <option key={name} value={name}>
-                  {name}
-                </option>
-              ))}
-              {customTemplates.map((tpl) => (
-                <option key={tpl.id} value={`CUSTOM:${tpl.id}`}>
-                  {tpl.nama}
-                </option>
-              ))}
-            </select>
+              {[
+                ...BUILTIN_JENIS_SURAT.map((name) => ({ value: name, label: name })),
+                ...customTemplates.map((tpl) => ({
+                  value: `CUSTOM:${tpl.id}`,
+                  label: tpl.nama,
+                })),
+              ].map((item) => {
+                const isSelected = jenisRaw === item.value;
+                return (
+                  <button
+                    key={item.value}
+                    type="button"
+                    role="radio"
+                    aria-checked={isSelected}
+                    onClick={() => setJenisRaw(item.value)}
+                    className={`w-full min-h-[52px] px-3.5 py-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 ${
+                      isSelected
+                        ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
+                        : 'bg-white border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/50 hover:text-emerald-950'
+                    }`}
+                  >
+                    {isSelected ? (
+                      <CheckCircle2 className="w-4 h-4 text-lime-200 shrink-0" />
+                    ) : (
+                      <FileText className="w-4 h-4 text-emerald-600/80 shrink-0" />
+                    )}
+                    <span className="text-[13px] leading-snug font-semibold">
+                      {item.label}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {!jenisRaw && (

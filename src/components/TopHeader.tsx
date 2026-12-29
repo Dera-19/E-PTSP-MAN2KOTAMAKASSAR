@@ -1,0 +1,390 @@
+import {
+  ArrowRightLeft,
+  BadgeCheck,
+  Bell,
+  BellOff,
+  CalendarOff,
+  ClipboardList,
+  FilePlus2,
+  FileSignature,
+  Home,
+  Inbox,
+  LogOut,
+  PenTool,
+  SearchCheck,
+  Send,
+  ShieldCheck,
+  UserCheck,
+  UserCircle,
+  UserPlus,
+} from 'lucide-react';
+import { AppTab, AuthSession } from '../types';
+
+interface TopHeaderProps {
+  activeTab: AppTab;
+  onSelectTab: (tab: AppTab) => void;
+  session: AuthSession | null;
+  profileDisplayName?: string;
+  onLogout: () => void;
+  badgeIncoming: number;
+  badgeRequests: number;
+  badgeCuti?: number;
+  badgePejabat: number;
+  badgeNotification?: number;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
+}
+
+interface SubTabItem {
+  id: AppTab;
+  label: string;
+  Icon: typeof Home;
+  badge?: number;
+}
+
+const PUBLIC_TABS: SubTabItem[] = [
+  { id: 'home', label: 'Beranda', Icon: Home },
+  { id: 'user', label: 'Pengiriman Surat/Proposal', Icon: Send },
+  { id: 'req-user', label: 'Permohonan Surat', Icon: FileSignature },
+  { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', Icon: BadgeCheck },
+  { id: 'cuti', label: 'Pengajuan Cuti', Icon: CalendarOff },
+  { id: 'mutasi-masuk', label: 'Mutasi Masuk', Icon: ArrowRightLeft },
+  { id: 'tracking', label: 'Lacak Layanan', Icon: SearchCheck },
+];
+
+const ADMIN_CONFIG_TAB_IDS: AppTab[] = ['akun', 'template', 'ttd', 'profil'];
+const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'cuti-admin'];
+const PUBLIC_TAB_IDS: AppTab[] = [
+  'home',
+  'user',
+  'req-user',
+  'legalisir',
+  'cuti',
+  'mutasi-masuk',
+  'tracking',
+  'login',
+];
+
+function getInitials(name: string): string {
+  const clean = name.trim();
+  if (!clean) return 'PT';
+  const parts = clean.split(/\s+/).filter(Boolean);
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
+  return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+}
+
+export function TopHeader({
+  activeTab,
+  onSelectTab,
+  session,
+  profileDisplayName,
+  onLogout,
+  badgeIncoming,
+  badgeRequests,
+  badgeCuti = 0,
+  badgePejabat,
+  badgeNotification = 0,
+  soundEnabled = true,
+  onToggleSound,
+}: TopHeaderProps) {
+  const isAdmin = session?.role === 'admin';
+  const isPejabat = session?.role === 'pejabat';
+  const isLoggedInStaff = isAdmin || isPejabat;
+  const shownName = profileDisplayName?.trim() || session?.staffName || '';
+
+  const adminGroup: 'manage' | 'config' | 'public' = ADMIN_CONFIG_TAB_IDS.includes(activeTab)
+    ? 'config'
+    : PUBLIC_TAB_IDS.includes(activeTab)
+      ? 'public'
+      : 'manage';
+
+  const adminManageTabs: SubTabItem[] = [
+    { id: 'admin', label: 'Kotak Masuk', Icon: Inbox, badge: badgeIncoming },
+    { id: 'req-admin', label: 'Kelola Permintaan', Icon: ClipboardList, badge: badgeRequests },
+    { id: 'cuti-admin', label: 'Pengajuan Cuti', Icon: CalendarOff, badge: badgeCuti },
+  ];
+
+  const adminConfigTabs: SubTabItem[] = [
+    { id: 'akun', label: 'Kelola Akun', Icon: UserPlus },
+    { id: 'template', label: 'Format Surat', Icon: FilePlus2 },
+    { id: 'ttd', label: 'Pengaturan TTD', Icon: PenTool },
+    { id: 'profil', label: 'Profil Akun', Icon: UserCircle },
+  ];
+
+  const pejabatTabs: SubTabItem[] = [
+    { id: 'pejabat', label: 'Akun Pejabat', Icon: UserCheck, badge: badgePejabat },
+    { id: 'profil', label: 'Profil Akun', Icon: UserCircle },
+  ];
+
+  const subTabs: SubTabItem[] = isAdmin
+    ? adminGroup === 'manage'
+      ? adminManageTabs
+      : adminGroup === 'config'
+        ? adminConfigTabs
+        : PUBLIC_TABS
+    : isPejabat
+      ? pejabatTabs
+      : PUBLIC_TABS;
+
+  const sectionHeading = (() => {
+    if (isAdmin) {
+      if (adminGroup === 'config') return 'Konfigurasi Sistem';
+      if (adminGroup === 'public') return 'Formulir Layanan Publik';
+      return 'Panel Pengelola';
+    }
+    if (isPejabat) return 'Panel Pejabat';
+    switch (activeTab) {
+      case 'home':
+        return 'E-PTSP MAN 2 Kota Makassar';
+      case 'user':
+        return 'Pengiriman Surat / Proposal';
+      case 'req-user':
+        return 'Permohonan Surat';
+      case 'legalisir':
+        return 'Legalisasi Ijazah / Rapor';
+      case 'cuti':
+        return 'Pengajuan Cuti Pegawai';
+      case 'mutasi-masuk':
+        return 'Mutasi Masuk';
+      case 'tracking':
+        return 'Lacak Layanan';
+      case 'login':
+        return 'Akses Internal';
+      default:
+        return 'E-PTSP MAN 2 Kota Makassar';
+    }
+  })();
+
+  const pendingTotal = isAdmin
+    ? badgeIncoming + badgeRequests + badgeCuti
+    : isPejabat
+      ? badgePejabat
+      : 0;
+
+  const topNavBtnCls = (active: boolean) =>
+    `px-3 py-1.5 rounded-lg text-sm transition-colors whitespace-nowrap cursor-pointer ${
+      active
+        ? 'bg-white/12 text-white font-semibold'
+        : 'text-emerald-100/80 hover:text-white hover:bg-white/8 font-medium'
+    }`;
+
+  return (
+    <header className="shrink-0 z-40 text-white bg-gradient-to-b from-[#022c22] via-[#04362a] to-[#064e3b] border-b border-emerald-950/60">
+      {/* Row 1: Primary Top Navigation */}
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 border-b border-white/10">
+        <div className="flex items-center gap-6 min-w-0">
+          <button
+            type="button"
+            onClick={() => onSelectTab(isAdmin ? 'admin' : isPejabat ? 'pejabat' : 'home')}
+            className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lime-300 rounded-lg"
+          >
+            <span className="w-8 h-8 rounded-lg bg-white flex items-center justify-center p-0.5 shrink-0">
+              <img
+                src="/assets/aistudio/images__1__34cdaa64.jpg"
+                alt="Logo MAN 2 Kota Makassar"
+                className="w-full h-full object-contain"
+              />
+            </span>
+            <span className="text-[15px] font-extrabold text-white tracking-tight whitespace-nowrap">
+              E-PTSP
+            </span>
+          </button>
+
+          {/* Desktop Primary Nav */}
+          <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-1 min-w-0">
+            {!isLoggedInStaff && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('home')}
+                  className={topNavBtnCls(activeTab === 'home')}
+                >
+                  Beranda
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('user')}
+                  className={topNavBtnCls(
+                    ['user', 'req-user', 'legalisir', 'cuti', 'mutasi-masuk'].includes(activeTab)
+                  )}
+                >
+                  Layanan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('tracking')}
+                  className={topNavBtnCls(activeTab === 'tracking')}
+                >
+                  Lacak Layanan
+                </button>
+              </>
+            )}
+
+            {isAdmin && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab(ADMIN_MANAGE_TAB_IDS.includes(activeTab) ? activeTab : 'admin')}
+                  className={topNavBtnCls(adminGroup === 'manage')}
+                >
+                  Pengelolaan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab(ADMIN_CONFIG_TAB_IDS.includes(activeTab) ? activeTab : 'akun')}
+                  className={topNavBtnCls(adminGroup === 'config')}
+                >
+                  Konfigurasi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab(PUBLIC_TAB_IDS.includes(activeTab) ? activeTab : 'home')}
+                  className={topNavBtnCls(adminGroup === 'public')}
+                >
+                  Formulir Publik
+                </button>
+              </>
+            )}
+
+            {isPejabat && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('pejabat')}
+                  className={topNavBtnCls(activeTab === 'pejabat')}
+                >
+                  Disposisi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('profil')}
+                  className={topNavBtnCls(activeTab === 'profil')}
+                >
+                  Profil Akun
+                </button>
+              </>
+            )}
+          </nav>
+        </div>
+
+        {/* Right Actions */}
+        <div className="flex items-center gap-2 shrink-0">
+          {!isLoggedInStaff ? (
+            <>
+              <span className="hidden lg:inline text-xs font-medium text-emerald-100/75 whitespace-nowrap mr-1">
+                MAN 2 Kota Makassar
+              </span>
+              <button
+                type="button"
+                onClick={() => onSelectTab('login')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-lime-300 hover:bg-lime-200 text-emerald-950 font-bold text-xs transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+              >
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Login Admin</span>
+              </button>
+            </>
+          ) : (
+            <>
+              {pendingTotal > 0 && (
+                <button
+                  type="button"
+                  onClick={() => onSelectTab(isAdmin ? 'admin' : 'pejabat')}
+                  className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-lime-300 hover:bg-lime-200 text-emerald-950 font-bold text-xs tabular-nums transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <span>{pendingTotal} menunggu</span>
+                </button>
+              )}
+
+              {onToggleSound && (
+                <button
+                  type="button"
+                  onClick={onToggleSound}
+                  aria-label={soundEnabled ? 'Bisukan suara notifikasi' : 'Aktifkan suara notifikasi'}
+                  title={
+                    soundEnabled
+                      ? 'Suara notifikasi aktif (klik untuk bisukan)'
+                      : 'Suara notifikasi nonaktif (klik untuk aktifkan)'
+                  }
+                  className={`relative w-8 h-8 rounded-lg flex items-center justify-center transition-colors shrink-0 cursor-pointer ${
+                    soundEnabled
+                      ? 'bg-white/10 text-lime-200 hover:bg-white/20'
+                      : 'bg-white/5 text-emerald-200/60 hover:bg-white/15 hover:text-white'
+                  }`}
+                >
+                  {soundEnabled ? <Bell className="w-4 h-4" /> : <BellOff className="w-4 h-4" />}
+                  {badgeNotification > 0 && (
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-mono font-bold flex items-center justify-center leading-none">
+                      {badgeNotification > 99 ? '99+' : badgeNotification}
+                    </span>
+                  )}
+                </button>
+              )}
+
+              <button
+                type="button"
+                onClick={() => onSelectTab('profil')}
+                title={`${shownName} (${isAdmin ? 'Admin TU' : 'Pejabat'}) — Buka Profil`}
+                className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
+              >
+                <span className="w-7 h-7 rounded-full bg-emerald-700 border border-lime-300/60 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                  {getInitials(shownName)}
+                </span>
+                <span className="hidden lg:inline text-xs font-semibold text-white max-w-[120px] truncate">
+                  {shownName}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={onLogout}
+                aria-label="Keluar dari portal"
+                title="Keluar"
+                className="w-8 h-8 rounded-lg bg-white/8 hover:bg-rose-600 text-emerald-100 hover:text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            </>
+          )}
+        </div>
+      </div>
+
+      {/* Row 2: Section Title + Horizontal Underline Tabs (Desktop) */}
+      <div className="hidden md:block max-w-7xl mx-auto px-4 sm:px-6 pt-5">
+        <div className="text-[26px] font-extrabold text-white tracking-tight leading-tight">
+          {sectionHeading}
+        </div>
+        <nav
+          aria-label="Sub navigasi"
+          className="mt-4 flex items-center gap-5 overflow-x-auto no-scrollbar"
+        >
+          {subTabs.map(({ id, label, badge }) => {
+            const active = activeTab === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                onClick={() => onSelectTab(id)}
+                className={`relative pb-3 text-[13px] whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer border-b-2 focus:outline-none ${
+                  active
+                    ? 'text-white font-semibold border-lime-300'
+                    : 'text-emerald-100/75 hover:text-white font-medium border-transparent'
+                }`}
+              >
+                <span>{label}</span>
+                {badge && badge > 0 ? (
+                  <span
+                    className={`text-[11px] font-mono font-bold tabular-nums px-1.5 py-0.5 rounded-md leading-none ${
+                      active ? 'bg-lime-300 text-emerald-950' : 'bg-white/15 text-white'
+                    }`}
+                  >
+                    {badge}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </nav>
+      </div>
+    </header>
+  );
+}

@@ -1,6 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { Edit3, FileText, Sparkles, Trash2 } from 'lucide-react';
-import { CustomTemplate, FIELD_LIMITS, SAMPLE_TEMPLATE_TEXT } from '../types';
+import {
+  CustomTemplate,
+  FIELD_LIMITS,
+  KODE_SURAT_OPTIONS,
+  SAMPLE_TEMPLATE_TEXT,
+} from '../types';
 
 interface Props {
   templates: CustomTemplate[];
@@ -215,14 +220,21 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
               <label htmlFor="tpl-kode" className="block text-xs font-bold text-slate-700 mb-1.5">
                 Kode Klasifikasi
               </label>
-              <input
+              <select
                 id="tpl-kode"
-                type="text"
-                maxLength={FIELD_LIMITS.kodeKlasifikasi}
                 value={kode}
                 onChange={(e) => setKode(e.target.value)}
-                className="w-full px-3.5 py-2 field-input rounded-xl text-sm font-mono"
-              />
+                className="w-full px-3.5 py-2 field-input rounded-xl text-sm font-mono font-semibold"
+              >
+                {kode && !(KODE_SURAT_OPTIONS as readonly string[]).includes(kode) && (
+                  <option value={kode}>{kode}</option>
+                )}
+                {KODE_SURAT_OPTIONS.map((code) => (
+                  <option key={code} value={code}>
+                    {code}
+                  </option>
+                ))}
+              </select>
             </div>
             <div>
               <label htmlFor="tpl-lbl-nama" className="block text-xs font-bold text-slate-700 mb-1.5">

@@ -459,7 +459,7 @@ export const MUTASI_MASUK_KATEGORI = 'Mutasi Masuk';
 export const KELAS_TUJUAN_MUTASI_OPTIONS = ['Kelas X', 'Kelas XI', 'Kelas XII'] as const;
 
 export const MUTASI_MASUK_REQUIREMENTS = [
-  'Surat permohonan pindah',
+  'Surat permohonan pindah dari orang tua',
   'Ijazah SMP/MTs/sederajat',
   'Rapor sekolah sebelumnya',
   'Kartu Keluarga',
@@ -579,14 +579,23 @@ export const HARI_INDO = [
   'Sabtu',
 ] as const;
 
+export const KODE_SURAT_OPTIONS = [
+  'PP.00.6',
+  'KP.01.2',
+  'TL.01.1',
+  'Ku.001',
+  'Ka.01',
+  'PP.006',
+  'HM.01',
+] as const;
+
 export const KODE_KATEGORI_DEFAULT: Record<string, string> = {
   PP: 'PP.00.6',
-  HM: 'HM.00',
-  HK: 'HK.00',
-  Ka: 'Ka.00',
-  Ku: 'Ku.00',
-  TL: 'TL.00',
-  KP: 'KP.00',
+  KP: 'KP.01.2',
+  TL: 'TL.01.1',
+  Ku: 'Ku.001',
+  Ka: 'Ka.01',
+  HM: 'HM.01',
 };
 
 export const BUILTIN_JENIS_SURAT = [

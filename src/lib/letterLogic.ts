@@ -625,9 +625,9 @@ export function getKodeKategoriPrefix(kode: string): string {
 
 export function getDefaultKodeForJenis(jenis: string, customTpl?: CustomTemplate | null): string {
   if (customTpl && customTpl.kode) return customTpl.kode;
-  if (jenis === 'Surat Keterangan Telah Melakukan Penelitian') return 'TL.00';
-  if (jenis === 'Surat Keterangan Telah Melakukan PPL') return 'TL.001';
-  if (jenis === 'Surat Rekomendasi' || jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan') return 'HM.00';
+  if (jenis === 'Surat Keterangan Telah Melakukan Penelitian') return 'TL.01.1';
+  if (jenis === 'Surat Keterangan Telah Melakukan PPL') return 'TL.01.1';
+  if (jenis === 'Surat Rekomendasi' || jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan') return 'HM.01';
   if (jenis === 'Surat Balasan Kegiatan') return 'HM.01';
   return 'PP.00.6';
 }

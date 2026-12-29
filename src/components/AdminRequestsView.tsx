@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import {
   KODE_KATEGORI_DEFAULT,
+  KODE_SURAT_OPTIONS,
   LetterRequest,
   RequestStatus,
   SignatoryKey,
@@ -201,14 +202,9 @@ export function AdminRequestsView({
         </div>
 
         <datalist id="kode-surat-list">
-          <option value="PP.00.6">Pendidikan &amp; Pengajaran</option>
-          <option value="HM.00">Hubungan Masyarakat</option>
-          <option value="HK.00">Hukum</option>
-          <option value="Ka.00">Kearsipan / Keagamaan</option>
-          <option value="Ku.00">Keuangan</option>
-          <option value="TL.00">Penelitian</option>
-          <option value="TL.001">PPL / Praktik Lapangan</option>
-          <option value="KP.00">Kepegawaian</option>
+          {KODE_SURAT_OPTIONS.map((code) => (
+            <option key={code} value={code} />
+          ))}
         </datalist>
 
         <div className="overflow-x-auto rounded-2xl border border-slate-200">
@@ -246,7 +242,6 @@ export function AdminRequestsView({
                     kodeKlasifikasi: d.kode,
                     bulanTahun: r.bulanTahun,
                   });
-                  const kat = getKodeKategoriPrefix(d.kode);
                   const isDone = isRequestEffectivelyDone(r);
                   const legMeta = isLegalisasi ? parseLegalisasiMeta(r) : null;
                   const isInProgress =
@@ -357,34 +352,26 @@ export function AdminRequestsView({
                                 className="w-14 px-2 py-1 border border-slate-300 rounded-md font-mono font-bold text-center"
                               />
                               <select
-                                aria-label={`Kategori kode ${r.kodeReg}`}
-                                value={kat}
-                                onChange={(e) => {
-                                  const nextKode = KODE_KATEGORI_DEFAULT[e.target.value] || 'PP.00.6';
-                                  setDrafts((prev) => ({
-                                    ...prev,
-                                    [r.id]: { ...d, kode: nextKode },
-                                  }))
-                                }}
-                                className="px-1.5 py-1 border border-slate-300 rounded-md bg-white"
-                              >
-                                {Object.keys(KODE_KATEGORI_DEFAULT).map((k) => (
-                                  <option key={k} value={k}>{k}</option>
-                                ))}
-                              </select>
-                              <input
-                                type="text"
                                 aria-label={`Kode klasifikasi ${r.kodeReg}`}
-                                list="kode-surat-list"
-                                value={d.kode}
+                                value={d.kode || 'PP.00.6'}
                                 onChange={(e) =>
                                   setDrafts((prev) => ({
                                     ...prev,
                                     [r.id]: { ...d, kode: e.target.value },
                                   }))
                                 }
-                                className="w-20 px-2 py-1 border border-slate-300 rounded-md font-mono"
-                              />
+                                className="min-w-[104px] px-2.5 py-1 border border-slate-300 rounded-md bg-white font-mono font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                              >
+                                {d.kode &&
+                                  !(KODE_SURAT_OPTIONS as readonly string[]).includes(d.kode) && (
+                                    <option value={d.kode}>{d.kode}</option>
+                                  )}
+                                {KODE_SURAT_OPTIONS.map((code) => (
+                                  <option key={code} value={code}>
+                                    {code}
+                                  </option>
+                                ))}
+                              </select>
                               <button
                                 type="button"
                                 onClick={() =>

@@ -165,8 +165,8 @@ export function MutasiMasukFormView({ onBack, onSuccess, onToast }: Props) {
   };
 
   return (
-    <div className="min-h-full bg-beranda-custom py-8 px-4 sm:px-6 view-enter">
-      <div className="max-w-3xl mx-auto rounded-3xl shadow-xl border border-white/15 overflow-hidden bg-white">
+    <div className="min-h-full bg-slate-50/70 py-7 px-4 sm:px-6 view-enter">
+      <div className="max-w-4xl mx-auto rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden bg-white">
         {/* Header */}
         <div className="bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 p-6 sm:p-8 text-white">
           <div className="inline-flex items-center gap-1.5 text-xs font-medium text-lime-200 mb-1.5">
