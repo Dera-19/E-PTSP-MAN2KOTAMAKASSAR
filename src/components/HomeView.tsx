@@ -8,6 +8,7 @@ import {
   Copy,
   FileSignature,
   MessageCircle,
+  MessageSquareWarning,
   Search,
   Send,
   X,
@@ -20,7 +21,7 @@ interface Props {
   onCopyPhone: (phone: string, label: string) => void;
 }
 
-type ServiceFilter = 'all' | 'surat' | 'akademik' | 'kepegawaian';
+type ServiceFilter = 'all' | 'surat' | 'akademik' | 'kepegawaian' | 'pengaduan';
 
 interface ServiceCardItem {
   id: AppTab;
@@ -89,6 +90,17 @@ const SERVICES: ServiceCardItem[] = [
     Icon: ArrowRightLeft,
     iconBoxCls: 'bg-teal-950 text-emerald-200',
   },
+  {
+    id: 'dumas',
+    title: 'Dumas (Aduan Masyarakat)',
+    tag: 'pengaduan',
+    description:
+      'Sampaikan pengaduan, keluhan, atau saran perbaikan layanan PTSP MAN 2 Kota Makassar.',
+    footerLabel: 'Buka formulir',
+    categories: ['pengaduan'],
+    Icon: MessageSquareWarning,
+    iconBoxCls: 'bg-amber-600 text-white',
+  },
 ];
 
 const FILTERS: Array<{ id: ServiceFilter; label: string }> = [
@@ -96,6 +108,7 @@ const FILTERS: Array<{ id: ServiceFilter; label: string }> = [
   { id: 'surat', label: 'Surat & Proposal' },
   { id: 'akademik', label: 'Akademik & Alumni' },
   { id: 'kepegawaian', label: 'Kepegawaian' },
+  { id: 'pengaduan', label: 'Pengaduan' },
 ];
 
 export function HomeView({ onNavigate, onCopyPhone }: Props) {

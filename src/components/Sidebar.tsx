@@ -10,6 +10,7 @@ import {
   Home,
   Inbox,
   LogOut,
+  MessageSquareWarning,
   PenTool,
   SearchCheck,
   Send,
@@ -29,6 +30,7 @@ interface Props {
   badgeIncoming: number;
   badgeRequests: number;
   badgeCuti?: number;
+  badgeDumas?: number;
   badgePejabat: number;
   badgeNotification?: number;
   soundEnabled?: boolean;
@@ -44,6 +46,7 @@ export function Sidebar({
   badgeIncoming,
   badgeRequests,
   badgeCuti = 0,
+  badgeDumas = 0,
   badgePejabat,
   badgeNotification = 0,
   soundEnabled = true,
@@ -74,6 +77,7 @@ export function Sidebar({
     { id: 'admin', label: 'Kotak Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming },
     { id: 'req-admin', label: 'Kelola Permintaan', shortLabel: 'Kelola', Icon: ClipboardList, badge: badgeRequests },
     { id: 'cuti-admin', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff, badge: badgeCuti },
+    { id: 'dumas-admin', label: 'Aduan Masyarakat', shortLabel: 'Dumas', Icon: MessageSquareWarning, badge: badgeDumas },
   ];
 
   const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = [
@@ -366,6 +370,7 @@ export function MobileBottomNav({
   badgeIncoming,
   badgeRequests,
   badgeCuti = 0,
+  badgeDumas = 0,
   badgePejabat,
 }: Omit<Props, 'onLogout'>) {
   const isAdmin = session?.role === 'admin';
@@ -432,30 +437,39 @@ export function MobileBottomNav({
               </span>
             )}
           </button>
-          <button type="button" onClick={() => onSelectTab('cuti-admin')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('cuti-admin')}`}>
+          <button type="button" onClick={() => onSelectTab('cuti-admin')} className={`relative flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('cuti-admin')}`}>
             <CalendarOff className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Cuti</span>
+            <span className="text-[9px] whitespace-nowrap">Cuti</span>
             {badgeCuti > 0 && (
-              <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+              <span className="absolute top-0.5 right-1 text-[8px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
                 {badgeCuti}
               </span>
             )}
           </button>
-          <button type="button" onClick={() => onSelectTab('akun')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('akun')}`}>
+          <button type="button" onClick={() => onSelectTab('dumas-admin')} className={`relative flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('dumas-admin')}`}>
+            <MessageSquareWarning className="w-4 h-4 mb-0.5" />
+            <span className="text-[9px] whitespace-nowrap">Dumas</span>
+            {badgeDumas > 0 && (
+              <span className="absolute top-0.5 right-1 text-[8px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+                {badgeDumas}
+              </span>
+            )}
+          </button>
+          <button type="button" onClick={() => onSelectTab('akun')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('akun')}`}>
             <UserPlus className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Akun</span>
+            <span className="text-[9px] whitespace-nowrap">Akun</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('template')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('template')}`}>
+          <button type="button" onClick={() => onSelectTab('template')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('template')}`}>
             <FilePlus2 className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Format</span>
+            <span className="text-[9px] whitespace-nowrap">Format</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('ttd')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('ttd')}`}>
+          <button type="button" onClick={() => onSelectTab('ttd')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('ttd')}`}>
             <PenTool className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">TTD</span>
+            <span className="text-[9px] whitespace-nowrap">TTD</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('profil')} className={`flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('profil')}`}>
+          <button type="button" onClick={() => onSelectTab('profil')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('profil')}`}>
             <UserCircle className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Profil</span>
+            <span className="text-[9px] whitespace-nowrap">Profil</span>
           </button>
         </>
       )}

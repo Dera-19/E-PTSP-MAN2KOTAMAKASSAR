@@ -87,6 +87,7 @@ import {
   isCutiJenis,
   isDispositionAuthorized,
   isDownloadableKeluarJenis,
+  isDumasJenis,
   isLegalisasiJenis,
   isLetterReadyForPejabatDisposition,
   isLetterWaitingAdminForward,
@@ -111,6 +112,7 @@ import { RequestFormView } from './components/RequestFormView';
 import { LegalisirFormView } from './components/LegalisirFormView';
 import { MutasiMasukFormView } from './components/MutasiMasukFormView';
 import { CutiFormView } from './components/CutiFormView';
+import { DumasFormView } from './components/DumasFormView';
 import { LegalisasiProofModal } from './components/LegalisasiProofModal';
 import { HasilSuratModal } from './components/HasilSuratModal';
 import { TrackingView } from './components/TrackingView';
@@ -118,6 +120,7 @@ import { LoginView } from './components/LoginView';
 import { AdminInboxView } from './components/AdminInboxView';
 import { AdminRequestsView } from './components/AdminRequestsView';
 import { AdminCutiView } from './components/AdminCutiView';
+import { AdminDumasView } from './components/AdminDumasView';
 import { AdminStaffView } from './components/AdminStaffView';
 import { AdminTemplatesView } from './components/AdminTemplatesView';
 import { AdminTtdView } from './components/AdminTtdView';
@@ -564,7 +567,7 @@ function EptspApp() {
 
   const navigate = useCallback(
     (tab: AppTab) => {
-      const adminOnly: AppTab[] = ['admin', 'req-admin', 'cuti-admin', 'akun', 'template', 'ttd'];
+      const adminOnly: AppTab[] = ['admin', 'req-admin', 'cuti-admin', 'dumas-admin', 'akun', 'template', 'ttd'];
       if (adminOnly.includes(tab) && !isAdmin) {
         setActiveTab('login');
         return;
@@ -733,10 +736,13 @@ function EptspApp() {
       return c !== 'SELESAI' && c !== 'DITOLAK' && l.status !== STATUS_DITERUSKAN_LANGSUNG_WA;
     }).length;
     const reqPending = requests.filter(
-      (r) => !isCutiJenis(r.jenis) && !isRequestEffectivelyDone(r)
+      (r) => !isCutiJenis(r.jenis) && !isDumasJenis(r.jenis) && !isRequestEffectivelyDone(r)
     ).length;
     const cutiPending = requests.filter(
       (r) => isCutiJenis(r.jenis) && !isRequestDone(r.status)
+    ).length;
+    const dumasPending = requests.filter(
+      (r) => isDumasJenis(r.jenis) && !isRequestDone(r.status)
     ).length;
     const pejabatPending =
       isPejabat && session
@@ -747,8 +753,8 @@ function EptspApp() {
               l.keputusanStatus !== 'DITOLAK'
           ).length
         : 0;
-    const notificationTotal = isAdmin ? incomingPending + reqPending + cutiPending : pejabatPending;
-    return { incomingPending, reqPending, cutiPending, pejabatPending, notificationTotal };
+    const notificationTotal = isAdmin ? incomingPending + reqPending + cutiPending + dumasPending : pejabatPending;
+    return { incomingPending, reqPending, cutiPending, dumasPending, pejabatPending, notificationTotal };
   }, [mergedLetters, requests, isAdmin, isPejabat, session]);
 
   // Action handlers
@@ -1297,6 +1303,7 @@ function EptspApp() {
       req &&
       !isLegalisasiJenis(req.jenis) &&
       !isCutiJenis(req.jenis) &&
+      !isDumasJenis(req.jenis) &&
       isRequestDone(status) &&
       isDownloadableKeluarJenis(req.jenis) &&
       !hasilSurat &&
@@ -1383,6 +1390,18 @@ function EptspApp() {
           catatanPublik = getLegalisasiCatatanPublik(4, legMeta);
           friendlyStatus = 'Telah Dilegalisasi (Selesai)';
         }
+      } else if (isDumasJenis(req.jenis)) {
+        if (status === 'Menunggu Diproses' || status === 'Menunggu Verifikasi') {
+          trackingStatus = 'Menunggu Ditinjau';
+          catatanPublik = 'Pengaduan Anda telah diterima dan menunggu ditinjau oleh admin PTSP.';
+        } else if (status === 'Sedang Diproses' || status === 'Sedang Diverifikasi') {
+          trackingStatus = 'Sedang Ditindaklanjuti';
+          catatanPublik = 'Pengaduan Anda sedang ditindaklanjuti oleh MAN 2 Kota Makassar.';
+        } else {
+          trackingStatus = 'Selesai Ditindaklanjuti';
+          catatanPublik = 'Pengaduan Anda telah selesai ditindaklanjuti. Terima kasih atas masukan Anda.';
+        }
+        friendlyStatus = trackingStatus;
       } else {
         if (status === 'Menunggu Diproses') {
           trackingStatus = `Pemohon telah mengajukan permohonan ${jenisLower}`;
@@ -1738,6 +1757,7 @@ function EptspApp() {
             badgeIncoming={badges.incomingPending}
             badgeRequests={badges.reqPending}
             badgeCuti={badges.cutiPending}
+            badgeDumas={badges.dumasPending}
             badgePejabat={badges.pejabatPending}
             badgeNotification={badges.notificationTotal}
             soundEnabled={soundEnabled}
@@ -1829,6 +1849,16 @@ function EptspApp() {
 
           {activeTab === 'mutasi-masuk' && (
             <MutasiMasukFormView
+              onBack={() => navigate('home')}
+              onToast={addToast}
+              onSuccess={(title, kode, wa, subtitle) =>
+                setConfirmState({ open: true, title, kode, wa, subtitle })
+              }
+            />
+          )}
+
+          {activeTab === 'dumas' && (
+            <DumasFormView
               onBack={() => navigate('home')}
               onToast={addToast}
               onSuccess={(title, kode, wa, subtitle) =>
@@ -1952,6 +1982,16 @@ function EptspApp() {
             />
           )}
 
+          {activeTab === 'dumas-admin' && isAdmin && (
+            <AdminDumasView
+              requests={requests}
+              loading={dataLoading}
+              onUpdateStatus={handleUpdateReqStatus}
+              onDelete={handleDeleteReq}
+              onToast={addToast}
+            />
+          )}
+
           {activeTab === 'akun' && isAdmin && (
             <AdminStaffView
               staffList={staffList}
@@ -2030,12 +2070,13 @@ function EptspApp() {
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
           badgeCuti={badges.cutiPending}
+          badgeDumas={badges.dumasPending}
           badgePejabat={badges.pejabatPending}
         />
       </div>
 
       {/* Floating WhatsApp Widget (public pages) */}
-      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'cuti', 'mutasi-masuk', 'tracking', 'login'].includes(activeTab) && (
+      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'cuti', 'mutasi-masuk', 'dumas', 'tracking', 'login'].includes(activeTab) && (
         <FloatingWhatsApp onCopyPhone={handleCopyText} />
       )}
 

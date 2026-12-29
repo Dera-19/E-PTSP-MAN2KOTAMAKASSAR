@@ -20,6 +20,7 @@ import {
   encodeCutiDecisionCompact,
   encodeCutiMeta,
   encodeCustomFieldsMeta,
+  encodeDumasMeta,
   encodeMutasiMeta,
   formatAdminForwardMessage,
   formatCompactTrackingTime,
@@ -59,6 +60,7 @@ import {
   isDispositionAuthorized,
   isCutiJenis,
   isDownloadableKeluarJenis,
+  isDumasJenis,
   isKepalaMadrasahRole,
   isKurirPengambilan,
   isLetterReadyForPejabatDisposition,
@@ -78,6 +80,7 @@ import {
   parseCutiDecisionCompact,
   parseCutiMeta,
   parseCustomFieldsMeta,
+  parseDumasMeta,
   parseMutasiMeta,
   parsePPLStudentsList,
   parseRekomendasiStudentsList,
@@ -1470,4 +1473,34 @@ test('encodeCustomFieldsMeta / parseCustomFieldsMeta round-trip and buildLetterB
   assert.ok(meta.customIsi.includes('NIP : 198505122010011005'));
   assert.ok(meta.customIsi.includes('Pangkat / Golongan : Penata Tk. I / III/d'));
   assert.ok(meta.customIsi.includes('Nama Orang Tua / Wali : H. Abdul Rahman'));
+});
+
+test('Dumas helpers detect jenis, exclude from outgoing PDF, and round-trip metadata safely', () => {
+  assert.equal(isDumasJenis('Dumas (Aduan Masyarakat)'), true);
+  assert.equal(isDumasJenis('Formulir Pengaduan Masyarakat'), true);
+  assert.equal(isDumasJenis('Surat Rekomendasi'), false);
+  assert.equal(isDownloadableKeluarJenis('Dumas (Aduan Masyarakat)'), false);
+
+  const encoded = encodeDumasMeta({
+    tanggalAduan: '29 Desember 2026',
+    kejadian: 'Pelayanan loket cukup lama saat jam istirahat.',
+    saran: 'Mohon disediakan informasi jam layanan yang lebih jelas.',
+  });
+  assert.ok(encoded.length <= 4000);
+
+  const parsed = parseDumasMeta({
+    nama: 'Siti Aminah',
+    kontak: '081234567890',
+    keperluan: 'Informasi jam pelayanan loket',
+    tanggalPengajuan: '29 Desember 2026',
+    siswaRekomendasi: encoded,
+  });
+  assert.deepEqual(parsed, {
+    tanggalAduan: '29 Desember 2026',
+    nama: 'Siti Aminah',
+    kontak: '081234567890',
+    hal: 'Informasi jam pelayanan loket',
+    kejadian: 'Pelayanan loket cukup lama saat jam istirahat.',
+    saran: 'Mohon disediakan informasi jam layanan yang lebih jelas.',
+  });
 });

@@ -27,6 +27,7 @@ import {
   getKodeKategoriPrefix,
   isCutiJenis,
   isDownloadableKeluarJenis,
+  isDumasJenis,
   isLegalisasiJenis,
   isRequestEffectivelyDone,
   parseLegalisasiMeta,
@@ -73,7 +74,7 @@ export function AdminRequestsView({
   const [drafts, setDrafts] = useState<Record<string, { noUrut: string; kode: string }>>({});
 
   const nonCutiRequests = useMemo(
-    () => requests.filter((r) => !isCutiJenis(r.jenis)),
+    () => requests.filter((r) => !isCutiJenis(r.jenis) && !isDumasJenis(r.jenis)),
     [requests]
   );
 

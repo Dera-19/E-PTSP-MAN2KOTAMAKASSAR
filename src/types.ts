@@ -14,11 +14,13 @@ export type AppTab =
   | 'legalisir'
   | 'mutasi-masuk'
   | 'cuti'
+  | 'dumas'
   | 'tracking'
   | 'login'
   | 'admin'
   | 'req-admin'
   | 'cuti-admin'
+  | 'dumas-admin'
   | 'akun'
   | 'template'
   | 'ttd'
@@ -469,6 +471,16 @@ export const MUTASI_MASUK_REQUIREMENTS = [
 ] as const;
 
 export const CUTI_JENIS_LABEL = 'Pengajuan Cuti';
+export const DUMAS_JENIS_LABEL = 'Dumas (Aduan Masyarakat)';
+
+export interface DumasMeta {
+  tanggalAduan: string;
+  nama: string;
+  kontak: string;
+  hal: string;
+  kejadian: string;
+  saran: string;
+}
 
 export const CUTI_JENIS_OPTIONS = [
   { id: '1', short: 'Tahunan', label: '1. Cuti Tahunan', full: 'Cuti Tahunan' },

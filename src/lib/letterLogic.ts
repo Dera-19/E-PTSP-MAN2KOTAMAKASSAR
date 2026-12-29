@@ -10,6 +10,8 @@ import {
   DEFAULT_CUTI_CONFIG,
   DEFAULT_CUTI_PEJABAT,
   DEFAULT_TTD_CONFIG,
+  DUMAS_JENIS_LABEL,
+  DumasMeta,
   HARI_INDO,
   IncomingLetter,
   KODE_KATEGORI_DEFAULT,
@@ -734,11 +736,22 @@ export function isCutiJenis(jenis: string): boolean {
   return s === CUTI_JENIS_LABEL.toLowerCase() || s.includes('pengajuan cuti') || s === 'cuti';
 }
 
+export function isDumasJenis(jenis: string): boolean {
+  const s = String(jenis || '').trim().toLowerCase();
+  return (
+    s === DUMAS_JENIS_LABEL.toLowerCase() ||
+    s.includes('dumas') ||
+    s.includes('aduan masyarakat') ||
+    s.includes('pengaduan masyarakat')
+  );
+}
+
 export function isDownloadableKeluarJenis(jenis: string): boolean {
   const s = String(jenis || '').trim().toLowerCase();
   if (!s) return false;
   if (isLegalisasiJenis(s)) return false;
   if (isCutiJenis(s)) return false;
+  if (isDumasJenis(s)) return false;
   if (/telah\s+melakukan\s+penelitian/.test(s)) return false;
   if (/telah\s+melakukan\s+ppl/.test(s)) return false;
   return true;
@@ -2632,6 +2645,35 @@ export function computeCutiDaysIndo(startIso: string, endIso: string): string {
   return `${diffDays} Hari`;
 }
 
+// ==================== DUMAS (ADUAN MASYARAKAT) ====================
+export const DUMAS_META_PREFIX = 'DUMASMETA:';
 
+export function encodeDumasMeta(meta: Pick<DumasMeta, 'tanggalAduan' | 'kejadian' | 'saran'>): string {
+  const payload = {
+    tanggalAduan: truncate(meta.tanggalAduan, 40),
+    kejadian: truncate(meta.kejadian, 2400),
+    saran: truncate(meta.saran, 1200),
+  };
+  return truncate(`${DUMAS_META_PREFIX}${JSON.stringify(payload)}`, 4000);
+}
 
-
+export function parseDumasMeta(source?: Partial<LetterRequest> | null): DumasMeta {
+  const raw = String(source?.siswaRekomendasi || '').trim();
+  let parsed: Partial<Pick<DumasMeta, 'tanggalAduan' | 'kejadian' | 'saran'>> = {};
+  if (raw.startsWith(DUMAS_META_PREFIX)) {
+    try {
+      const obj = JSON.parse(raw.slice(DUMAS_META_PREFIX.length));
+      if (obj && typeof obj === 'object') parsed = obj;
+    } catch {
+      parsed = {};
+    }
+  }
+  return {
+    tanggalAduan: String(parsed.tanggalAduan || source?.tanggalPengajuan || getTanggalHariIniIndo()).trim(),
+    nama: String(source?.nama || '').trim(),
+    kontak: String(source?.kontak || '').trim(),
+    hal: String(source?.keperluan || '').trim(),
+    kejadian: String(parsed.kejadian || '').trim(),
+    saran: String(parsed.saran || '').trim(),
+  };
+}

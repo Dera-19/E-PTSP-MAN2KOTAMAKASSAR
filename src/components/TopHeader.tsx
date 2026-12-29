@@ -11,6 +11,7 @@ import {
   Inbox,
   LogOut,
   MessageCircle,
+  MessageSquareWarning,
   PenTool,
   SearchCheck,
   Send,
@@ -51,11 +52,12 @@ const PUBLIC_TABS: SubTabItem[] = [
   { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', Icon: BadgeCheck },
   { id: 'cuti', label: 'Pengajuan Cuti', Icon: CalendarOff },
   { id: 'mutasi-masuk', label: 'Mutasi Masuk', Icon: ArrowRightLeft },
+  { id: 'dumas', label: 'Dumas (Aduan)', Icon: MessageSquareWarning },
   { id: 'tracking', label: 'Lacak Layanan', Icon: SearchCheck },
 ];
 
 const ADMIN_CONFIG_TAB_IDS: AppTab[] = ['akun', 'template', 'ttd', 'profil'];
-const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'cuti-admin'];
+const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'cuti-admin', 'dumas-admin'];
 const PUBLIC_TAB_IDS: AppTab[] = [
   'home',
   'user',
@@ -63,6 +65,7 @@ const PUBLIC_TAB_IDS: AppTab[] = [
   'legalisir',
   'cuti',
   'mutasi-masuk',
+  'dumas',
   'tracking',
   'login',
 ];
@@ -148,6 +151,8 @@ export function TopHeader({
         return 'Pengajuan Cuti Pegawai';
       case 'mutasi-masuk':
         return 'Mutasi Masuk';
+      case 'dumas':
+        return 'Dumas (Aduan Masyarakat)';
       case 'tracking':
         return 'Lacak Layanan';
       case 'login':
