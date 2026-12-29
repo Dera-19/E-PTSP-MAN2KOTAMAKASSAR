@@ -13,10 +13,12 @@ export type AppTab =
   | 'req-user'
   | 'legalisir'
   | 'mutasi-masuk'
+  | 'cuti'
   | 'tracking'
   | 'login'
   | 'admin'
   | 'req-admin'
+  | 'cuti-admin'
   | 'akun'
   | 'template'
   | 'ttd'
@@ -465,6 +467,92 @@ export const MUTASI_MASUK_REQUIREMENTS = [
   'Print out NISN online',
   'Piagam prestasi (bila ada)',
 ] as const;
+
+export const CUTI_JENIS_LABEL = 'Pengajuan Cuti';
+
+export const CUTI_JENIS_OPTIONS = [
+  { id: '1', short: 'Tahunan', label: '1. Cuti Tahunan', full: 'Cuti Tahunan' },
+  { id: '2', short: 'Besar', label: '2. Cuti Besar', full: 'Cuti Besar' },
+  { id: '3', short: 'Sakit', label: '3. Cuti Sakit', full: 'Cuti Sakit' },
+  { id: '4', short: 'Melahirkan', label: '4. Cuti Melahirkan', full: 'Cuti Melahirkan' },
+  { id: '5', short: 'Alasan Penting', label: '5. Cuti Karena Alasan Penting', full: 'Cuti Karena Alasan Penting' },
+  { id: '6', short: 'CLTN', label: '6. Cuti di Luar Tanggungan Negara', full: 'Cuti di Luar Tanggungan Negara' },
+] as const;
+
+export type CutiJenisId = (typeof CUTI_JENIS_OPTIONS)[number]['id'];
+
+export type CutiKeputusan = '' | 'DISETUJUI' | 'PERUBAHAN' | 'DITANGGUHKAN' | 'TIDAK_DISETUJUI';
+
+export const CUTI_KEPUTUSAN_OPTIONS: { value: CutiKeputusan; label: string }[] = [
+  { value: '', label: 'Belum Ditentukan' },
+  { value: 'DISETUJUI', label: 'DISETUJUI' },
+  { value: 'PERUBAHAN', label: 'PERUBAHAN' },
+  { value: 'DITANGGUHKAN', label: 'DITANGGUHKAN' },
+  { value: 'TIDAK_DISETUJUI', label: 'TIDAK DISETUJUI' },
+];
+
+export const DEFAULT_CUTI_PEJABAT = {
+  jabatan: 'KEPALA',
+  nama: 'Dr. H. Muhammad, S.Ag.,M.Ag',
+  nip: '197205061999031005',
+} as const;
+
+export interface CutiConfig {
+  atasanNama: string;
+  atasanNip: string;
+  pejabatJabatan: string;
+  pejabatNama: string;
+  pejabatNip: string;
+  updatedAt?: unknown;
+}
+
+export const DEFAULT_CUTI_CONFIG: CutiConfig = {
+  atasanNama: 'Dr. Hj. Darmawati, S.Ag. M.Pd.',
+  atasanNip: '197202021998032001',
+  pejabatJabatan: DEFAULT_CUTI_PEJABAT.jabatan,
+  pejabatNama: DEFAULT_CUTI_PEJABAT.nama,
+  pejabatNip: DEFAULT_CUTI_PEJABAT.nip,
+};
+
+export interface CutiMeta {
+  nama: string;
+  nip: string;
+  jabatan: string;
+  masaKerja: string;
+  unitKerja: string;
+  golPangkat: string;
+  jenisCutiId: CutiJenisId;
+  alasanCuti: string;
+  lamaCuti: string;
+  tglMulai: string;
+  tglSelesai: string;
+  tglMulaiIso?: string;
+  tglSelesaiIso?: string;
+  alamatCuti: string;
+  telpon: string;
+  tglSurat: string;
+  catatanN2Sisa?: string;
+  catatanN2Ket?: string;
+  catatanN1Sisa?: string;
+  catatanN1Ket?: string;
+  catatanNSisa?: string;
+  catatanNKet?: string;
+  catatanBesar?: string;
+  catatanSakit?: string;
+  catatanMelahirkan?: string;
+  catatanAlasanPenting?: string;
+  catatanCltn?: string;
+  pertimbanganAtasan?: CutiKeputusan;
+  catatanAtasan?: string;
+  atasanLabel?: string;
+  atasanNama?: string;
+  atasanNip?: string;
+  keputusanPejabat?: CutiKeputusan;
+  catatanPejabat?: string;
+  pejabatJabatan?: string;
+  pejabatNama?: string;
+  pejabatNip?: string;
+}
 
 export const BULAN_INDO = [
   'Januari',

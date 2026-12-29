@@ -14,8 +14,9 @@ export const DISPOSISI_KEPADA_LIST = [
   'Waka Sarpras',
   'Waka Humas',
   'P2MM',
-  "Ketua Ma'had AL Qalam",
-  'Ketua LDC',
+  'Pembina',
+  'Guru',
+  'Pegawai',
 ] as const;
 
 export const PETUNJUK_LEFT_LIST = [
@@ -60,8 +61,9 @@ function matchKepadaFromText(text: string): string[] {
   if (s.includes('sarpras')) matched.push('Waka Sarpras');
   if (s.includes('humas')) matched.push('Waka Humas');
   if (s.includes('p2mm')) matched.push('P2MM');
-  if (s.includes("ma'had") || s.includes('mahad') || s.includes('qalam')) matched.push("Ketua Ma'had AL Qalam");
-  if (s.includes('ldc')) matched.push('Ketua LDC');
+  if (s.includes('pembina')) matched.push('Pembina');
+  if (s.includes('guru')) matched.push('Guru');
+  if (s.includes('pegawai')) matched.push('Pegawai');
   return matched;
 }
 
@@ -365,15 +367,8 @@ async function renderLembarDisposisiPage(
   DISPOSISI_KEPADA_LIST.forEach((item) => {
     const checked = opts.kepada.includes(item);
     drawCheckbox(doc, marginX + 3.5, cy, checked);
-    if (item === "Ketua Ma'had AL Qalam") {
-      doc.text("Ketua Ma'had AL", marginX + 8.5, cy);
-      cy += 4.3;
-      doc.text('Qalam', marginX + 8.5, cy);
-      cy += 5.4;
-    } else {
-      doc.text(item, marginX + 8.5, cy);
-      cy += 5.7;
-    }
+    doc.text(item, marginX + 8.5, cy);
+    cy += 5.2;
   });
   // Custom lainnya line for kepada
   drawCheckbox(doc, marginX + 3.5, cy, Boolean(opts.kepadaLainnya.trim()));
@@ -437,77 +432,24 @@ async function renderLembarDisposisiPage(
   }
   y += catatanH;
 
-  // 8. Bottom 3-Column Row: DISPOSISI 1 | DISPOSISI 2 | DISPOSISI QRCODE
+  // 8. Bottom 2-Column Row: DISPOSISI SURAT (merged & empty) | DISPOSISI QRCODE
   const botH = 58;
-  const col1W = 63;
-  const col2W = 63;
-  const col3W = contentW - col1W - col2W; // 56
-  const col2X = marginX + col1W;
-  const col3X = col2X + col2W;
-  const subRowH = 10.5;
-  const dispBodyH = botH - subRowH * 2;
-
-  const staffRiwayat = (letter.riwayat || []).filter(
-    (r) => r && r.oleh !== 'Pemohon'
-  );
-  const d1 = staffRiwayat[0] || null;
-  const d2 = staffRiwayat[1] || null;
+  const col3W = 56;
+  const mergedDispW = contentW - col3W; // 126
+  const col3X = marginX + mergedDispW;
 
   // Boxes
-  doc.rect(marginX, y, col1W, dispBodyH);
-  doc.rect(marginX, y + dispBodyH, col1W, subRowH);
-  doc.rect(marginX, y + dispBodyH + subRowH, col1W, subRowH);
-
-  doc.rect(col2X, y, col2W, dispBodyH);
-  doc.rect(col2X, y + dispBodyH, col2W, subRowH);
-  doc.rect(col2X, y + dispBodyH + subRowH, col2W, subRowH);
-
+  doc.rect(marginX, y, mergedDispW, botH);
   doc.rect(col3X, y, col3W, botH);
 
-  const renderDispBox = (
-    bx: number,
-    bw: number,
-    heading: string,
-    entry: typeof d1
-  ) => {
-    doc.setFont('times', 'bold');
-    doc.setFontSize(9.6);
-    doc.text(heading, bx + 2.8, y + 5.8);
-    doc.setLineWidth(0.22);
-    doc.line(bx + 2.8, y + 6.5, bx + 2.8 + doc.getTextWidth(heading), y + 6.5);
-
-    doc.setFont('times', 'normal');
-    doc.setFontSize(8.8);
-    if (entry) {
-      const displayAksi = String(entry.aksi || '').replace(
-        /(Lembar disposisi telah diisi oleh)\s+[^()]+\s*\(([^()]+)\)\s+(pada\s+)/i,
-        '$1 $2 $3'
-      );
-      const content = [displayAksi, entry.catatan ? `"${entry.catatan}"` : '']
-        .filter(Boolean)
-        .join('\n');
-      const lines = doc.splitTextToSize(content, bw - 5.5);
-      doc.text(lines.slice(0, 7), bx + 2.8, y + 11.8);
-    }
-
-    doc.setFontSize(8.6);
-    doc.text('Tanggal Penyelesaian :', bx + 2.8, y + dispBodyH + 4.3);
-    if (entry?.tanggal) {
-      doc.setFont('times', 'bold');
-      doc.text(doc.splitTextToSize(entry.tanggal, bw - 5.5)[0], bx + 2.8, y + dispBodyH + 8.6);
-      doc.setFont('times', 'normal');
-    }
-
-    doc.text('Penerima :', bx + 2.8, y + dispBodyH + subRowH + 4.3);
-    if (entry?.ke) {
-      doc.setFont('times', 'bold');
-      doc.text(doc.splitTextToSize(entry.ke, bw - 5.5)[0], bx + 2.8, y + dispBodyH + subRowH + 8.6);
-      doc.setFont('times', 'normal');
-    }
-  };
-
-  renderDispBox(marginX, col1W, 'DISPOSISI 1', d1);
-  renderDispBox(col2X, col2W, 'DISPOSISI 2', d2);
+  // Merged DISPOSISI SURAT box (blank interior with heading only)
+  const heading = 'DISPOSISI SURAT';
+  doc.setFont('times', 'bold');
+  doc.setFontSize(9.6);
+  doc.text(heading, marginX + 2.8, y + 5.8);
+  doc.setLineWidth(0.22);
+  doc.line(marginX + 2.8, y + 6.5, marginX + 2.8 + doc.getTextWidth(heading), y + 6.5);
+  doc.setLineWidth(0.35);
 
   // QR Code Column
   doc.setFont('times', 'bold');

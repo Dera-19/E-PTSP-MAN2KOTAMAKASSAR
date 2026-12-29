@@ -541,6 +541,21 @@ service cloud.firestore {
         && data.updatedAt == request.time;
     }
 
+    function isValidCutiConfig(data) {
+      return data.keys().hasAll([
+          'atasanNama', 'atasanNip', 'pejabatJabatan', 'pejabatNama', 'pejabatNip', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'atasanNama', 'atasanNip', 'pejabatJabatan', 'pejabatNama', 'pejabatNip', 'updatedAt'
+        ])
+        && isReqString(data.atasanNama, 2, 120)
+        && isOptString(data.atasanNip, 40)
+        && isReqString(data.pejabatJabatan, 2, 100)
+        && isReqString(data.pejabatNama, 2, 120)
+        && isOptString(data.pejabatNip, 40)
+        && data.updatedAt == request.time;
+    }
+
     function isValidWaLast4(val) {
       return val is string && val.size() == 4 && val.matches('^[0-9]{4}$');
     }
@@ -774,11 +789,17 @@ service cloud.firestore {
       allow delete: if isValidId(templateId) && isAdmin();
     }
 
-    // Global TTD / signatory config (no public access)
+    // Global TTD / signatory & Cuti pejabat config (no public access)
     match /settings/{settingId} {
-      allow get: if isValidId(settingId) && settingId == 'ttd_config' && isStaff();
+      allow get: if isValidId(settingId) && (
+        (settingId == 'ttd_config' && isStaff()) ||
+        (settingId == 'cuti_config' && isAdmin())
+      );
       allow list: if false;
-      allow create, update: if isValidId(settingId) && settingId == 'ttd_config' && isAdmin() && isValidTtdConfig(incoming());
+      allow create, update: if isValidId(settingId) && isAdmin() && (
+        (settingId == 'ttd_config' && isValidTtdConfig(incoming())) ||
+        (settingId == 'cuti_config' && isValidCutiConfig(incoming()))
+      );
       allow delete: if false;
     }
 

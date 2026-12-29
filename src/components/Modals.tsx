@@ -651,24 +651,14 @@ export function TindakLanjutModal({
                   <option value="BALAS_SELESAI">Balas Admin (Tandai Selesai)</option>
                   <option value="TOLAK">Tolak / Kembalikan Surat</option>
                 </>
-              ) : isWakaOrKtu ? (
+              ) : isWakaOrKtu || canDispose ? (
                 <>
                   <option value="TERUSKAN_ADMIN">
-                    Opsi A — Teruskan ke Admin PTSP (Untuk Diinfokan via WA)
+                    Kembalikan ke Admin PTSP untuk diinfokan ke yang bersangkutan
                   </option>
-                  <option value="SELESAI_LANGSUNG">
-                    Opsi B — Tandai Sudah Diinfokan / Selesai
-                  </option>
-                  <option value="DISPOSISI">Disposisi dan Teruskan</option>
-                  <option value="TERUSKAN">Teruskan Surat</option>
-                  <option value="TOLAK">Tolak Surat</option>
-                </>
-              ) : canDispose ? (
-                <>
-                  <option value="ACC">Setujui / ACC Surat</option>
-                  <option value="DISPOSISI">Disposisi dan Teruskan</option>
-                  <option value="TERUSKAN">Teruskan Surat</option>
-                  <option value="TOLAK">Tolak Surat</option>
+                  <option value="DISPOSISI">Disposisi dan Teruskan ke Pejabat Lain</option>
+                  <option value="SELESAI_LANGSUNG">Selesai</option>
+                  <option value="TOLAK">Tolak</option>
                 </>
               ) : canForward ? (
                 <option value="TERUSKAN">Teruskan Surat</option>
@@ -934,9 +924,9 @@ export function TindakLanjutModal({
               {saving
                 ? 'Menyimpan...'
                 : aksi === 'TERUSKAN_ADMIN'
-                  ? 'Teruskan ke Admin PTSP'
+                  ? 'Kembalikan ke Admin PTSP'
                   : aksi === 'SELESAI_LANGSUNG'
-                    ? 'Tandai Sudah Diinfokan / Selesai'
+                    ? 'Tandai Selesai'
                     : 'Simpan Tindak Lanjut'}
             </button>
           </div>

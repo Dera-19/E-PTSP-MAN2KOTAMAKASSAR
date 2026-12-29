@@ -14,6 +14,7 @@ import {
 } from 'firebase/firestore';
 import {
   CustomTemplate,
+  CutiConfig,
   DEFAULT_TTD_CONFIG,
   FIELD_LIMITS,
   GuruStatus,
@@ -49,6 +50,7 @@ import {
   isLegalisasiJenis,
   isMutasiMasuk,
   maskApplicantName,
+  normalizeCutiConfig,
   normalizeTrackingCode,
   normalizeTtdConfig,
   parseLegalisasiMeta,
@@ -916,6 +918,49 @@ export async function saveTtdConfig(cfg: TtdConfig): Promise<void> {
       ttdSarpras: truncate(normalized.ttdSarpras, FIELD_LIMITS.ttdNama),
       updatedAt: serverTimestamp(),
     });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export function subscribeCutiConfig(
+  onData: (cfg: CutiConfig | null) => void,
+  onError: (err: unknown) => void
+) {
+  const path = 'settings/cuti_config';
+  return onSnapshot(
+    doc(db, 'settings', 'cuti_config'),
+    (snap) => {
+      if (snap.exists()) {
+        onData(normalizeCutiConfig(snap.data() as Partial<CutiConfig>));
+      } else {
+        onData(null);
+      }
+    },
+    (error) => {
+      const code = String((error as { code?: string })?.code || '').toLowerCase();
+      if (code === 'permission-denied') {
+        onData(null);
+        return;
+      }
+      onError(error);
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function saveCutiConfig(cfg: CutiConfig): Promise<void> {
+  const path = 'settings/cuti_config';
+  const payload = {
+    atasanNama: truncate(cfg.atasanNama, FIELD_LIMITS.nama),
+    atasanNip: truncate(cfg.atasanNip, FIELD_LIMITS.kepalaNip),
+    pejabatJabatan: truncate(cfg.pejabatJabatan || 'KEPALA', FIELD_LIMITS.jabatan),
+    pejabatNama: truncate(cfg.pejabatNama, FIELD_LIMITS.nama),
+    pejabatNip: truncate(cfg.pejabatNip, FIELD_LIMITS.kepalaNip),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'settings', 'cuti_config'), payload);
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, path);
   }

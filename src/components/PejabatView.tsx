@@ -85,7 +85,7 @@ export function PejabatView({
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
           {isWakaOrKtu
-            ? 'Pilih tindak lanjut untuk setiap surat masuk: Opsi A (Teruskan ke Admin PTSP untuk diinfokan via WA) atau Opsi B (Kirim WA Langsung / Tandai Sudah Diinfokan / Selesai tanpa kembali ke Admin PTSP).'
+            ? 'Pilih tindak lanjut untuk setiap surat masuk: Disposisi / Teruskan, Kirim WA Langsung, atau tandai Sudah Diinfokan / Selesai.'
             : canDispose
               ? 'Surat masuk yang diteruskan Admin ke akun Anda. Disposisikan surat kepada Wakil Kepala Madrasah (Humas/Kesiswaan/Kurikulum/Sarpras) atau Kepala Tata Usaha (KTU) disertai catatan instruksi.'
               : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya. Anda juga dapat meneruskan surat kepada pejabat lain.'}
@@ -289,14 +289,6 @@ export function PejabatView({
                               >
                                 <Gavel className="w-3 h-3 shrink-0" />
                                 Disposisi / Teruskan
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenTindakLanjut(l, 'TERUSKAN_ADMIN')}
-                                className="inline-flex items-center justify-center gap-1 px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer w-full"
-                              >
-                                <Send className="w-3 h-3 shrink-0" />
-                                Teruskan ke Admin PTSP
                               </button>
                               <div
                                 className={`w-full rounded-xl border p-1.5 space-y-1 ${

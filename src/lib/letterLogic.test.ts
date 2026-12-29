@@ -12,8 +12,11 @@ import {
   buildUnifiedLetterTimeline,
   canEditSavedLembarDisposisi,
   composeHariTanggalRange,
+  computeCutiDaysIndo,
   computeNextTrackingStages,
   emailToStaffId,
+  encodeCutiDecisionCompact,
+  encodeCutiMeta,
   encodeMutasiMeta,
   formatAdminForwardMessage,
   formatCompactTrackingTime,
@@ -51,6 +54,7 @@ import {
   getWaLast4,
   isAdminForwardEntry,
   isDispositionAuthorized,
+  isCutiJenis,
   isDownloadableKeluarJenis,
   isKepalaMadrasahRole,
   isKurirPengambilan,
@@ -68,6 +72,8 @@ import {
   normalizeTrackingCode,
   normalizeWaTo62,
   parseLegalisasiMeta,
+  parseCutiDecisionCompact,
+  parseCutiMeta,
   parseMutasiMeta,
   parsePPLStudentsList,
   parseRekomendasiStudentsList,
@@ -1307,6 +1313,60 @@ test('buildBalasanKegiatanContentData formats Surat Izin / Persetujuan Kegiatan 
     data.rincianRows.some(([lbl]) => /judul\s*\/\s*tema\s*\/\s*tujuan/i.test(lbl)),
     false
   );
+});
+
+test('Cuti helpers round-trip metadata, compact decisions, durations, and filter rules', () => {
+  assert.equal(isCutiJenis('Pengajuan Cuti'), true);
+  assert.equal(isCutiJenis('Surat Rekomendasi'), false);
+  assert.equal(isDownloadableKeluarJenis('Pengajuan Cuti'), false);
+
+  assert.equal(computeCutiDaysIndo('2026-08-31', '2026-08-31'), '1 Hari');
+  assert.equal(computeCutiDaysIndo('2026-08-31', '2026-09-02'), '3 Hari');
+  assert.equal(computeCutiDaysIndo('2026-09-02', '2026-08-31'), '');
+
+  const encoded = encodeCutiMeta({
+    nama: 'Hasnawati Mahmuri',
+    nip: '197609162005012004',
+    jabatan: 'Guru Matematika',
+    masaKerja: '21 thn',
+    unitKerja: 'MAN 2 Kota Makassar',
+    golPangkat: 'IVb/Pembina Tk.I',
+    jenisCutiId: '5',
+    alasanCuti: 'Berduka',
+    lamaCuti: '1 Hari',
+    tglMulai: '31 Agustus 2026',
+    tglSelesai: '31 Agustus 2026',
+    alamatCuti: 'Makassar',
+    telpon: '087841029030',
+    tglSurat: '29 Agustus 2026',
+  });
+  const compactResi = encodeCutiDecisionCompact({
+    pertimbanganAtasan: 'DISETUJUI',
+    keputusanPejabat: 'DITANGGUHKAN',
+    catatanN2Sisa: '0',
+    catatanN1Sisa: '2',
+    catatanNSisa: '12',
+  });
+  assert.ok(compactResi.length <= 120);
+  assert.deepEqual(parseCutiDecisionCompact(compactResi), {
+    pertimbanganAtasan: 'DISETUJUI',
+    keputusanPejabat: 'DITANGGUHKAN',
+    catatanN2Sisa: '0',
+    catatanN1Sisa: '2',
+    catatanNSisa: '12',
+  });
+
+  const parsed = parseCutiMeta(
+    { siswaRekomendasi: encoded, nomorResi: compactResi },
+    DEFAULT_TTD_CONFIG
+  );
+  assert.equal(parsed.nama, 'Hasnawati Mahmuri');
+  assert.equal(parsed.jenisCutiId, '5');
+  assert.equal(parsed.pertimbanganAtasan, 'DISETUJUI');
+  assert.equal(parsed.keputusanPejabat, 'DITANGGUHKAN');
+  assert.equal(parsed.catatanNSisa, '12');
+  assert.equal(parsed.atasanNama, DEFAULT_TTD_CONFIG.kepalaNama);
+  assert.equal(parsed.pejabatNama, 'Dr. H. Muhammad, S.Ag.,M.Ag');
 });
 
 

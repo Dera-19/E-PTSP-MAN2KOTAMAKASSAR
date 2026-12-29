@@ -234,6 +234,22 @@
         "ttdKepala", "ttdHumas", "ttdKesiswaan", "ttdKurikulum", "ttdSarpras", "updatedAt"
       ]
     },
+    "CutiConfig": {
+      "title": "CutiConfig",
+      "description": "Shared admin configuration for default Atasan Langsung and Kepala (Pejabat Berwenang) names and NIPs on employee leave forms (ANAK LAMPIRAN 1.b).",
+      "type": "object",
+      "properties": {
+        "atasanNama": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "atasanNip": { "type": "string", "maxLength": 40 },
+        "pejabatJabatan": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "pejabatNama": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "pejabatNip": { "type": "string", "maxLength": 40 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "atasanNama", "atasanNip", "pejabatJabatan", "pejabatNama", "pejabatNip", "updatedAt"
+      ]
+    },
     "TrackingRecord": {
       "title": "TrackingRecord",
       "description": "Minimal non-PII tracking projection bucketed under /tracking_by_wa/{waLast4}/items/{itemId} for 4-digit WA lookup without exposing full directory.",
@@ -373,7 +389,7 @@
     },
     "/settings/{settingId}": {
       "schema": { "$ref": "#/entities/TtdConfig" },
-      "description": "Global application settings document ttd_config."
+      "description": "Global application settings documents: ttd_config (TtdConfig) and cuti_config (CutiConfig)."
     },
     "/tracking_by_wa/{waLast4}/items/{itemId}": {
       "schema": { "$ref": "#/entities/TrackingRecord" },

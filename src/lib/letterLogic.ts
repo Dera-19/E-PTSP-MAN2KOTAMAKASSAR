@@ -1,6 +1,14 @@
 import {
   BULAN_INDO,
+  CUTI_JENIS_LABEL,
+  CUTI_JENIS_OPTIONS,
+  CutiConfig,
+  CutiJenisId,
+  CutiKeputusan,
+  CutiMeta,
   CustomTemplate,
+  DEFAULT_CUTI_CONFIG,
+  DEFAULT_CUTI_PEJABAT,
   DEFAULT_TTD_CONFIG,
   HARI_INDO,
   IncomingLetter,
@@ -721,10 +729,16 @@ export function isLegalisasiJenis(jenis: string): boolean {
   return s === 'legalisir ijazah' || s.startsWith('legalisasi');
 }
 
+export function isCutiJenis(jenis: string): boolean {
+  const s = String(jenis || '').trim().toLowerCase();
+  return s === CUTI_JENIS_LABEL.toLowerCase() || s.includes('pengajuan cuti') || s === 'cuti';
+}
+
 export function isDownloadableKeluarJenis(jenis: string): boolean {
   const s = String(jenis || '').trim().toLowerCase();
   if (!s) return false;
   if (isLegalisasiJenis(s)) return false;
+  if (isCutiJenis(s)) return false;
   if (/telah\s+melakukan\s+penelitian/.test(s)) return false;
   if (/telah\s+melakukan\s+ppl/.test(s)) return false;
   return true;
@@ -2214,6 +2228,187 @@ export function canEditSavedLembarDisposisi(
   if (savedJab && meJab && savedJab === meJab) return true;
   return false;
 }
+
+export function encodeCutiMeta(meta: CutiMeta): string {
+  const compact: Record<string, string> = {
+    nama: String(meta.nama || '').trim(),
+    nip: String(meta.nip || '').trim(),
+    jabatan: String(meta.jabatan || '').trim(),
+    masaKerja: String(meta.masaKerja || '').trim(),
+    unitKerja: String(meta.unitKerja || '').trim() || 'MAN 2 Kota Makassar',
+    golPangkat: String(meta.golPangkat || '').trim(),
+    jenisCutiId: meta.jenisCutiId || '1',
+    alasanCuti: String(meta.alasanCuti || '').trim(),
+    lamaCuti: String(meta.lamaCuti || '').trim(),
+    tglMulai: String(meta.tglMulai || '').trim(),
+    tglSelesai: String(meta.tglSelesai || '').trim(),
+    alamatCuti: String(meta.alamatCuti || '').trim(),
+    telpon: String(meta.telpon || '').trim(),
+    tglSurat: String(meta.tglSurat || '').trim(),
+  };
+  if (meta.tglMulaiIso) compact.tglMulaiIso = meta.tglMulaiIso;
+  if (meta.tglSelesaiIso) compact.tglSelesaiIso = meta.tglSelesaiIso;
+  return `CUTI_META:${JSON.stringify(compact)}`.slice(0, 4000);
+}
+
+const VALID_CUTI_DECISIONS = new Set<CutiKeputusan>([
+  '',
+  'DISETUJUI',
+  'PERUBAHAN',
+  'DITANGGUHKAN',
+  'TIDAK_DISETUJUI',
+]);
+
+export function encodeCutiDecisionCompact(params: {
+  pertimbanganAtasan?: CutiKeputusan;
+  keputusanPejabat?: CutiKeputusan;
+  catatanN2Sisa?: string;
+  catatanN1Sisa?: string;
+  catatanNSisa?: string;
+}): string {
+  const parts = [
+    `A:${params.pertimbanganAtasan || ''}`,
+    `P:${params.keputusanPejabat || ''}`,
+    `N2:${String(params.catatanN2Sisa || '').replace(/[|:]/g, '').trim().slice(0, 12)}`,
+    `N1:${String(params.catatanN1Sisa || '').replace(/[|:]/g, '').trim().slice(0, 12)}`,
+    `N:${String(params.catatanNSisa || '').replace(/[|:]/g, '').trim().slice(0, 12)}`,
+  ];
+  return parts.join('|').slice(0, 120);
+}
+
+export function parseCutiDecisionCompact(raw?: string): {
+  pertimbanganAtasan: CutiKeputusan;
+  keputusanPejabat: CutiKeputusan;
+  catatanN2Sisa: string;
+  catatanN1Sisa: string;
+  catatanNSisa: string;
+} {
+  const out = {
+    pertimbanganAtasan: '' as CutiKeputusan,
+    keputusanPejabat: '' as CutiKeputusan,
+    catatanN2Sisa: '',
+    catatanN1Sisa: '',
+    catatanNSisa: '',
+  };
+  const s = String(raw || '').trim();
+  if (!s.includes(':')) return out;
+  for (const token of s.split('|')) {
+    const idx = token.indexOf(':');
+    if (idx < 0) continue;
+    const key = token.slice(0, idx).trim();
+    const val = token.slice(idx + 1).trim();
+    if (key === 'A' && VALID_CUTI_DECISIONS.has(val as CutiKeputusan)) {
+      out.pertimbanganAtasan = val as CutiKeputusan;
+    } else if (key === 'P' && VALID_CUTI_DECISIONS.has(val as CutiKeputusan)) {
+      out.keputusanPejabat = val as CutiKeputusan;
+    } else if (key === 'N2') out.catatanN2Sisa = val;
+    else if (key === 'N1') out.catatanN1Sisa = val;
+    else if (key === 'N') out.catatanNSisa = val;
+  }
+  return out;
+}
+
+export function normalizeCutiConfig(
+  raw?: Partial<CutiConfig> | null,
+  ttdConfig?: Partial<TtdConfig> | null
+): CutiConfig {
+  const src = raw && typeof raw === 'object' ? raw : null;
+  const kepala = getPejabatKepalaConfig(ttdConfig);
+  const hasCustomAtasan = Boolean(src && String(src.atasanNama ?? '').trim());
+  const hasCustomPejabat = Boolean(src && String(src.pejabatNama ?? '').trim());
+  return {
+    atasanNama: hasCustomAtasan
+      ? String(src?.atasanNama ?? '').trim()
+      : kepala.nama || DEFAULT_CUTI_CONFIG.atasanNama,
+    atasanNip: hasCustomAtasan
+      ? String(src?.atasanNip ?? '').trim()
+      : kepala.nip || DEFAULT_CUTI_CONFIG.atasanNip,
+    pejabatJabatan:
+      String(src?.pejabatJabatan ?? '').trim() || DEFAULT_CUTI_PEJABAT.jabatan,
+    pejabatNama: hasCustomPejabat
+      ? String(src?.pejabatNama ?? '').trim()
+      : DEFAULT_CUTI_PEJABAT.nama,
+    pejabatNip: hasCustomPejabat
+      ? String(src?.pejabatNip ?? '').trim()
+      : DEFAULT_CUTI_PEJABAT.nip,
+  };
+}
+
+export function parseCutiMeta(
+  source?: Partial<LetterRequest> | null,
+  ttdConfig?: Partial<TtdConfig> | null,
+  cutiConfig?: Partial<CutiConfig> | null
+): CutiMeta {
+  const raw = String(source?.siswaRekomendasi || '').trim();
+  let parsed: Record<string, string> = {};
+  if (raw.startsWith('CUTI_META:')) {
+    try {
+      const obj = JSON.parse(raw.slice('CUTI_META:'.length));
+      if (obj && typeof obj === 'object') parsed = obj;
+    } catch {
+      parsed = {};
+    }
+  }
+  const decision = parseCutiDecisionCompact(source?.nomorResi);
+  const cutiCfg = normalizeCutiConfig(cutiConfig, ttdConfig);
+  const validIds = new Set<string>(CUTI_JENIS_OPTIONS.map((o) => o.id));
+  const rawId = String(parsed.jenisCutiId || '').trim();
+  const jenisCutiId: CutiJenisId = (validIds.has(rawId)
+    ? rawId
+    : (() => {
+        const shortMatch = CUTI_JENIS_OPTIONS.find(
+          (o) => o.short.toLowerCase() === String(source?.jenisPpl || '').trim().toLowerCase()
+        );
+        return shortMatch?.id || '1';
+      })()) as CutiJenisId;
+
+  return {
+    nama: String(parsed.nama || source?.nama || '').trim(),
+    nip: String(parsed.nip || source?.identitas || '').trim(),
+    jabatan: String(parsed.jabatan || source?.kelas || '').trim(),
+    masaKerja: String(parsed.masaKerja || source?.tahunAjaran || '').trim(),
+    unitKerja: String(parsed.unitKerja || source?.instansi || 'MAN 2 Kota Makassar').trim(),
+    golPangkat: String(parsed.golPangkat || source?.prodi || '').trim(),
+    jenisCutiId,
+    alasanCuti: String(parsed.alasanCuti || source?.keperluan || '').trim(),
+    lamaCuti: String(parsed.lamaCuti || source?.jamKeluar || '').trim(),
+    tglMulai: String(parsed.tglMulai || source?.noKemenag || '').trim(),
+    tglSelesai: String(parsed.tglSelesai || source?.tglKemenag || '').trim(),
+    tglMulaiIso: parsed.tglMulaiIso || '',
+    tglSelesaiIso: parsed.tglSelesaiIso || '',
+    alamatCuti: String(parsed.alamatCuti || source?.alamat || '').trim(),
+    telpon: String(parsed.telpon || source?.kontak || '').trim(),
+    tglSurat: String(parsed.tglSurat || source?.tanggalPengajuan || getTanggalHariIniIndo()).trim(),
+    catatanN2Sisa: decision.catatanN2Sisa,
+    catatanN1Sisa: decision.catatanN1Sisa,
+    catatanNSisa: decision.catatanNSisa,
+    pertimbanganAtasan: decision.pertimbanganAtasan,
+    atasanLabel: 'Atasan Langsung',
+    atasanNama: cutiCfg.atasanNama,
+    atasanNip: cutiCfg.atasanNip,
+    keputusanPejabat: decision.keputusanPejabat,
+    pejabatJabatan: cutiCfg.pejabatJabatan,
+    pejabatNama: cutiCfg.pejabatNama,
+    pejabatNip: cutiCfg.pejabatNip,
+  };
+}
+
+export function getCutiJenisLabel(jenisCutiId: CutiJenisId | string): string {
+  const found = CUTI_JENIS_OPTIONS.find((o) => o.id === String(jenisCutiId));
+  return found ? found.full : CUTI_JENIS_OPTIONS[0].full;
+}
+
+export function computeCutiDaysIndo(startIso: string, endIso: string): string {
+  const m1 = String(startIso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  const m2 = String(endIso || '').trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (!m1 || !m2) return '';
+  const d1 = Date.UTC(Number(m1[1]), Number(m1[2]) - 1, Number(m1[3]));
+  const d2 = Date.UTC(Number(m2[1]), Number(m2[2]) - 1, Number(m2[3]));
+  if (d2 < d1) return '';
+  const diffDays = Math.floor((d2 - d1) / (1000 * 60 * 60 * 24)) + 1;
+  return `${diffDays} Hari`;
+}
+
 
 
 

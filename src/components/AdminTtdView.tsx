@@ -1,15 +1,24 @@
 import React, { useEffect, useState } from 'react';
 import { RotateCcw, Save } from 'lucide-react';
-import { FIELD_LIMITS, TtdConfig } from '../types';
+import { CutiConfig, FIELD_LIMITS, TtdConfig } from '../types';
 
 interface Props {
   config: TtdConfig;
+  cutiConfig: CutiConfig;
   onSavePejabatAtas: (partial: Pick<TtdConfig, 'kepalaNama' | 'kepalaNip' | 'kepalaPangkat' | 'kepalaJabatan'>) => Promise<void>;
   onSaveTtdBawah: (partial: Pick<TtdConfig, 'ttdKepala' | 'ttdHumas' | 'ttdKesiswaan' | 'ttdKurikulum' | 'ttdSarpras'>) => Promise<void>;
+  onSaveCutiConfig: (cfg: CutiConfig) => Promise<boolean>;
   onReset: () => Promise<void>;
 }
 
-export function AdminTtdView({ config, onSavePejabatAtas, onSaveTtdBawah, onReset }: Props) {
+export function AdminTtdView({
+  config,
+  cutiConfig,
+  onSavePejabatAtas,
+  onSaveTtdBawah,
+  onSaveCutiConfig,
+  onReset,
+}: Props) {
   const [kepalaNama, setKepalaNama] = useState(config.kepalaNama);
   const [kepalaNip, setKepalaNip] = useState(config.kepalaNip);
   const [kepalaPangkat, setKepalaPangkat] = useState(config.kepalaPangkat);
@@ -21,8 +30,15 @@ export function AdminTtdView({ config, onSavePejabatAtas, onSaveTtdBawah, onRese
   const [ttdKurikulum, setTtdKurikulum] = useState(config.ttdKurikulum);
   const [ttdSarpras, setTtdSarpras] = useState(config.ttdSarpras);
 
+  const [atasanNama, setAtasanNama] = useState(cutiConfig.atasanNama);
+  const [atasanNip, setAtasanNip] = useState(cutiConfig.atasanNip);
+  const [pejabatJabatan, setPejabatJabatan] = useState(cutiConfig.pejabatJabatan);
+  const [pejabatNama, setPejabatNama] = useState(cutiConfig.pejabatNama);
+  const [pejabatNip, setPejabatNip] = useState(cutiConfig.pejabatNip);
+
   const [savingAtas, setSavingAtas] = useState(false);
   const [savingBawah, setSavingBawah] = useState(false);
+  const [savingCuti, setSavingCuti] = useState(false);
 
   useEffect(() => {
     setKepalaNama(config.kepalaNama);
@@ -35,6 +51,14 @@ export function AdminTtdView({ config, onSavePejabatAtas, onSaveTtdBawah, onRese
     setTtdKurikulum(config.ttdKurikulum);
     setTtdSarpras(config.ttdSarpras);
   }, [config]);
+
+  useEffect(() => {
+    setAtasanNama(cutiConfig.atasanNama);
+    setAtasanNip(cutiConfig.atasanNip);
+    setPejabatJabatan(cutiConfig.pejabatJabatan);
+    setPejabatNama(cutiConfig.pejabatNama);
+    setPejabatNip(cutiConfig.pejabatNip);
+  }, [cutiConfig]);
 
   const handleSubmitAtas = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,6 +88,22 @@ export function AdminTtdView({ config, onSavePejabatAtas, onSaveTtdBawah, onRese
       });
     } finally {
       setSavingBawah(false);
+    }
+  };
+
+  const handleSubmitCuti = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingCuti(true);
+    try {
+      await onSaveCutiConfig({
+        atasanNama: atasanNama.trim(),
+        atasanNip: atasanNip.trim(),
+        pejabatJabatan: pejabatJabatan.trim() || 'KEPALA',
+        pejabatNama: pejabatNama.trim(),
+        pejabatNip: pejabatNip.trim(),
+      });
+    } finally {
+      setSavingCuti(false);
     }
   };
 
@@ -258,6 +298,103 @@ export function AdminTtdView({ config, onSavePejabatAtas, onSaveTtdBawah, onRese
             >
               <Save className="w-4 h-4" />
               {savingBawah ? 'Menyimpan...' : 'Simpan Nama Penandatangan (TTD)'}
+            </button>
+          </div>
+        </form>
+
+        <form onSubmit={handleSubmitCuti} className="surface-card rounded-3xl p-6 space-y-4">
+          <div className="pb-3 border-b border-slate-100">
+            <h2 className="text-sm font-bold text-slate-900">
+              3. Pejabat Formulir Pengajuan Cuti (Atasan Langsung &amp; Kepala)
+            </h2>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Digunakan pada Bagian VII (Atasan Langsung) dan Bagian VIII (Kepala / Pejabat Berwenang) di PDF Pengajuan Cuti.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label htmlFor="ttd-cuti-atasan-nama" className="block text-xs font-bold text-slate-700 mb-1.5">
+                Nama Atasan Langsung <span className="text-rose-600">*</span>
+              </label>
+              <input
+                id="ttd-cuti-atasan-nama"
+                type="text"
+                required
+                minLength={2}
+                maxLength={FIELD_LIMITS.nama}
+                value={atasanNama}
+                onChange={(e) => setAtasanNama(e.target.value)}
+                className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="ttd-cuti-atasan-nip" className="block text-xs font-bold text-slate-700 mb-1.5">
+                NIP Atasan Langsung
+              </label>
+              <input
+                id="ttd-cuti-atasan-nip"
+                type="text"
+                maxLength={FIELD_LIMITS.kepalaNip}
+                value={atasanNip}
+                onChange={(e) => setAtasanNip(e.target.value)}
+                placeholder="Kosongkan jika tidak ada NIP"
+                className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+              />
+            </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="ttd-cuti-pejabat-jabatan" className="block text-xs font-bold text-slate-700 mb-1.5">
+                Label Jabatan Kepala / Pejabat Berwenang <span className="text-rose-600">*</span>
+              </label>
+              <input
+                id="ttd-cuti-pejabat-jabatan"
+                type="text"
+                required
+                minLength={2}
+                maxLength={FIELD_LIMITS.jabatan}
+                value={pejabatJabatan}
+                onChange={(e) => setPejabatJabatan(e.target.value)}
+                placeholder="KEPALA"
+                className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="ttd-cuti-pejabat-nama" className="block text-xs font-bold text-slate-700 mb-1.5">
+                Nama Kepala / Pejabat Berwenang <span className="text-rose-600">*</span>
+              </label>
+              <input
+                id="ttd-cuti-pejabat-nama"
+                type="text"
+                required
+                minLength={2}
+                maxLength={FIELD_LIMITS.nama}
+                value={pejabatNama}
+                onChange={(e) => setPejabatNama(e.target.value)}
+                className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+              />
+            </div>
+            <div>
+              <label htmlFor="ttd-cuti-pejabat-nip" className="block text-xs font-bold text-slate-700 mb-1.5">
+                NIP Kepala / Pejabat Berwenang
+              </label>
+              <input
+                id="ttd-cuti-pejabat-nip"
+                type="text"
+                maxLength={FIELD_LIMITS.kepalaNip}
+                value={pejabatNip}
+                onChange={(e) => setPejabatNip(e.target.value)}
+                placeholder="Kosongkan jika tidak ada NIP"
+                className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+              />
+            </div>
+          </div>
+          <div className="flex justify-end pt-2">
+            <button
+              type="submit"
+              disabled={savingCuti}
+              className="inline-flex items-center gap-2 px-5 py-2.5 bg-sky-600 hover:bg-sky-700 disabled:bg-sky-400 text-white text-xs sm:text-sm font-bold rounded-xl cursor-pointer"
+            >
+              <Save className="w-4 h-4" />
+              {savingCuti ? 'Menyimpan...' : 'Simpan Atasan Langsung & Kepala'}
             </button>
           </div>
         </form>

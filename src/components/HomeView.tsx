@@ -1,5 +1,6 @@
 import {
   BadgeCheck,
+  CalendarOff,
   Copy,
   Eye,
   FileSignature,
@@ -113,6 +114,15 @@ export function HomeView({ onNavigate, onCopyPhone }: Props) {
             >
               <BadgeCheck className="w-4 h-4" />
               Legalisasi Ijazah/Rapor
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('cuti')}
+              className="px-6 py-3.5 bg-gradient-to-r from-lime-300 to-emerald-300 hover:from-lime-200 hover:to-emerald-200 text-emerald-950 font-extrabold rounded-xl transition-colors flex items-center justify-center gap-2 text-sm whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <CalendarOff className="w-4 h-4" />
+              Pengajuan Cuti
             </button>
           </div>
 

@@ -24,6 +24,7 @@ import {
   formatNomorSuratLengkap,
   formatWhatsAppUrl,
   getKodeKategoriPrefix,
+  isCutiJenis,
   isDownloadableKeluarJenis,
   isLegalisasiJenis,
   isRequestEffectivelyDone,
@@ -70,14 +71,19 @@ export function AdminRequestsView({
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState<Record<string, { noUrut: string; kode: string }>>({});
 
-  const outgoingOnly = useMemo(
-    () => requests.filter((r) => !isLegalisasiJenis(r.jenis)),
+  const nonCutiRequests = useMemo(
+    () => requests.filter((r) => !isCutiJenis(r.jenis)),
     [requests]
+  );
+
+  const outgoingOnly = useMemo(
+    () => nonCutiRequests.filter((r) => !isLegalisasiJenis(r.jenis)),
+    [nonCutiRequests]
   );
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return requests.filter((r) => {
+    return nonCutiRequests.filter((r) => {
       if (!q) return true;
       const isLegalisasi = isLegalisasiJenis(r.jenis);
       const fields = [

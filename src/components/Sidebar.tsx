@@ -3,6 +3,7 @@ import {
   BadgeCheck,
   Bell,
   BellOff,
+  CalendarOff,
   ClipboardList,
   FilePlus2,
   FileSignature,
@@ -27,6 +28,7 @@ interface Props {
   onLogout: () => void;
   badgeIncoming: number;
   badgeRequests: number;
+  badgeCuti?: number;
   badgePejabat: number;
   badgeNotification?: number;
   soundEnabled?: boolean;
@@ -41,6 +43,7 @@ export function Sidebar({
   onLogout,
   badgeIncoming,
   badgeRequests,
+  badgeCuti = 0,
   badgePejabat,
   badgeNotification = 0,
   soundEnabled = true,
@@ -56,6 +59,7 @@ export function Sidebar({
     { id: 'user', label: 'Pengiriman Surat/Proposal', shortLabel: 'Kirim', Icon: Send },
     { id: 'req-user', label: 'Permohonan Surat', shortLabel: 'Mohon', Icon: FileSignature },
     { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', shortLabel: 'Legalisasi', Icon: BadgeCheck },
+    { id: 'cuti', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff },
     { id: 'mutasi-masuk', label: 'Mutasi Masuk', shortLabel: 'Mutasi', Icon: ArrowRightLeft },
     { id: 'tracking', label: 'Lacak Layanan', shortLabel: 'Lacak', Icon: SearchCheck },
   ];
@@ -69,6 +73,7 @@ export function Sidebar({
   }> = [
     { id: 'admin', label: 'Kotak Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming },
     { id: 'req-admin', label: 'Kelola Permintaan', shortLabel: 'Kelola', Icon: ClipboardList, badge: badgeRequests },
+    { id: 'cuti-admin', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff, badge: badgeCuti },
   ];
 
   const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = [
@@ -206,6 +211,14 @@ export function Sidebar({
               >
                 <BadgeCheck className={`w-4 h-4 shrink-0 ${iconClass('legalisir')}`} />
                 <span>Legalisasi Ijazah/Rapor</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => onSelectTab('cuti')}
+                className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-left leading-snug transition-colors ${navBtnClass('cuti')}`}
+              >
+                <CalendarOff className={`w-4 h-4 shrink-0 ${iconClass('cuti')}`} />
+                <span>Pengajuan Cuti</span>
               </button>
               <button
                 type="button"
@@ -403,6 +416,7 @@ export function MobileBottomNav({
   session,
   badgeIncoming,
   badgeRequests,
+  badgeCuti = 0,
   badgePejabat,
 }: Omit<Props, 'onLogout'>) {
   const isAdmin = session?.role === 'admin';
@@ -434,9 +448,9 @@ export function MobileBottomNav({
             <BadgeCheck className="w-4 h-4 mb-0.5" />
             <span className="text-[9px] whitespace-nowrap">Legalisir</span>
           </button>
-          <button type="button" onClick={() => onSelectTab('mutasi-masuk')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('mutasi-masuk')}`}>
-            <ArrowRightLeft className="w-4 h-4 mb-0.5" />
-            <span className="text-[9px] whitespace-nowrap">Mutasi</span>
+          <button type="button" onClick={() => onSelectTab('cuti')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('cuti')}`}>
+            <CalendarOff className="w-4 h-4 mb-0.5" />
+            <span className="text-[9px] whitespace-nowrap">Cuti</span>
           </button>
           <button type="button" onClick={() => onSelectTab('tracking')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('tracking')}`}>
             <SearchCheck className="w-4 h-4 mb-0.5" />
@@ -455,7 +469,7 @@ export function MobileBottomNav({
             <Inbox className="w-4 h-4 mb-0.5" />
             <span className="text-[10px] whitespace-nowrap">Masuk</span>
             {badgeIncoming > 0 && (
-              <span className="absolute top-0.5 right-3 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+              <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
                 {badgeIncoming}
               </span>
             )}
@@ -464,8 +478,17 @@ export function MobileBottomNav({
             <ClipboardList className="w-4 h-4 mb-0.5" />
             <span className="text-[10px] whitespace-nowrap">Kelola</span>
             {badgeRequests > 0 && (
-              <span className="absolute top-0.5 right-3 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+              <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
                 {badgeRequests}
+              </span>
+            )}
+          </button>
+          <button type="button" onClick={() => onSelectTab('cuti-admin')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('cuti-admin')}`}>
+            <CalendarOff className="w-4 h-4 mb-0.5" />
+            <span className="text-[10px] whitespace-nowrap">Cuti</span>
+            {badgeCuti > 0 && (
+              <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+                {badgeCuti}
               </span>
             )}
           </button>

@@ -12,6 +12,8 @@ import {
   AuthSession,
   BOOTSTRAPPED_ADMIN_EMAIL,
   CustomTemplate,
+  CutiConfig,
+  DEFAULT_CUTI_CONFIG,
   DEFAULT_TTD_CONFIG,
   IncomingLetter,
   LetterRequest,
@@ -41,9 +43,11 @@ import {
   getStaffProfileByEmail,
   publishLetterShareAndForward,
   saveCustomTemplate,
+  saveCutiConfig,
   saveLembarDisposisi,
   saveStaffProfile,
   saveTtdConfig,
+  subscribeCutiConfig,
   subscribeIncomingLetters,
   subscribeLetterRequests,
   subscribeLetterShares,
@@ -80,6 +84,7 @@ import {
   getStatusRekapanSuratMasuk,
   getTanggalJamSekarangIndo,
   hasAtasanAcc,
+  isCutiJenis,
   isDispositionAuthorized,
   isDownloadableKeluarJenis,
   isLegalisasiJenis,
@@ -92,6 +97,7 @@ import {
   isSuratLomba,
   isWakaOrKtuRole,
   mergeLetterWithShare,
+  normalizeCutiConfig,
   parseLegalisasiMeta,
 } from './lib/letterLogic';
 import { ErrorBoundary } from './components/ErrorBoundary';
@@ -103,12 +109,14 @@ import { IncomingFormView } from './components/IncomingFormView';
 import { RequestFormView } from './components/RequestFormView';
 import { LegalisirFormView } from './components/LegalisirFormView';
 import { MutasiMasukFormView } from './components/MutasiMasukFormView';
+import { CutiFormView } from './components/CutiFormView';
 import { LegalisasiProofModal } from './components/LegalisasiProofModal';
 import { HasilSuratModal } from './components/HasilSuratModal';
 import { TrackingView } from './components/TrackingView';
 import { LoginView } from './components/LoginView';
 import { AdminInboxView } from './components/AdminInboxView';
 import { AdminRequestsView } from './components/AdminRequestsView';
+import { AdminCutiView } from './components/AdminCutiView';
 import { AdminStaffView } from './components/AdminStaffView';
 import { AdminTemplatesView } from './components/AdminTemplatesView';
 import { AdminTtdView } from './components/AdminTtdView';
@@ -154,6 +162,7 @@ function EptspApp() {
   const [profileLoading, setProfileLoading] = useState(false);
   const [templates, setTemplates] = useState<CustomTemplate[]>([]);
   const [ttdConfig, setTtdConfig] = useState<TtdConfig>({ ...DEFAULT_TTD_CONFIG });
+  const [cutiConfig, setCutiConfig] = useState<CutiConfig | null>(null);
   const [dataLoading, setDataLoading] = useState(false);
   const [signatoryKey, setSignatoryKey] = useState<SignatoryKey>('kepala');
 
@@ -504,10 +513,12 @@ function EptspApp() {
         }, onErr)
       );
       unsubs.push(subscribeStaffProfiles(setStaffProfiles, onErr));
+      unsubs.push(subscribeCutiConfig(setCutiConfig, onErr));
     } else {
       seenLetterIdsRef.current = null;
       seenAdminDispKeysRef.current = null;
       seenRequestIdsRef.current = null;
+      setCutiConfig(null);
     }
 
     return () => {
@@ -552,7 +563,7 @@ function EptspApp() {
 
   const navigate = useCallback(
     (tab: AppTab) => {
-      const adminOnly: AppTab[] = ['admin', 'req-admin', 'akun', 'template', 'ttd'];
+      const adminOnly: AppTab[] = ['admin', 'req-admin', 'cuti-admin', 'akun', 'template', 'ttd'];
       if (adminOnly.includes(tab) && !isAdmin) {
         setActiveTab('login');
         return;
@@ -710,7 +721,12 @@ function EptspApp() {
       const c = getStatusRekapanSuratMasuk(l).code;
       return c !== 'SELESAI' && c !== 'DITOLAK' && l.status !== STATUS_DITERUSKAN_LANGSUNG_WA;
     }).length;
-    const reqPending = requests.filter((r) => !isRequestEffectivelyDone(r)).length;
+    const reqPending = requests.filter(
+      (r) => !isCutiJenis(r.jenis) && !isRequestEffectivelyDone(r)
+    ).length;
+    const cutiPending = requests.filter(
+      (r) => isCutiJenis(r.jenis) && !isRequestDone(r.status)
+    ).length;
     const pejabatPending =
       isPejabat && session
         ? mergedLetters.filter(
@@ -720,8 +736,8 @@ function EptspApp() {
               l.keputusanStatus !== 'DITOLAK'
           ).length
         : 0;
-    const notificationTotal = isAdmin ? incomingPending + reqPending : pejabatPending;
-    return { incomingPending, reqPending, pejabatPending, notificationTotal };
+    const notificationTotal = isAdmin ? incomingPending + reqPending + cutiPending : pejabatPending;
+    return { incomingPending, reqPending, cutiPending, pejabatPending, notificationTotal };
   }, [mergedLetters, requests, isAdmin, isPejabat, session]);
 
   // Action handlers
@@ -795,8 +811,8 @@ function EptspApp() {
         isAdmin
       );
     } else if (aksi === 'TERUSKAN_ADMIN') {
-      if (!isWakaOrKtu) {
-        addToast('Aksi ini hanya tersedia untuk Wakil Kepala Madrasah atau Kepala Tata Usaha.', 'error');
+      if (!canDispose) {
+        addToast('Aksi ini hanya tersedia untuk pimpinan yang memiliki izin disposisi.', 'error');
         return;
       }
       if (!isLetterReadyForPejabatDisposition(letter)) {
@@ -849,8 +865,8 @@ function EptspApp() {
         false
       );
     } else if (aksi === 'SELESAI_LANGSUNG') {
-      if (!isWakaOrKtu) {
-        addToast('Aksi ini hanya tersedia untuk Wakil Kepala Madrasah atau Kepala Tata Usaha.', 'error');
+      if (!canDispose) {
+        addToast('Aksi ini hanya tersedia untuk pimpinan yang memiliki izin disposisi.', 'error');
         return;
       }
       if (!isLetterReadyForPejabatDisposition(letter)) {
@@ -1248,10 +1264,10 @@ function EptspApp() {
     options?: {
       silent?: boolean;
       proof?: {
-        buktiKirimName: string;
-        buktiKirimType: string;
-        buktiKirimData: string;
-        nomorResi: string;
+        buktiKirimName?: string;
+        buktiKirimType?: string;
+        buktiKirimData?: string;
+        nomorResi?: string;
       };
       hasilSurat?: {
         hasilSuratName: string;
@@ -1269,6 +1285,7 @@ function EptspApp() {
     if (
       req &&
       !isLegalisasiJenis(req.jenis) &&
+      !isCutiJenis(req.jenis) &&
       isRequestDone(status) &&
       isDownloadableKeluarJenis(req.jenis) &&
       !hasilSurat &&
@@ -1406,7 +1423,7 @@ function EptspApp() {
               nomorResi: proof.nomorResi,
             }
           : {}),
-        ...(isDownloadableKeluar && effectiveHasilSurat
+        ...((isDownloadableKeluar || isCutiJenis(req.jenis)) && effectiveHasilSurat
           ? {
               hasilSuratName: effectiveHasilSurat.hasilSuratName,
               hasilSuratType: effectiveHasilSurat.hasilSuratType,
@@ -1425,6 +1442,27 @@ function EptspApp() {
         addToast(`Status diperbarui: ${friendlyStatus}`, 'success');
       }
     }
+  };
+
+  const handleSaveCutiProcess = async (
+    req: LetterRequest,
+    params: {
+      status: RequestStatus;
+      nomorResi: string;
+      hasilSurat?: { hasilSuratName: string; hasilSuratType: string; hasilSuratData: string };
+    }
+  ) => {
+    await handleUpdateReqStatus(req.id, params.status, {
+      proof: { nomorResi: params.nomorResi },
+      hasilSurat: params.hasilSurat,
+      silent: true,
+    });
+    addToast(
+      params.hasilSurat
+        ? 'Formulir cuti & PDF resmi berhasil disimpan.'
+        : 'Status dan catatan pengajuan cuti berhasil disimpan.',
+      'success'
+    );
   };
 
   const handleSaveHasilSurat = async (
@@ -1627,6 +1665,42 @@ function EptspApp() {
     addToast('Nama penandatangan (TTD) berhasil disimpan.', 'success');
   };
 
+  const handleSaveCutiConfig = async (cfg: CutiConfig): Promise<boolean> => {
+    try {
+      await saveCutiConfig(cfg);
+      setCutiConfig({
+        atasanNama: cfg.atasanNama.trim(),
+        atasanNip: cfg.atasanNip.trim(),
+        pejabatJabatan: cfg.pejabatJabatan.trim() || 'KEPALA',
+        pejabatNama: cfg.pejabatNama.trim(),
+        pejabatNip: cfg.pejabatNip.trim(),
+      });
+      addToast('Nama & NIP Atasan Langsung dan Kepala berhasil disimpan.', 'success');
+      return true;
+    } catch (err: unknown) {
+      const msg = String(err instanceof Error ? err.message : err || '');
+      if (/permission/i.test(msg)) {
+        addToast(
+          'Gagal menyimpan: perbarui firestore.rules di Firebase Console agar akses settings/cuti_config aktif untuk semua admin.',
+          'error'
+        );
+      } else {
+        addToast('Gagal menyimpan konfigurasi Atasan Langsung & Kepala.', 'error');
+      }
+      return false;
+    }
+  };
+
+  const handleResetCutiConfig = async (): Promise<boolean> => {
+    return handleSaveCutiConfig({
+      atasanNama: ttdConfig.kepalaNama || DEFAULT_CUTI_CONFIG.atasanNama,
+      atasanNip: ttdConfig.kepalaNip || DEFAULT_CUTI_CONFIG.atasanNip,
+      pejabatJabatan: DEFAULT_CUTI_CONFIG.pejabatJabatan,
+      pejabatNama: DEFAULT_CUTI_CONFIG.pejabatNama,
+      pejabatNip: DEFAULT_CUTI_CONFIG.pejabatNip,
+    });
+  };
+
   const handleResetTtd = async () => {
     await saveTtdConfig({ ...DEFAULT_TTD_CONFIG });
     addToast('Pengaturan pejabat & TTD dikembalikan ke bawaan.', 'info');
@@ -1643,6 +1717,7 @@ function EptspApp() {
           onLogout={handleLogout}
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
+          badgeCuti={badges.cutiPending}
           badgePejabat={badges.pejabatPending}
           badgeNotification={badges.notificationTotal}
           soundEnabled={soundEnabled}
@@ -1692,6 +1767,16 @@ function EptspApp() {
 
           {activeTab === 'legalisir' && (
             <LegalisirFormView
+              onBack={() => navigate('home')}
+              onToast={addToast}
+              onSuccess={(title, kode, wa, subtitle) =>
+                setConfirmState({ open: true, title, kode, wa, subtitle })
+              }
+            />
+          )}
+
+          {activeTab === 'cuti' && (
+            <CutiFormView
               onBack={() => navigate('home')}
               onToast={addToast}
               onSuccess={(title, kode, wa, subtitle) =>
@@ -1802,6 +1887,29 @@ function EptspApp() {
             />
           )}
 
+          {activeTab === 'cuti-admin' && isAdmin && (
+            <AdminCutiView
+              requests={requests}
+              loading={dataLoading}
+              ttdConfig={ttdConfig}
+              cutiConfig={cutiConfig}
+              onSaveCutiConfig={handleSaveCutiConfig}
+              onResetCutiConfig={handleResetCutiConfig}
+              onUpdateStatus={handleUpdateReqStatus}
+              onSaveCutiProcess={handleSaveCutiProcess}
+              onDelete={handleDeleteReq}
+              onPreviewBukti={(req) =>
+                setPreviewDoc({
+                  title: `Lampiran Cuti: ${req.nama}`,
+                  fileName: req.buktiName,
+                  fileType: req.buktiType,
+                  fileData: req.buktiData,
+                })
+              }
+              onToast={addToast}
+            />
+          )}
+
           {activeTab === 'akun' && isAdmin && (
             <AdminStaffView
               staffList={staffList}
@@ -1830,8 +1938,10 @@ function EptspApp() {
           {activeTab === 'ttd' && isAdmin && (
             <AdminTtdView
               config={ttdConfig}
+              cutiConfig={normalizeCutiConfig(cutiConfig, ttdConfig)}
               onSavePejabatAtas={handleSavePejabatAtas}
               onSaveTtdBawah={handleSaveTtdBawah}
+              onSaveCutiConfig={handleSaveCutiConfig}
               onReset={handleResetTtd}
             />
           )}
@@ -1877,12 +1987,13 @@ function EptspApp() {
           session={session}
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
+          badgeCuti={badges.cutiPending}
           badgePejabat={badges.pejabatPending}
         />
       </div>
 
       {/* Floating WhatsApp Widget (public pages) */}
-      {['home', 'user', 'req-user', 'legalisir', 'mutasi-masuk', 'tracking', 'login'].includes(activeTab) && (
+      {['home', 'user', 'req-user', 'legalisir', 'cuti', 'mutasi-masuk', 'tracking', 'login'].includes(activeTab) && (
         <FloatingWhatsApp onCopyPhone={handleCopyText} />
       )}
 
