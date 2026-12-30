@@ -1286,8 +1286,13 @@ export function buildPenelitianContentData(req: LetterRequest, ttdConfig?: Parti
     S2: 'Tesis (S2)',
     S3: 'Disertasi (S3)',
     D3: 'Tugas Akhir (D3)',
+    'Tugas Kuliah': 'Tugas Kuliah',
+    Skripsi: 'Skripsi (S1)',
+    Tesis: 'Tesis (S2)',
+    Disertasi: 'Disertasi (S3)',
+    'Tugas Akhir': 'Tugas Akhir (D3)',
   };
-  const karyaIlmiah = karyaMap[jenjang] || `Skripsi (${jenjang})`;
+  const karyaIlmiah = karyaMap[jenjang] || jenjang;
   const noKemenag =
     String(req.noKemenag || '').trim().replace(/^(?:nomor|no\.?)\s*[:.]?\s*/i, '') || '........................';
   const tglKemenag =
@@ -1303,21 +1308,21 @@ export function buildPenelitianContentData(req: LetterRequest, ttdConfig?: Parti
   const judulClean = String(req.keperluan || '-').trim().replace(/^[“"]+|[”"]+$/g, '').trim();
 
   return {
-    pembuka: `Berdasarkan Surat Kementerian Agama Republik Indonesia Kantor Wilayah Kementerian Agama Provinsi Nomor: ${noKemenag} Tanggal ${tglKemenag}, perihal: Persetujuan Penelitian, yang bertanda tangan di bawah ini`,
+    pembuka: `Berdasarkan Surat Kementerian Agama Republik Indonesia Kantor Wilayah Kementerian Agama Provinsi Nomor: ${noKemenag} Tanggal ${tglKemenag}, perihal: Persetujuan Penelitian, yang bertanda tangan di bawah ini:`,
     pejabatRows: [
-      ['nama', pejabat.nama],
+      ['Nama', pejabat.nama],
       ['NIP', pejabat.nip],
-      ['pangkat/golongan', pejabat.pangkat],
-      ['jabatan', pejabat.jabatan],
+      ['Pangkat/Golongan', pejabat.pangkat],
+      ['Jabatan', pejabat.jabatan],
     ] as [string, string][],
     penelitiRows: [
-      ['nama', req.nama || '-'],
-      ['tempat, tanggal lahir', req.ttl || '-'],
+      ['Nama', req.nama || '-'],
+      ['Tempat, Tanggal Lahir', req.ttl || '-'],
       ['NIM', req.identitas || '-'],
-      ['pekerjaan', `Mahasiswa (${jenjang})`],
-      ['alamat', req.alamat || '-'],
+      ['Pekerjaan', String(req.namaOrtu || '').trim() || 'Mahasiswa'],
+      ['Alamat', req.alamat || '-'],
     ] as [string, string][],
-    isiUtama: `benar telah melaksanakan penelitian pada tanggal ${tglPelaksanaan} di MAN 2 Kota Makassar dalam rangka penyelesaian penyusunan ${karyaIlmiah} dengan judul “${judulClean}”.`,
+    isiUtama: `Benar telah melaksanakan penelitian pada tanggal ${tglPelaksanaan} di MAN 2 Kota Makassar dalam rangka penyelesaian penyusunan ${karyaIlmiah} dengan judul “${judulClean}”.`,
     penutup: 'Demikian surat keterangan ini dibuat untuk dipergunakan seperlunya.',
   };
 }
@@ -1365,11 +1370,11 @@ export function buildRekomendasiContentData(req: LetterRequest, ttdConfig?: Part
       ['Jabatan', pejabat.jabatan],
     ] as [string, string][],
     students,
-    kalimatKegiatan: `Untuk mengikuti kegiatan ${kegiatanClean}, akan diadakan pada`,
+    kalimatKegiatan: `Untuk mengikuti kegiatan ${kegiatanClean}, akan diadakan pada:`,
     eventRows: [
-      ['hari/tanggal', hariTanggal],
-      ['waktu', waktuStr],
-      ['tempat', (req.alamat || '').trim()],
+      ['Hari/Tanggal', hariTanggal],
+      ['Waktu', waktuStr],
+      ['Tempat', (req.alamat || '').trim()],
     ] as [string, string][],
     penutup: 'Demikian surat rekomendasi ini diberikan untuk dipergunakan seperlunya.',
   };
@@ -1390,14 +1395,14 @@ export function buildIzinLombaContentData(req: LetterRequest) {
   else if (jamSelesai) waktuStr = jamSelesai;
 
   return {
-    pembuka: `Dalam rangka mengikuti kegiatan ${kegiatanClean}, maka Kepala Madrasah memberikan izin kepada`,
+    pembuka: `Dalam rangka mengikuti kegiatan ${kegiatanClean}, maka Kepala Madrasah memberikan izin kepada:`,
     pendamping: (req.nama || '-').trim(),
     students,
-    kalimatKegiatan: 'Untuk mengikuti kegiatan tersebut, yang akan dilaksanakan pada',
+    kalimatKegiatan: 'Untuk mengikuti kegiatan tersebut, yang akan dilaksanakan pada:',
     eventRows: [
-      ['hari,tanggal', hariTanggal],
-      ['waktu', waktuStr],
-      ['tempat', (req.alamat || '').trim()],
+      ['Hari, Tanggal', hariTanggal],
+      ['Waktu', waktuStr],
+      ['Tempat', (req.alamat || '').trim()],
     ] as [string, string][],
     penutup: 'Demikian surat izin ini dibuat untuk dipergunakan sebagaimana mestinya.',
   };

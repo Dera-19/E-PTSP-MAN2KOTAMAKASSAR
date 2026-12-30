@@ -567,7 +567,7 @@ function EptspApp() {
 
   const navigate = useCallback(
     (tab: AppTab) => {
-      const adminOnly: AppTab[] = ['admin', 'req-admin', 'cuti-admin', 'dumas-admin', 'akun', 'template', 'ttd'];
+      const adminOnly: AppTab[] = ['admin', 'req-admin', 'balasan-admin', 'cuti-admin', 'dumas-admin', 'akun', 'template', 'ttd'];
       if (adminOnly.includes(tab) && !isAdmin) {
         setActiveTab('login');
         return;
@@ -1820,6 +1820,7 @@ function EptspApp() {
             <RequestFormView
               customTemplates={templates}
               onBack={() => navigate('home')}
+              onOpenCuti={() => navigate('cuti')}
               onToast={addToast}
               onSuccess={(title, kode, wa, subtitle) =>
                 setConfirmState({ open: true, title, kode, wa, subtitle })
@@ -1841,7 +1842,7 @@ function EptspApp() {
 
           {activeTab === 'cuti' && (
             <CutiFormView
-              onBack={() => navigate('home')}
+              onBack={() => navigate('req-user')}
               onToast={addToast}
               onSuccess={(title, kode, wa, subtitle) =>
                 setConfirmState({ open: true, title, kode, wa, subtitle })
@@ -1958,6 +1959,24 @@ function EptspApp() {
               onOpenArsip={() => setArsipOpen(true)}
               onExportCSV={() => exportRequestsCSV(requests)}
               onExportListPDF={() => exportRequestsPDF(requests)}
+              onCreateBalasan={() => navigate('balasan-admin')}
+            />
+          )}
+
+          {activeTab === 'balasan-admin' && isAdmin && (
+            <RequestFormView
+              key="balasan-admin"
+              customTemplates={templates}
+              fixedJenis="Surat Balasan Kegiatan"
+              onBack={() => navigate('req-admin')}
+              onToast={addToast}
+              onSuccess={(_title, kode) => {
+                addToast(
+                  `Surat Balasan Kegiatan berhasil dibuat (${kode}) dan masuk ke Kelola Permintaan.`,
+                  'success'
+                );
+                navigate('req-admin');
+              }}
             />
           )}
 

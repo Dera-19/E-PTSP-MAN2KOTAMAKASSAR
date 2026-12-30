@@ -11,6 +11,7 @@ import {
   Home,
   Inbox,
   LogOut,
+  MailCheck,
   MessageSquareWarning,
   PenTool,
   SearchCheck,
@@ -64,7 +65,6 @@ export function Sidebar({
     { id: 'req-user', label: 'Permohonan Surat', shortLabel: 'Mohon', Icon: FileSignature },
     { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', shortLabel: 'Legalisasi', Icon: BadgeCheck },
     { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', shortLabel: 'Akreditasi', Icon: Award },
-    { id: 'cuti', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff },
     { id: 'mutasi-masuk', label: 'Mutasi Masuk', shortLabel: 'Mutasi', Icon: ArrowRightLeft },
     { id: 'tracking', label: 'Lacak Layanan', shortLabel: 'Lacak', Icon: SearchCheck },
   ];
@@ -78,6 +78,7 @@ export function Sidebar({
   }> = [
     { id: 'admin', label: 'Kotak Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming },
     { id: 'req-admin', label: 'Kelola Permintaan', shortLabel: 'Kelola', Icon: ClipboardList, badge: badgeRequests },
+    { id: 'balasan-admin', label: 'Balasan Kegiatan', shortLabel: 'Balasan', Icon: MailCheck },
     { id: 'cuti-admin', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff, badge: badgeCuti },
     { id: 'dumas-admin', label: 'Aduan Masyarakat', shortLabel: 'Dumas', Icon: MessageSquareWarning, badge: badgeDumas },
   ];
@@ -403,10 +404,6 @@ export function MobileBottomNav({
           <button type="button" onClick={() => onSelectTab('legalisir')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('legalisir')}`}>
             <BadgeCheck className="w-4 h-4 mb-0.5" />
             <span className="text-[9px] whitespace-nowrap">Legalisir</span>
-          </button>
-          <button type="button" onClick={() => onSelectTab('cuti')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('cuti')}`}>
-            <CalendarOff className="w-4 h-4 mb-0.5" />
-            <span className="text-[9px] whitespace-nowrap">Cuti</span>
           </button>
           <button type="button" onClick={() => onSelectTab('tracking')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('tracking')}`}>
             <SearchCheck className="w-4 h-4 mb-0.5" />

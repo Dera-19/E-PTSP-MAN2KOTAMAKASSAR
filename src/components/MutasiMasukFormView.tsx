@@ -332,15 +332,28 @@ export function MutasiMasukFormView({ onBack, onSuccess, onToast }: Props) {
                 </label>
                 <input
                   id="mt-wa"
-                  type="tel"
+                  type="text"
                   inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="tel-national"
                   required
                   maxLength={FIELD_LIMITS.kontak}
                   value={noWa}
-                  onChange={(e) => setNoWa(e.target.value.replace(/[^\d+\-\s]/g, ''))}
+                  onKeyDown={(e) => {
+                    if (e.ctrlKey || e.metaKey || e.altKey) return;
+                    if (
+                      ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(
+                        e.key
+                      )
+                    )
+                      return;
+                    if (!/^\d$/.test(e.key)) e.preventDefault();
+                  }}
+                  onChange={(e) => setNoWa(e.target.value.replace(/\D/g, '').slice(0, FIELD_LIMITS.kontak))}
                   placeholder="0812xxxxxxxx"
                   className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm font-mono"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">Wajib angka saja (tanpa huruf atau simbol).</p>
               </div>
             </div>
 

@@ -1744,3 +1744,81 @@ test('1 MB upload constants and Firestore data URL chunk split/merge helpers', (
   const tooLarge = `data:application/pdf;base64,${'C'.repeat(MAX_TOTAL_DATA_URL_CHARS)}`;
   assert.throws(() => splitDataUrlForFirestore(tooLarge), /1 MB/);
 });
+
+test('tab-delimited student row entries parse losslessly for Rekomendasi and Izin Lomba', () => {
+  const serialized = [
+    '1\tRaditya Ananta, Jr.\tXI-C',
+    '2\tZahra Amalia - Putri\tXII - IPA 1',
+  ].join('\n');
+  const parsed = parseRekomendasiStudentsList({
+    siswaRekomendasi: serialized,
+    nama: '',
+    kelas: '',
+  });
+  assert.deepEqual(parsed, [
+    { nama: 'Raditya Ananta, Jr.', kelas: 'XI-C' },
+    { nama: 'Zahra Amalia - Putri', kelas: 'XII - IPA 1' },
+  ]);
+});
+
+test('tab-delimited PPL row entries parse losslessly with names and NIMs', () => {
+  const serialized = [
+    '1\tAhmad Fauzan, S.Pd.\t25903849501',
+    '2\tSiti Aisyah - Putri\t25903849502',
+  ].join('\n');
+  const parsed = parsePPLStudentsList({
+    siswaRekomendasi: serialized,
+    nama: '',
+    identitas: '',
+  });
+  assert.deepEqual(parsed, [
+    { nama: 'Ahmad Fauzan, S.Pd.', nim: '25903849501' },
+    { nama: 'Siti Aisyah - Putri', nim: '25903849502' },
+  ]);
+});
+
+test('buildPenelitianContentData formats Skripsi (S1), Tesis (S2), Disertasi (S3), Tugas Akhir (D3), and Tugas Kuliah with custom pekerjaan', () => {
+  const cases: Array<[string, string]> = [
+    ['S1', 'Skripsi (S1)'],
+    ['S2', 'Tesis (S2)'],
+    ['S3', 'Disertasi (S3)'],
+    ['D3', 'Tugas Akhir (D3)'],
+    ['Tugas Kuliah', 'Tugas Kuliah'],
+  ];
+  for (const [jenjang, expected] of cases) {
+    const data = buildPenelitianContentData(
+      {
+        ...baseRequest,
+        jenis: 'Surat Keterangan Telah Melakukan Penelitian',
+        jenjang,
+        namaOrtu: '',
+        keperluan: 'Sistem Informasi Arsip Madrasah',
+      },
+      DEFAULT_TTD_CONFIG
+    );
+    assert.ok(data.pembuka.endsWith('yang bertanda tangan di bawah ini:'));
+    assert.deepEqual(
+      data.pejabatRows.map(([k]) => k),
+      ['Nama', 'NIP', 'Pangkat/Golongan', 'Jabatan']
+    );
+    assert.deepEqual(
+      data.penelitiRows.map(([k]) => k),
+      ['Nama', 'Tempat, Tanggal Lahir', 'NIM', 'Pekerjaan', 'Alamat']
+    );
+    assert.deepEqual(data.penelitiRows[3], ['Pekerjaan', 'Mahasiswa']);
+    assert.ok(data.isiUtama.startsWith('Benar telah melaksanakan penelitian'));
+    assert.ok(data.isiUtama.includes(`penyusunan ${expected} dengan judul`));
+  }
+
+  const customJob = buildPenelitianContentData(
+    {
+      ...baseRequest,
+      jenis: 'Surat Keterangan Telah Melakukan Penelitian',
+      jenjang: 'S2',
+      namaOrtu: 'Dosen / Peneliti',
+      keperluan: 'Evaluasi Kurikulum Madrasah',
+    },
+    DEFAULT_TTD_CONFIG
+  );
+  assert.deepEqual(customJob.penelitiRows[3], ['Pekerjaan', 'Dosen / Peneliti']);
+});

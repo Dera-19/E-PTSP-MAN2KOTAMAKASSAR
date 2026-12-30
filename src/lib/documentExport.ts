@@ -731,7 +731,7 @@ function buildLetterRequestPdfDoc(
       const data = buildPenelitianContentData(req, ttdConfig);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 50, marginX + 54, 5.8) + 2;
-      y = drawJustifiedParagraphPDF(doc, 'menerangkan bahwa', marginX, y, contentWidth, 5.8, 0) + 2;
+      y = drawJustifiedParagraphPDF(doc, 'Menerangkan bahwa:', marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.penelitiRows, y, marginX + 8, marginX + 50, marginX + 54, 5.8) + 3;
       y = drawJustifiedParagraphPDF(doc, data.isiUtama, marginX, y, contentWidth, 5.8, 0) + 3.5;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
@@ -1223,7 +1223,7 @@ export function exportLetterRequestWord(
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 155)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Telah Melakukan Penelitian') {
     const d = buildPenelitianContentData(req, ttdConfig);
-    bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="margin:6pt 0;">menerangkan bahwa</p>${buildFieldsTableWord(d.penelitiRows, 24, 155)}<p style="margin:8pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
+    bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="margin:6pt 0;">Menerangkan bahwa:</p>${buildFieldsTableWord(d.penelitiRows, 24, 155)}<p style="margin:8pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Telah Melakukan PPL') {
     const d = buildPPLContentData(req, ttdConfig);
     const rowsHtml = d.students

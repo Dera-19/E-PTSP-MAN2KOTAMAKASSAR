@@ -20,6 +20,7 @@ export type AppTab =
   | 'login'
   | 'admin'
   | 'req-admin'
+  | 'balasan-admin'
   | 'cuti-admin'
   | 'dumas-admin'
   | 'akun'

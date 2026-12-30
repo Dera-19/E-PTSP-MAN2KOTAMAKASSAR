@@ -1,5 +1,28 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, FileText, Loader2, Paperclip, Plus, Send, Trash2 } from 'lucide-react';
+import {
+  BookOpenCheck,
+  BriefcaseBusiness,
+  CalendarCheck2,
+  CalendarOff,
+  CheckCircle2,
+  ChevronRight,
+  DoorOpen,
+  FilePenLine,
+  FileSignature,
+  FileX2,
+  GraduationCap,
+  Loader2,
+  MailCheck,
+  Microscope,
+  Paperclip,
+  Plus,
+  School,
+  Send,
+  ShieldCheck,
+  Trash2,
+  Trophy,
+  UserCheck,
+} from 'lucide-react';
 import {
   BUILTIN_JENIS_SURAT,
   CustomTemplate,
@@ -28,15 +51,83 @@ import {
 
 interface Props {
   customTemplates: CustomTemplate[];
+  fixedJenis?: string;
   onBack: () => void;
+  onOpenCuti?: () => void;
   onSuccess: (title: string, kode: string, wa: string, subtitle: string) => void;
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
 const HARI_OPTIONS = ['AUTO', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu', 'Minggu'];
 
-export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }: Props) {
-  const [jenisRaw, setJenisRaw] = useState('');
+type JenisIconComponent = typeof UserCheck;
+
+const JENIS_SURAT_VISUALS: Record<string, { Icon: JenisIconComponent; boxCls: string }> = {
+  'Surat Keterangan Aktif Siswa': {
+    Icon: UserCheck,
+    boxCls: 'bg-emerald-100 text-emerald-700',
+  },
+  'Surat Keterangan Kelas XII': {
+    Icon: BookOpenCheck,
+    boxCls: 'bg-teal-100 text-teal-700',
+  },
+  'Surat Keterangan Lulus': {
+    Icon: GraduationCap,
+    boxCls: 'bg-sky-100 text-sky-700',
+  },
+  'Surat Keterangan Berkelakuan Baik': {
+    Icon: ShieldCheck,
+    boxCls: 'bg-green-100 text-green-700',
+  },
+  'Surat Keterangan Tidak Terbit SKHU': {
+    Icon: FileX2,
+    boxCls: 'bg-slate-200/80 text-slate-700',
+  },
+  'Surat Keterangan Kesalahan Penulisan Ijazah': {
+    Icon: FilePenLine,
+    boxCls: 'bg-amber-100 text-amber-700',
+  },
+  'Surat Keterangan Telah Melakukan Penelitian': {
+    Icon: Microscope,
+    boxCls: 'bg-indigo-100 text-indigo-700',
+  },
+  'Surat Keterangan Telah Melakukan PPL': {
+    Icon: School,
+    boxCls: 'bg-cyan-100 text-cyan-700',
+  },
+  'Surat Rekomendasi Lomba Siswa': {
+    Icon: Trophy,
+    boxCls: 'bg-yellow-100 text-yellow-700',
+  },
+  'Surat Izin Mengikuti Lomba / Kegiatan Siswa': {
+    Icon: CalendarCheck2,
+    boxCls: 'bg-orange-100 text-orange-700',
+  },
+  'Surat Izin Keluar Madrasah Siswa': {
+    Icon: DoorOpen,
+    boxCls: 'bg-rose-100 text-rose-700',
+  },
+  'Surat Balasan Kegiatan': {
+    Icon: MailCheck,
+    boxCls: 'bg-violet-100 text-violet-700',
+  },
+  'Surat Tugas Guru/Pegawai': {
+    Icon: BriefcaseBusiness,
+    boxCls: 'bg-emerald-900/10 text-emerald-900',
+  },
+};
+
+function getJenisSuratVisual(value: string): { Icon: JenisIconComponent; boxCls: string } {
+  return (
+    JENIS_SURAT_VISUALS[value] ?? {
+      Icon: FileSignature,
+      boxCls: 'bg-teal-100/80 text-teal-800',
+    }
+  );
+}
+
+export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCuti, onSuccess, onToast }: Props) {
+  const [jenisRaw, setJenisRaw] = useState(fixedJenis || '');
   const [nama, setNama] = useState('');
   const [identitas, setIdentitas] = useState('');
   const [namaOrtu, setNamaOrtu] = useState('');
@@ -102,8 +193,51 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
     },
   ]);
 
+  const [siswaRows, setSiswaRows] = useState<Array<{ nama: string; kelas: string }>>([
+    { nama: '', kelas: '' },
+  ]);
+  const [pplRows, setPplRows] = useState<Array<{ nama: string; nim: string }>>([
+    { nama: '', nim: '' },
+  ]);
+
   const isSuratTugas = jenisRaw === SURAT_TUGAS_JENIS_LABEL;
   const isKesalahanIjazah = jenisRaw === KESALAHAN_IJAZAH_JENIS_LABEL;
+  const isPplListRows = jenisRaw === 'Surat Keterangan Telah Melakukan PPL';
+  const isStudentListRows =
+    jenisRaw === 'Surat Rekomendasi Lomba Siswa' ||
+    jenisRaw === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa';
+
+  const updateSiswaRow = (idx: number, field: 'nama' | 'kelas', val: string) => {
+    setSiswaRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row))
+    );
+  };
+
+  const addSiswaRow = () => {
+    setSiswaRows((prev) =>
+      prev.length >= 30 ? prev : [...prev, { nama: '', kelas: '' }]
+    );
+  };
+
+  const removeSiswaRow = (idx: number) => {
+    setSiswaRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
+
+  const updatePplRow = (idx: number, field: 'nama' | 'nim', val: string) => {
+    setPplRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row))
+    );
+  };
+
+  const addPplRow = () => {
+    setPplRows((prev) =>
+      prev.length >= 30 ? prev : [...prev, { nama: '', nim: '' }]
+    );
+  };
+
+  const removePplRow = (idx: number) => {
+    setPplRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
 
   const updateIjazahRow = (
     idx: number,
@@ -202,6 +336,8 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       nip: false,
       pangkatGolongan: false,
       namaOrtu: false,
+      lblNamaOrtu: 'Nama Orang Tua / Wali',
+      placeholderNamaOrtu: 'Masukkan nama orang tua / wali',
       kelas: false,
       reqKelas: false,
       tahunAjaran: false,
@@ -331,6 +467,9 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.lblNama = 'Nama Lengkap Peneliti';
         cfg.lblIdentitas = 'NIM';
         cfg.reqIdentitas = true;
+        cfg.namaOrtu = true;
+        cfg.lblNamaOrtu = 'Pekerjaan';
+        cfg.placeholderNamaOrtu = 'Cth: Mahasiswa / Dosen / Peneliti';
         cfg.ttl = true;
         cfg.reqTtl = true;
         cfg.alamat = true;
@@ -342,7 +481,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.kemenag = true;
         cfg.tglPenelitian = true;
         cfg.keperluan = true;
-        cfg.lblKeperluan = 'Judul Penelitian / Skripsi / Tesis';
+        cfg.lblKeperluan = 'Judul Penelitian / Tugas Akhir / Skripsi / Tesis';
         cfg.reqKeperluan = true;
         cfg.bukti = true;
         break;
@@ -355,9 +494,8 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.jenisPpl = true;
         cfg.prodi = true;
         cfg.siswaRekomendasi = true;
-        cfg.lblSiswa = 'Daftar Mahasiswa PPL (Nama & NIM)';
-        cfg.placeholderSiswa = 'Contoh (1 baris per orang):\n1. Ahmad Fauzan - 25903849501\n2. Siti Aisyah - 25903849502';
-        cfg.hintSiswa = 'Bisa langsung copy-paste dari tabel Excel/Word (No, Nama, NIM).';
+        cfg.lblSiswa = 'Daftar Mahasiswa PPL';
+        cfg.hintSiswa = 'Otomatis dicetak menjadi tabel bernomor (NO, NAMA, NIM).';
         cfg.tglPenelitian = true;
         cfg.bukti = true;
         break;
@@ -365,9 +503,8 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.lblNama = 'Nama Perwakilan / Pemohon';
         cfg.identitas = false;
         cfg.siswaRekomendasi = true;
-        cfg.lblSiswa = 'Daftar Murid yang Direkomendasikan (Nama & Kelas)';
-        cfg.placeholderSiswa = 'Contoh (1 baris per murid):\n1. Raditya Ananta - XI-C\n2. Zahra Amalia - X-A';
-        cfg.hintSiswa = 'Bisa copy-paste langsung dari tabel Word/Excel (No, Nama, Kelas).';
+        cfg.lblSiswa = 'Daftar Siswa yang Direkomendasikan';
+        cfg.hintSiswa = 'Otomatis dicetak menjadi tabel bernomor (NO, NAMA, KELAS).';
         cfg.waktuLomba = true;
         cfg.alamat = true;
         cfg.lblAlamat = 'Tempat Pelaksanaan Kegiatan';
@@ -380,9 +517,8 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.lblNama = 'Nama Guru / Pembina Pendamping';
         cfg.identitas = false;
         cfg.siswaRekomendasi = true;
-        cfg.lblSiswa = 'Daftar Peserta Didik (Nama & Kelas)';
-        cfg.placeholderSiswa = 'Contoh (1 baris per murid):\n1. Budi Santoso - XII-IPA 1\n2. Ani Rahma - XI-B';
-        cfg.hintSiswa = 'Bisa copy-paste langsung dari tabel Word/Excel (No, Nama, Kelas).';
+        cfg.lblSiswa = 'Daftar Peserta Didik / Siswa';
+        cfg.hintSiswa = 'Otomatis dicetak menjadi tabel bernomor (NO, NAMA, KELAS).';
         cfg.waktuLomba = true;
         cfg.alamat = true;
         cfg.lblAlamat = 'Tempat Pelaksanaan Kegiatan';
@@ -452,7 +588,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
   };
 
   const resetForm = () => {
-    setJenisRaw('');
+    setJenisRaw(fixedJenis || '');
     setNama('');
     setIdentitas('');
     setNamaOrtu('');
@@ -507,6 +643,8 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
       },
     ]);
+    setSiswaRows([{ nama: '', kelas: '' }]);
+    setPplRows([{ nama: '', nim: '' }]);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -564,6 +702,34 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         .filter((r) => r.yangSalah && r.yangBenar);
       if (validIjazahRows.length === 0) {
         onToast('Isi minimal 1 baris data Yang Salah dan Yang Benar.', 'warning');
+        return;
+      }
+    }
+
+    if (isStudentListRows) {
+      const validSiswa = siswaRows
+        .map((r) => ({ nama: r.nama.trim(), kelas: r.kelas.trim() }))
+        .filter((r) => r.nama);
+      if (validSiswa.length === 0) {
+        onToast('Isi minimal 1 nama siswa pada daftar peserta.', 'warning');
+        return;
+      }
+      if (validSiswa.some((r) => !r.kelas)) {
+        onToast('Lengkapi kolom Kelas untuk setiap siswa yang diisi.', 'warning');
+        return;
+      }
+    }
+
+    if (isPplListRows) {
+      const validPpl = pplRows
+        .map((r) => ({ nama: r.nama.trim(), nim: r.nim.trim() }))
+        .filter((r) => r.nama);
+      if (validPpl.length === 0) {
+        onToast('Isi minimal 1 nama mahasiswa pada daftar mahasiswa PPL.', 'warning');
+        return;
+      }
+      if (validPpl.some((r) => !r.nim)) {
+        onToast('Lengkapi kolom NIM untuk setiap mahasiswa PPL yang diisi.', 'warning');
         return;
       }
     }
@@ -650,13 +816,33 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                   jenisKesalahan: resolvedJenisKesalahan,
                   rows: cleanIjazahRows,
                 })
-              : selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
-                ? encodeCustomFieldsMeta({
-                    nisn: customNisn,
-                    nip: customNip,
-                    pangkatGolongan: customPangkatGol,
-                  })
-                : siswaRekomendasi.trim(),
+              : isStudentListRows
+                ? siswaRows
+                    .map((r) => ({
+                      nama: r.nama.replace(/[\t\r\n]+/g, ' ').trim(),
+                      kelas: r.kelas.replace(/[\t\r\n]+/g, ' ').trim(),
+                    }))
+                    .filter((r) => r.nama)
+                    .map((r, idx) => `${idx + 1}\t${r.nama}\t${r.kelas || '-'}`)
+                    .join('\n')
+                    .slice(0, FIELD_LIMITS.siswaRekomendasi)
+                  : isPplListRows
+                    ? pplRows
+                        .map((r) => ({
+                          nama: r.nama.replace(/[\t\r\n]+/g, ' ').trim(),
+                          nim: r.nim.replace(/[\t\r\n]+/g, ' ').trim(),
+                        }))
+                        .filter((r) => r.nama)
+                        .map((r, idx) => `${idx + 1}\t${r.nama}\t${r.nim || '-'}`)
+                        .join('\n')
+                        .slice(0, FIELD_LIMITS.siswaRekomendasi)
+                    : selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
+                      ? encodeCustomFieldsMeta({
+                          nisn: customNisn,
+                          nip: customNip,
+                          pangkatGolongan: customPangkatGol,
+                        })
+                      : siswaRekomendasi.trim(),
           tglPenelitian: isSuratTugas ? tugasHariTanggal.trim().slice(0, 160) : tglPenelitian.trim(),
           lombaHariTanggal:
             jenisRaw === 'Surat Balasan Kegiatan' || isSuratTugas ? '' : lombaPreview,
@@ -708,17 +894,22 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       <div className="max-w-4xl mx-auto rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
         <div className="bg-gradient-to-br from-teal-950 via-emerald-900 to-teal-800 p-6 sm:p-8 text-white">
           <p className="text-xs font-medium text-lime-200 mb-1.5">
-            Layanan Pengajuan Surat Keluar · MAN 2 Kota Makassar
+            {fixedJenis
+              ? 'Panel Admin · MAN 2 Kota Makassar'
+              : 'Layanan Pengajuan Surat Keluar · MAN 2 Kota Makassar'}
           </p>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Formulir Permohonan Surat
+            {fixedJenis ? `Buat ${fixedJenis}` : 'Formulir Permohonan Surat'}
           </h1>
           <p className="text-xs sm:text-sm text-teal-100/85 mt-1.5">
-            Pilih jenis surat yang dibutuhkan, lengkapi data sesuai kolom, lalu kirim pengajuan.
+            {fixedJenis
+              ? 'Lengkapi data surat yang dibalas, lalu simpan agar langsung masuk ke Kelola Permintaan untuk penomoran dan cetak PDF/Word.'
+              : 'Pilih jenis surat yang dibutuhkan, lengkapi data sesuai kolom, lalu kirim pengajuan.'}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 space-y-5">
+          {!fixedJenis && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div id="req-jenis-label" className="text-xs font-bold text-emerald-950">
@@ -740,13 +931,16 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
               className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5"
             >
               {[
-                ...BUILTIN_JENIS_SURAT.map((name) => ({ value: name, label: name })),
+                ...BUILTIN_JENIS_SURAT.filter((name) => name !== 'Surat Balasan Kegiatan').map(
+                  (name) => ({ value: name, label: name })
+                ),
                 ...customTemplates.map((tpl) => ({
                   value: `CUSTOM:${tpl.id}`,
                   label: tpl.nama,
                 })),
               ].map((item) => {
                 const isSelected = jenisRaw === item.value;
+                const { Icon, boxCls } = getJenisSuratVisual(item.value);
                 return (
                   <button
                     key={item.value}
@@ -754,27 +948,48 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                     role="radio"
                     aria-checked={isSelected}
                     onClick={() => setJenisRaw(item.value)}
-                    className={`w-full min-h-[52px] px-3.5 py-2.5 rounded-xl border text-left flex items-center gap-2.5 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 ${
+                    className={`group w-full min-h-[58px] px-3.5 py-2.5 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 ${
                       isSelected
                         ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
-                        : 'bg-white border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/50 hover:text-emerald-950'
+                        : 'bg-white border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/40 hover:text-emerald-950 hover:shadow-xs'
                     }`}
                   >
-                    {isSelected ? (
-                      <CheckCircle2 className="w-4 h-4 text-lime-200 shrink-0" />
-                    ) : (
-                      <FileText className="w-4 h-4 text-emerald-600/80 shrink-0" />
-                    )}
-                    <span className="text-[13px] leading-snug font-semibold">
+                    <span
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
+                        isSelected ? 'bg-white/20 text-lime-200' : boxCls
+                      }`}
+                    >
+                      <Icon className="w-[18px] h-[18px]" />
+                    </span>
+                    <span className="text-[13px] leading-snug font-semibold flex-1 min-w-0">
                       {item.label}
                     </span>
+                    {isSelected && (
+                      <CheckCircle2 className="w-4 h-4 text-lime-200 shrink-0" />
+                    )}
                   </button>
                 );
               })}
+              {onOpenCuti && (
+                <button
+                  type="button"
+                  onClick={onOpenCuti}
+                  className="group w-full min-h-[58px] px-3.5 py-2.5 rounded-xl border border-emerald-200 bg-emerald-50/35 text-left flex items-center gap-3 text-emerald-950 hover:border-emerald-500 hover:bg-emerald-50 hover:shadow-xs transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1"
+                >
+                  <span className="w-9 h-9 rounded-lg bg-lime-200/85 text-emerald-900 flex items-center justify-center shrink-0 transition-transform group-hover:scale-105">
+                    <CalendarOff className="w-[18px] h-[18px]" />
+                  </span>
+                  <span className="text-[13px] leading-snug font-semibold flex-1 min-w-0">
+                    Pengajuan Cuti Pegawai
+                  </span>
+                  <ChevronRight className="w-4 h-4 text-emerald-600/80 group-hover:translate-x-0.5 transition-transform shrink-0" />
+                </button>
+              )}
             </div>
           </div>
+          )}
 
-          {!jenisRaw && (
+          {!jenisRaw && !fixedJenis && (
             <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <p className="text-xs text-slate-500">
                 Kolom isian akan tampil otomatis sesuai jenis surat yang Anda pilih di atas.
@@ -855,6 +1070,9 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                         </div>
                         <p className="text-[11px] text-slate-500 mt-0.5">
                           Otomatis dicetak menjadi tabel bernomor (NO, NAMA, NIP, PANGKAT/GOL).
+                        </p>
+                        <p className="text-[11px] text-amber-800 font-medium mt-0.5">
+                          Jika lebih dari 1 orang, silakan klik tombol &ldquo;+ Tambah Baris&rdquo; untuk penulisan nama selanjutnya.
                         </p>
                       </div>
                       <button
@@ -1128,7 +1346,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
               {f.namaOrtu && (
                 <div>
                   <label htmlFor="req-ortu" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Nama Orang Tua / Wali <span className="text-rose-600">*</span>
+                    {f.lblNamaOrtu} <span className="text-rose-600">*</span>
                   </label>
                   <input
                     id="req-ortu"
@@ -1137,7 +1355,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                     maxLength={FIELD_LIMITS.nama}
                     value={namaOrtu}
                     onChange={(e) => setNamaOrtu(e.target.value)}
-                    placeholder="Masukkan nama orang tua / wali"
+                    placeholder={f.placeholderNamaOrtu}
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
                   />
                 </div>
@@ -1260,10 +1478,11 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                         onChange={(e) => setJenjang(e.target.value)}
                         className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
                       >
-                        <option value="S1">S1 (Skripsi)</option>
-                        <option value="S2">S2 (Tesis)</option>
-                        <option value="S3">S3 (Disertasi)</option>
-                        <option value="D3">D3 (Tugas Akhir)</option>
+                        <option value="S1">Skripsi (S1)</option>
+                        <option value="S2">Tesis (S2)</option>
+                        <option value="S3">Disertasi (S3)</option>
+                        <option value="D3">Tugas Akhir (D3)</option>
+                        <option value="Tugas Kuliah">Tugas Kuliah</option>
                       </select>
                     </div>
                   )}
@@ -1349,7 +1568,187 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                 </div>
               )}
 
-              {f.siswaRekomendasi && (
+              {f.siswaRekomendasi && isStudentListRows && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">
+                        {f.lblSiswa} <span className="text-rose-600">*</span>
+                      </div>
+                      {f.hintSiswa && (
+                        <p className="text-[11px] text-slate-500 mt-0.5">{f.hintSiswa}</p>
+                      )}
+                      <p className="text-[11px] text-amber-800 font-medium mt-0.5">
+                        Jika lebih dari 1 orang, silakan klik tombol &ldquo;+ Tambah Baris&rdquo; untuk penulisan nama selanjutnya.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addSiswaRow}
+                      disabled={siswaRows.length >= 30}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Baris
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {siswaRows.map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-emerald-800">
+                            Siswa #{idx + 1}
+                          </span>
+                          {siswaRows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removeSiswaRow(idx)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label
+                              htmlFor={`siswa-nama-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-600 mb-1"
+                            >
+                              Nama Lengkap <span className="text-rose-600">*</span>
+                            </label>
+                            <input
+                              id={`siswa-nama-${idx}`}
+                              type="text"
+                              required
+                              maxLength={120}
+                              value={row.nama}
+                              onChange={(e) => updateSiswaRow(idx, 'nama', e.target.value)}
+                              placeholder="Cth: Raditya Ananta"
+                              className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`siswa-kelas-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-600 mb-1"
+                            >
+                              Kelas <span className="text-rose-600">*</span>
+                            </label>
+                            <input
+                              id={`siswa-kelas-${idx}`}
+                              type="text"
+                              required
+                              maxLength={60}
+                              value={row.kelas}
+                              onChange={(e) => updateSiswaRow(idx, 'kelas', e.target.value)}
+                              placeholder="Cth: XI-C"
+                              className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {f.siswaRekomendasi && isPplListRows && (
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-bold text-slate-800">
+                        {f.lblSiswa} <span className="text-rose-600">*</span>
+                      </div>
+                      {f.hintSiswa && (
+                        <p className="text-[11px] text-slate-500 mt-0.5">{f.hintSiswa}</p>
+                      )}
+                      <p className="text-[11px] text-amber-800 font-medium mt-0.5">
+                        Jika lebih dari 1 orang, silakan klik tombol &ldquo;+ Tambah Baris&rdquo; untuk penulisan nama selanjutnya.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={addPplRow}
+                      disabled={pplRows.length >= 30}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Baris
+                    </button>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    {pplRows.map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-[11px] font-bold text-emerald-800">
+                            Mahasiswa #{idx + 1}
+                          </span>
+                          {pplRows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removePplRow(idx)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <label
+                              htmlFor={`ppl-nama-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-600 mb-1"
+                            >
+                              Nama Lengkap <span className="text-rose-600">*</span>
+                            </label>
+                            <input
+                              id={`ppl-nama-${idx}`}
+                              type="text"
+                              required
+                              maxLength={120}
+                              value={row.nama}
+                              onChange={(e) => updatePplRow(idx, 'nama', e.target.value)}
+                              placeholder="Cth: Ahmad Fauzan"
+                              className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`ppl-nim-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-600 mb-1"
+                            >
+                              NIM <span className="text-rose-600">*</span>
+                            </label>
+                            <input
+                              id={`ppl-nim-${idx}`}
+                              type="text"
+                              required
+                              maxLength={60}
+                              value={row.nim}
+                              onChange={(e) => updatePplRow(idx, 'nim', e.target.value)}
+                              placeholder="Cth: 25903849501"
+                              className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs font-mono"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {f.siswaRekomendasi && !isStudentListRows && !isPplListRows && (
                 <div>
                   <label htmlFor="req-daftar" className="block text-xs font-bold text-slate-700 mb-1.5">
                     {f.lblSiswa} <span className="text-rose-600">*</span>
@@ -1730,7 +2129,12 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
 
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-800">Tabel Perbaikan Data</span>
+                      <div>
+                        <span className="text-xs font-bold text-slate-800">Tabel Perbaikan Data</span>
+                        <p className="text-[11px] text-amber-800 font-medium mt-0.5">
+                          Jika lebih dari 1 data perbaikan, silakan klik tombol &ldquo;+ Tambah Baris&rdquo; untuk baris selanjutnya.
+                        </p>
+                      </div>
                       <button
                         type="button"
                         onClick={addIjazahRow}
@@ -1864,14 +2268,28 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                 </label>
                 <input
                   id="req-kontak"
-                  type="tel"
+                  type="text"
+                  inputMode="numeric"
+                  pattern="[0-9]*"
+                  autoComplete="tel-national"
                   required
                   maxLength={FIELD_LIMITS.kontak}
                   value={kontak}
-                  onChange={(e) => setKontak(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.ctrlKey || e.metaKey || e.altKey) return;
+                    if (
+                      ['Backspace', 'Delete', 'Tab', 'Escape', 'Enter', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(
+                        e.key
+                      )
+                    )
+                      return;
+                    if (!/^\d$/.test(e.key)) e.preventDefault();
+                  }}
+                  onChange={(e) => setKontak(e.target.value.replace(/\D/g, '').slice(0, FIELD_LIMITS.kontak))}
                   placeholder="Cth: 081234567890"
                   className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
                 />
+                <p className="text-[11px] text-slate-500 mt-1">Wajib angka saja (tanpa huruf atau simbol).</p>
               </div>
 
               <div className="pt-2 flex flex-col sm:flex-row gap-3">
@@ -1881,7 +2299,13 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                   className="flex-1 py-3 bg-teal-600 hover:bg-teal-700 disabled:bg-teal-400 text-white font-bold rounded-xl transition-colors flex items-center justify-center gap-2 text-sm cursor-pointer"
                 >
                   {submitting ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-                  {submitting ? 'Mengajukan...' : 'Ajukan Permohonan Surat'}
+                  {submitting
+                    ? fixedJenis
+                      ? 'Menyimpan...'
+                      : 'Mengajukan...'
+                    : fixedJenis
+                      ? 'Simpan Surat Balasan'
+                      : 'Ajukan Permohonan Surat'}
                 </button>
                 <button
                   type="button"

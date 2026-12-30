@@ -11,6 +11,7 @@ import {
   Home,
   Inbox,
   LogOut,
+  MailCheck,
   MessageCircle,
   MessageSquareWarning,
   PenTool,
@@ -52,14 +53,13 @@ const PUBLIC_TABS: SubTabItem[] = [
   { id: 'req-user', label: 'Permohonan Surat', Icon: FileSignature },
   { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', Icon: BadgeCheck },
   { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', Icon: Award },
-  { id: 'cuti', label: 'Pengajuan Cuti', Icon: CalendarOff },
   { id: 'mutasi-masuk', label: 'Mutasi Masuk', Icon: ArrowRightLeft },
   { id: 'dumas', label: 'Dumas (Aduan)', Icon: MessageSquareWarning },
   { id: 'tracking', label: 'Lacak Layanan', Icon: SearchCheck },
 ];
 
 const ADMIN_CONFIG_TAB_IDS: AppTab[] = ['akun', 'template', 'ttd', 'profil'];
-const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'cuti-admin', 'dumas-admin'];
+const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'balasan-admin', 'cuti-admin', 'dumas-admin'];
 const PUBLIC_TAB_IDS: AppTab[] = [
   'home',
   'user',
@@ -109,6 +109,7 @@ export function TopHeader({
   const adminManageTabs: SubTabItem[] = [
     { id: 'admin', label: 'Kotak Masuk', Icon: Inbox, badge: badgeIncoming },
     { id: 'req-admin', label: 'Kelola Permintaan', Icon: ClipboardList, badge: badgeRequests },
+    { id: 'balasan-admin', label: 'Balasan Kegiatan', Icon: MailCheck },
     { id: 'cuti-admin', label: 'Pengajuan Cuti', Icon: CalendarOff, badge: badgeCuti },
   ];
 

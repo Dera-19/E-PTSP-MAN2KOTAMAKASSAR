@@ -5,6 +5,7 @@ import {
   FileSpreadsheet,
   FileText,
   ImageIcon,
+  MailPlus,
   MapPin,
   MessageCircle,
   Paperclip,
@@ -50,6 +51,7 @@ interface Props {
   onOpenArsip: () => void;
   onExportCSV: () => void;
   onExportListPDF: () => void;
+  onCreateBalasan?: () => void;
 }
 
 export function AdminRequestsView({
@@ -69,6 +71,7 @@ export function AdminRequestsView({
   onOpenArsip,
   onExportCSV,
   onExportListPDF,
+  onCreateBalasan,
 }: Props) {
   const [search, setSearch] = useState('');
   const [drafts, setDrafts] = useState<Record<string, { noUrut: string; kode: string }>>({});
@@ -152,6 +155,16 @@ export function AdminRequestsView({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            {onCreateBalasan && (
+              <button
+                type="button"
+                onClick={onCreateBalasan}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white rounded-xl text-xs font-semibold cursor-pointer shadow-xs"
+              >
+                <MailPlus className="w-3.5 h-3.5" />
+                Buat Surat Balasan
+              </button>
+            )}
             <button
               type="button"
               onClick={onExportCSV}

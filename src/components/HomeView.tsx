@@ -5,7 +5,6 @@ import {
   ArrowUpRight,
   Award,
   BadgeCheck,
-  CalendarOff,
   Copy,
   FileSignature,
   MessageCircle,
@@ -22,7 +21,7 @@ interface Props {
   onCopyPhone: (phone: string, label: string) => void;
 }
 
-type ServiceFilter = 'all' | 'surat' | 'akademik' | 'kepegawaian' | 'pengaduan';
+type ServiceFilter = 'all' | 'surat' | 'akademik' | 'pengaduan';
 
 interface ServiceCardItem {
   id: AppTab;
@@ -52,7 +51,7 @@ const SERVICES: ServiceCardItem[] = [
     title: 'Ajukan Surat',
     tag: 'surat-keluar',
     description:
-      'Ajukan surat keterangan aktif, lulus, penelitian, PPL, rekomendasi, izin lomba, atau balasan kegiatan.',
+      'Ajukan surat keterangan aktif, lulus, penelitian, PPL, rekomendasi, izin lomba, atau pengajuan cuti pegawai.',
     footerLabel: 'Buka formulir',
     categories: ['surat'],
     Icon: FileSignature,
@@ -79,17 +78,6 @@ const SERVICES: ServiceCardItem[] = [
     categories: ['akademik'],
     Icon: Award,
     iconBoxCls: 'bg-emerald-800 text-lime-200',
-  },
-  {
-    id: 'cuti',
-    title: 'Layanan Pengajuan Cuti',
-    tag: 'kepegawaian',
-    description:
-      'Formulir pengajuan cuti pegawai PNS sesuai format resmi dengan penerbitan dokumen PDF otomatis.',
-    footerLabel: 'Buka formulir',
-    categories: ['kepegawaian'],
-    Icon: CalendarOff,
-    iconBoxCls: 'bg-lime-300 text-emerald-950',
   },
   {
     id: 'mutasi-masuk',
@@ -119,7 +107,6 @@ const FILTERS: Array<{ id: ServiceFilter; label: string }> = [
   { id: 'all', label: 'Semua' },
   { id: 'surat', label: 'Surat & Proposal' },
   { id: 'akademik', label: 'Akademik & Alumni' },
-  { id: 'kepegawaian', label: 'Kepegawaian' },
   { id: 'pengaduan', label: 'Pengaduan' },
 ];
 
