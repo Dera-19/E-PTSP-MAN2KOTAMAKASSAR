@@ -40,6 +40,7 @@ import { db, handleFirestoreError } from './firebase';
 import {
   computeNextTrackingStages,
   emailToStaffId,
+  formatJenisDisplay,
   formatJenisLower,
   formatSequentialRegCode,
   getDailyCounterDocId,
@@ -673,7 +674,7 @@ export async function createLetterRequest(
       kodeReg,
       waPhone: req.kontak,
       kategori: isLegalisasi ? 'LEGALISIR' : 'KELUAR',
-      jenis: isLegalisasi ? 'Legalisasi Ijazah / Rapor' : req.jenis,
+      jenis: isLegalisasi ? formatJenisDisplay(req.jenis) : req.jenis,
       nama: req.nama,
       tujuan: 'Admin TU',
       status: initialReqStatus,
@@ -1081,6 +1082,7 @@ export async function syncTrackingStatus(params: {
   const legMeta =
     params.kategori === 'LEGALISIR'
       ? parseLegalisasiMeta({
+          jenis: params.jenis,
           jumlahRangkap: params.jumlahRangkap,
           mekanismePengambilan: params.mekanismePengambilan,
         })

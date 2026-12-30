@@ -209,7 +209,7 @@ export function ProfileView({ session, profile, loading = false, onSaveProfile }
                 maxLength={FIELD_LIMITS.jabatan}
                 value={form.jabatan}
                 onChange={(e) => handleChange('jabatan', e.target.value)}
-                placeholder="Cth: Staf Tata Usaha / Wakil Kepala Madrasah"
+                placeholder="Cth: Staf Tata Usaha / Wakamad"
                 className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
               />
             </div>

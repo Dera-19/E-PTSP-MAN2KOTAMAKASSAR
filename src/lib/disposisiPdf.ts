@@ -9,7 +9,7 @@ export type DisposisiSifatSurat = 'Rahasia' | 'Segera' | 'Penting' | 'Biasa';
 
 export const DISPOSISI_KEPADA_LIST = [
   'Kepala Tata Usaha',
-  'Waka Kurikulum',
+  'Waka Akademik',
   'Waka Kesiswaan',
   'Waka Sarpras',
   'Waka Humas',
@@ -56,7 +56,7 @@ function matchKepadaFromText(text: string): string[] {
   const s = String(text || '').toLowerCase();
   const matched: string[] = [];
   if (s.includes('ktu') || s.includes('tata usaha')) matched.push('Kepala Tata Usaha');
-  if (s.includes('kurikulum')) matched.push('Waka Kurikulum');
+  if (s.includes('kurikulum') || s.includes('akademik')) matched.push('Waka Akademik');
   if (s.includes('kesiswaan')) matched.push('Waka Kesiswaan');
   if (s.includes('sarpras')) matched.push('Waka Sarpras');
   if (s.includes('humas')) matched.push('Waka Humas');

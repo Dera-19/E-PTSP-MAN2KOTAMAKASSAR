@@ -936,7 +936,7 @@ function EptspApp() {
       );
     } else if (aksi === 'DISPOSISI') {
       if (!canDispose) {
-        addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, dan Wakil Kepala Madrasah yang dapat mendisposisikan surat.', 'error');
+        addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, dan Wakamad yang dapat mendisposisikan surat.', 'error');
         return;
       }
       if (!isLetterReadyForPejabatDisposition(letter)) {
@@ -1023,7 +1023,7 @@ function EptspApp() {
       );
     } else if (aksi === 'ACC') {
       if (!canDispose) {
-        addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, dan Wakil Kepala Madrasah yang dapat memberikan ACC.', 'error');
+        addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, dan Wakamad yang dapat memberikan ACC.', 'error');
         return;
       }
       if (!isLetterReadyForPejabatDisposition(letter)) {
@@ -1049,7 +1049,7 @@ function EptspApp() {
       );
     } else if (aksi === 'TOLAK') {
       if (!isAdmin && !canDispose) {
-        addToast('Hanya Admin PTSP, Kepala Madrasah, Kepala Tata Usaha, dan Wakil Kepala Madrasah yang dapat menolak surat.', 'error');
+        addToast('Hanya Admin PTSP, Kepala Madrasah, Kepala Tata Usaha, dan Wakamad yang dapat menolak surat.', 'error');
         return;
       }
       if (!isAdmin && !isLetterReadyForPejabatDisposition(letter)) {
@@ -1152,7 +1152,7 @@ function EptspApp() {
     }
   ) => {
     if (!canForwardWa || !session) {
-      addToast('Hanya Admin PTSP, Wakil Kepala Madrasah, atau Kepala Tata Usaha yang dapat mengirim WA dokumen.', 'error');
+      addToast('Hanya Admin PTSP, Wakamad, atau Kepala Tata Usaha yang dapat mengirim WA dokumen.', 'error');
       return;
     }
     const latestDisp =
@@ -1225,7 +1225,7 @@ function EptspApp() {
     opts: LembarDisposisiOptions
   ) => {
     if (!session || !canSaveLembarDisposisi) {
-      addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, atau Wakil Kepala Madrasah yang dapat menyimpan lembar disposisi.', 'error');
+      addToast('Hanya Kepala Madrasah, Kepala Tata Usaha, atau Wakamad yang dapat menyimpan lembar disposisi.', 'error');
       return;
     }
     const nowTs = Date.now();
@@ -1827,8 +1827,10 @@ function EptspApp() {
             />
           )}
 
-          {activeTab === 'legalisir' && (
+          {(activeTab === 'legalisir' || activeTab === 'legalisir-akreditasi') && (
             <LegalisirFormView
+              key={activeTab}
+              initialJenis={activeTab === 'legalisir-akreditasi' ? 'AKREDITASI' : ''}
               onBack={() => navigate('home')}
               onToast={addToast}
               onSuccess={(title, kode, wa, subtitle) =>
@@ -2076,7 +2078,7 @@ function EptspApp() {
       </div>
 
       {/* Floating WhatsApp Widget (public pages) */}
-      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'cuti', 'mutasi-masuk', 'dumas', 'tracking', 'login'].includes(activeTab) && (
+      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas', 'tracking', 'login'].includes(activeTab) && (
         <FloatingWhatsApp onCopyPhone={handleCopyText} />
       )}
 

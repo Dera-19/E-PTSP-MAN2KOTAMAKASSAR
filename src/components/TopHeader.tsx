@@ -1,5 +1,6 @@
 import {
   ArrowRightLeft,
+  Award,
   BadgeCheck,
   Bell,
   BellOff,
@@ -50,6 +51,7 @@ const PUBLIC_TABS: SubTabItem[] = [
   { id: 'user', label: 'Pengiriman Surat/Proposal', Icon: Send },
   { id: 'req-user', label: 'Permohonan Surat', Icon: FileSignature },
   { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', Icon: BadgeCheck },
+  { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', Icon: Award },
   { id: 'cuti', label: 'Pengajuan Cuti', Icon: CalendarOff },
   { id: 'mutasi-masuk', label: 'Mutasi Masuk', Icon: ArrowRightLeft },
   { id: 'dumas', label: 'Dumas (Aduan)', Icon: MessageSquareWarning },
@@ -63,6 +65,7 @@ const PUBLIC_TAB_IDS: AppTab[] = [
   'user',
   'req-user',
   'legalisir',
+  'legalisir-akreditasi',
   'cuti',
   'mutasi-masuk',
   'dumas',
@@ -147,6 +150,8 @@ export function TopHeader({
         return 'Permohonan Surat';
       case 'legalisir':
         return 'Legalisasi Ijazah / Rapor';
+      case 'legalisir-akreditasi':
+        return 'Legalisasi Sertifikat Akreditasi Madrasah';
       case 'cuti':
         return 'Pengajuan Cuti Pegawai';
       case 'mutasi-masuk':
@@ -215,9 +220,9 @@ export function TopHeader({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onSelectTab('user')}
+                  onClick={() => onSelectTab('home')}
                   className={topNavBtnCls(
-                    ['user', 'req-user', 'legalisir', 'cuti', 'mutasi-masuk'].includes(activeTab)
+                    ['user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas'].includes(activeTab)
                   )}
                 >
                   Layanan

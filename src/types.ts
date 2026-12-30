@@ -12,6 +12,7 @@ export type AppTab =
   | 'user'
   | 'req-user'
   | 'legalisir'
+  | 'legalisir-akreditasi'
   | 'mutasi-masuk'
   | 'cuti'
   | 'dumas'
@@ -456,6 +457,8 @@ export const LEGALISASI_MEKANISME_OPTIONS = [
   'Dikirimkan ke Alamat (Kurir / Ekspedisi)',
 ] as const;
 
+export const LEGALISASI_AKREDITASI_LABEL = 'Legalisasi Sertifikat Akreditasi Madrasah';
+
 export const MUTASI_MASUK_KATEGORI = 'Mutasi Masuk';
 
 export const KELAS_TUJUAN_MUTASI_OPTIONS = ['Kelas X', 'Kelas XI', 'Kelas XII'] as const;
@@ -621,15 +624,33 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Izin Mengikuti Lomba atau Kegiatan',
   'Surat Izin Keluar Madrasah',
   'Surat Balasan Kegiatan',
+  'Surat Tugas Guru/Pegawai',
 ] as const;
+
+export const SURAT_TUGAS_JENIS_LABEL = 'Surat Tugas Guru/Pegawai';
+
+export interface SuratTugasPegawaiRow {
+  nama: string;
+  nip: string;
+  pangkatGol: string;
+}
+
+export interface SuratTugasMeta {
+  menimbang: string;
+  dasar: string;
+  pegawai: SuratTugasPegawaiRow[];
+  hariTanggal: string;
+  waktu: string;
+  tempat: string;
+}
 
 export const DEFAULT_TUJUAN_DISPOSISI = [
   'Kepala Madrasah',
   'Kepala Tata Usaha',
-  'Wakil Kepala Madrasah Humas',
-  'Wakil Kepala Madrasah Kesiswaan',
-  'Wakil Kepala Madrasah Sarpras',
-  'Wakil Kepala Madrasah Kurikulum',
+  'Wakamad Humas',
+  'Wakamad Kesiswaan',
+  'Wakamad Sarpras',
+  'Wakamad Bidang Akademik',
 ] as const;
 
 export const PEMBINA_ORGANISASI_SUGGESTIONS = [

@@ -87,7 +87,7 @@ export function PejabatView({
           {isWakaOrKtu
             ? 'Pilih tindak lanjut untuk setiap surat masuk: Disposisi / Teruskan, Kirim WA Langsung, atau tandai Sudah Diinfokan / Selesai.'
             : canDispose
-              ? 'Surat masuk yang diteruskan Admin ke akun Anda. Disposisikan surat kepada Wakil Kepala Madrasah (Humas/Kesiswaan/Kurikulum/Sarpras) atau Kepala Tata Usaha (KTU) disertai catatan instruksi.'
+              ? 'Surat masuk yang diteruskan Admin ke akun Anda. Disposisikan surat kepada Wakamad (Humas/Kesiswaan/Akademik/Sarpras) atau Kepala Tata Usaha (KTU) disertai catatan instruksi.'
               : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya. Anda juga dapat meneruskan surat kepada pejabat lain.'}
         </p>
       </div>
@@ -97,7 +97,7 @@ export function PejabatView({
           <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Akun ini dapat melihat riwayat dan <strong>meneruskan surat</strong>. Pengisian Lembar Disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong>, <strong>Kepala Tata Usaha</strong>, dan <strong>Wakil Kepala Madrasah</strong>.
+              Akun ini dapat melihat riwayat dan <strong>meneruskan surat</strong>. Pengisian Lembar Disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong>, <strong>Kepala Tata Usaha</strong>, dan <strong>Wakamad</strong>.
             </span>
           </div>
         )}

@@ -1,10 +1,12 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, FileText, Loader2, Paperclip, Send } from 'lucide-react';
+import { CheckCircle2, FileText, Loader2, Paperclip, Plus, Send, Trash2 } from 'lucide-react';
 import {
   BUILTIN_JENIS_SURAT,
   CustomTemplate,
   FIELD_LIMITS,
   MAX_UPLOAD_BYTES,
+  SURAT_TUGAS_JENIS_LABEL,
+  SuratTugasPegawaiRow,
 } from '../types';
 import { createLetterRequest } from '../lib/dataService';
 import { readFileAsDataURL } from '../lib/documentExport';
@@ -13,6 +15,7 @@ import {
   composeTtl,
   detectTemplateFields,
   encodeCustomFieldsMeta,
+  encodeSuratTugasMeta,
   getDefaultKodeForJenis,
   getKodeBulanTahunSekarang,
   getTanggalHariIniIndo,
@@ -72,6 +75,46 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
   const [fileError, setFileError] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const [tugasMenimbang, setTugasMenimbang] = useState('');
+  const [tugasDasar, setTugasDasar] = useState('');
+  const [tugasPegawai, setTugasPegawai] = useState<SuratTugasPegawaiRow[]>([
+    { nama: '', nip: '', pangkatGol: '' },
+  ]);
+  const [tugasTglMulai, setTugasTglMulai] = useState('');
+  const [tugasTglSelesai, setTugasTglSelesai] = useState('');
+  const [tugasHariTanggal, setTugasHariTanggal] = useState('');
+  const [tugasWaktu, setTugasWaktu] = useState('');
+  const [tugasTempat, setTugasTempat] = useState('');
+
+  const isSuratTugas = jenisRaw === SURAT_TUGAS_JENIS_LABEL;
+
+  const updateTugasDateRange = (tm: string, ts: string) => {
+    setTugasTglMulai(tm);
+    setTugasTglSelesai(ts);
+    const composed = composeHariTanggalRange(tm, 'AUTO', ts, 'AUTO');
+    if (composed) setTugasHariTanggal(composed);
+  };
+
+  const updateTugasPegawaiRow = (
+    idx: number,
+    field: keyof SuratTugasPegawaiRow,
+    val: string
+  ) => {
+    setTugasPegawai((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row))
+    );
+  };
+
+  const addTugasPegawaiRow = () => {
+    setTugasPegawai((prev) =>
+      prev.length >= 20 ? prev : [...prev, { nama: '', nip: '', pangkatGol: '' }]
+    );
+  };
+
+  const removeTugasPegawaiRow = (idx: number) => {
+    setTugasPegawai((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
 
   const selectedCustomTpl = useMemo(() => {
     if (!jenisRaw.startsWith('CUSTOM:')) return null;
@@ -314,6 +357,10 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.reqAlamat = false;
         cfg.bukti = false;
         break;
+      case SURAT_TUGAS_JENIS_LABEL:
+        cfg.identitas = false;
+        cfg.bukti = false;
+        break;
       default:
         cfg.kelas = true;
         cfg.keperluan = true;
@@ -381,6 +428,14 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
     setKontak('');
     setBuktiFile(null);
     setFileError('');
+    setTugasMenimbang('');
+    setTugasDasar('');
+    setTugasPegawai([{ nama: '', nip: '', pangkatGol: '' }]);
+    setTugasTglMulai('');
+    setTugasTglSelesai('');
+    setTugasHariTanggal('');
+    setTugasWaktu('');
+    setTugasTempat('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -390,8 +445,38 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       onToast('Silakan pilih jenis surat terlebih dahulu.', 'warning');
       return;
     }
-    if (!nama.trim() || !kontak.trim()) {
+
+    if (isSuratTugas) {
+      const validPegawai = tugasPegawai
+        .map((r) => ({
+          nama: r.nama.trim(),
+          nip: r.nip.trim(),
+          pangkatGol: r.pangkatGol.trim(),
+        }))
+        .filter((r) => r.nama);
+      if (!tugasMenimbang.trim()) {
+        onToast('Kolom Menimbang wajib diisi.', 'warning');
+        return;
+      }
+      if (!tugasDasar.trim()) {
+        onToast('Kolom Dasar wajib diisi.', 'warning');
+        return;
+      }
+      if (validPegawai.length === 0) {
+        onToast('Isi minimal 1 nama guru atau pegawai yang ditugaskan.', 'warning');
+        return;
+      }
+      if (!tugasHariTanggal.trim() || !tugasWaktu.trim() || !tugasTempat.trim()) {
+        onToast('Hari/tanggal, waktu, dan tempat pelaksanaan wajib diisi.', 'warning');
+        return;
+      }
+    } else if (!nama.trim()) {
       onToast('Nama lengkap dan nomor WhatsApp pemohon wajib diisi.', 'warning');
+      return;
+    }
+
+    if (!kontak.trim()) {
+      onToast('Nomor WhatsApp pemohon wajib diisi.', 'warning');
       return;
     }
     if (kontak.trim().length < 6) {
@@ -415,53 +500,75 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       const tglNow = getTanggalHariIniIndo(now);
       const id = `RQ-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 
+      const cleanPegawai = tugasPegawai
+        .map((r) => ({
+          nama: r.nama.trim(),
+          nip: r.nip.trim(),
+          pangkatGol: r.pangkatGol.trim(),
+        }))
+        .filter((r) => r.nama);
+
       const kodeReg = await createLetterRequest(
         {
           id,
           kodeReg: '',
           noUrut: '001',
-        kodeKlasifikasi: getDefaultKodeForJenis(jenisLabel, selectedCustomTpl),
-        bulanTahun: getKodeBulanTahunSekarang(now),
-        jenis: jenisLabel,
-        customTemplateId: selectedCustomTpl?.id || '',
-        nama: nama.trim(),
-        identitas: (identitas.trim() || customNisn.trim() || customNip.trim()),
-        namaOrtu: namaOrtu.trim(),
-        kelas: kelas.trim(),
-        tahunAjaran: tahunAjaran.trim() || '2025/2026',
-        ttl: composeTtl(tempatLahir, tanggalLahir),
-        instansi: instansi.trim(),
-        jenjang,
-        jenisPpl,
-        prodi: prodi.trim(),
-        noKemenag: noKemenag.trim(),
-        tglKemenag: tglKemenag.trim(),
-        siswaRekomendasi:
-          selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
-            ? encodeCustomFieldsMeta({
-                nisn: customNisn,
-                nip: customNip,
-                pangkatGolongan: customPangkatGol,
+          kodeKlasifikasi: getDefaultKodeForJenis(jenisLabel, selectedCustomTpl),
+          bulanTahun: getKodeBulanTahunSekarang(now),
+          jenis: jenisLabel,
+          customTemplateId: selectedCustomTpl?.id || '',
+          nama: isSuratTugas ? cleanPegawai[0].nama.slice(0, FIELD_LIMITS.nama) : nama.trim(),
+          identitas: isSuratTugas
+            ? cleanPegawai[0].nip.slice(0, FIELD_LIMITS.identitas)
+            : identitas.trim() || customNisn.trim() || customNip.trim(),
+          namaOrtu: isSuratTugas ? '' : namaOrtu.trim(),
+          kelas: isSuratTugas ? '' : kelas.trim(),
+          tahunAjaran: tahunAjaran.trim() || '2025/2026',
+          ttl: isSuratTugas ? '' : composeTtl(tempatLahir, tanggalLahir),
+          instansi: isSuratTugas ? 'MAN 2 Kota Makassar' : instansi.trim(),
+          jenjang,
+          jenisPpl,
+          prodi: isSuratTugas ? '' : prodi.trim(),
+          noKemenag: isSuratTugas ? '' : noKemenag.trim(),
+          tglKemenag: isSuratTugas ? '' : tglKemenag.trim(),
+          siswaRekomendasi: isSuratTugas
+            ? encodeSuratTugasMeta({
+                dasar: tugasDasar.trim(),
+                pegawai: cleanPegawai,
+                hariTanggal: tugasHariTanggal.trim(),
+                waktu: tugasWaktu.trim(),
+                tempat: tugasTempat.trim(),
               })
-            : siswaRekomendasi.trim(),
-        tglPenelitian: tglPenelitian.trim(),
-        lombaHariTanggal: jenisRaw === 'Surat Balasan Kegiatan' ? '' : lombaPreview,
-        lombaJamMulai: lombaJamMulai.trim(),
-        lombaJamSelesai: lombaJamSelesai.trim(),
-        izinHariTanggal: izinPreview,
-        jamKeluar: jamKeluar.trim(),
-        jamKembali: jamKembali.trim(),
-        alamat: alamat.trim(),
-        keperluan: keperluan.trim(),
-        kontak: kontak.trim(),
-        buktiName,
-        buktiType,
-        buktiData,
-        tanggalPengajuan: tglNow,
-        tanggalCetak: tglNow,
-        timestamp: now.getTime(),
-        status: 'Menunggu Diproses',
-      }, { serviceCode: 'SRT', date: now });
+            : selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
+              ? encodeCustomFieldsMeta({
+                  nisn: customNisn,
+                  nip: customNip,
+                  pangkatGolongan: customPangkatGol,
+                })
+              : siswaRekomendasi.trim(),
+          tglPenelitian: isSuratTugas ? tugasHariTanggal.trim().slice(0, 160) : tglPenelitian.trim(),
+          lombaHariTanggal:
+            jenisRaw === 'Surat Balasan Kegiatan' || isSuratTugas ? '' : lombaPreview,
+          lombaJamMulai: isSuratTugas ? tugasWaktu.trim().slice(0, 40) : lombaJamMulai.trim(),
+          lombaJamSelesai: isSuratTugas ? '' : lombaJamSelesai.trim(),
+          izinHariTanggal: isSuratTugas ? '' : izinPreview,
+          jamKeluar: isSuratTugas ? '' : jamKeluar.trim(),
+          jamKembali: isSuratTugas ? '' : jamKembali.trim(),
+          alamat: isSuratTugas ? tugasTempat.trim().slice(0, FIELD_LIMITS.alamat) : alamat.trim(),
+          keperluan: isSuratTugas
+            ? tugasMenimbang.trim().slice(0, FIELD_LIMITS.keperluan)
+            : keperluan.trim(),
+          kontak: kontak.trim(),
+          buktiName,
+          buktiType,
+          buktiData,
+          tanggalPengajuan: tglNow,
+          tanggalCetak: tglNow,
+          timestamp: now.getTime(),
+          status: 'Menunggu Diproses',
+        },
+        { serviceCode: 'SRT', date: now }
+      );
 
       const savedWa = kontak.trim();
       resetForm();
@@ -572,6 +679,242 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                   Anda hanya perlu mengisi data identitas di bawah ini. Seluruh isi dan format surat lainnya mengikuti template resmi <strong>{selectedCustomTpl.nama}</strong>.
                 </div>
               )}
+
+              {isSuratTugas && (
+                <div className="space-y-5">
+                  <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-900 leading-relaxed">
+                    Lengkapi kolom isian di bawah ini sesuai bagian teks merah pada format <strong>Surat Tugas</strong>. Hasil PDF dan Word akan dicetak rapi dengan teks hitam resmi berkop MAN 2 Kota Makassar.
+                  </div>
+
+                  <div>
+                    <label htmlFor="tugas-menimbang" className="block text-xs font-bold text-slate-700 mb-1">
+                      Menimbang <span className="text-rose-600">*</span>
+                    </label>
+                    <p className="text-[11px] text-slate-500 leading-relaxed mb-1.5">
+                      Cth: Menindaklanjuti Surat Keputusan Wali Kota Makassar Nomor ..., tentang ..., maka perlu menugaskan Guru/Pegawai pada kegiatan tersebut
+                    </p>
+                    <textarea
+                      id="tugas-menimbang"
+                      rows={3}
+                      required
+                      maxLength={FIELD_LIMITS.keperluan}
+                      value={tugasMenimbang}
+                      onChange={(e) => setTugasMenimbang(e.target.value)}
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm leading-relaxed"
+                    />
+                    <div className="flex justify-end mt-1">
+                      <span className="text-[11px] text-slate-400 font-mono tabular-nums">
+                        {tugasMenimbang.length}/{FIELD_LIMITS.keperluan}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label htmlFor="tugas-dasar" className="block text-xs font-bold text-slate-700 mb-1">
+                      Dasar <span className="text-rose-600">*</span>
+                    </label>
+                    <p className="text-[11px] text-slate-500 leading-relaxed mb-1.5">
+                      Cth: Surat Kementerian Agama Kota Makassar, Nomor: B-..., perihal: Undangan ...
+                    </p>
+                    <textarea
+                      id="tugas-dasar"
+                      rows={3}
+                      required
+                      maxLength={1200}
+                      value={tugasDasar}
+                      onChange={(e) => setTugasDasar(e.target.value)}
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm leading-relaxed"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Akhiran <span className="font-medium text-slate-700">&ldquo;, maka dengan ini :&rdquo;</span> ditambahkan otomatis pada hasil surat.
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-slate-800">
+                          Kepada — Daftar Guru / Pegawai yang Ditugaskan <span className="text-rose-600">*</span>
+                        </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          Otomatis dicetak menjadi tabel bernomor (NO, NAMA, NIP, PANGKAT/GOL).
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={addTugasPegawaiRow}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Tambah Baris
+                      </button>
+                    </div>
+
+                    <div className="space-y-2.5">
+                      {tugasPegawai.map((row, idx) => (
+                        <div
+                          key={idx}
+                          className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2.5"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-emerald-800">
+                              Pegawai / Guru #{idx + 1}
+                            </span>
+                            {tugasPegawai.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => removeTugasPegawaiRow(idx)}
+                                className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                                Hapus
+                              </button>
+                            )}
+                          </div>
+                          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                              <label
+                                htmlFor={`tugas-nama-${idx}`}
+                                className="block text-[11px] font-semibold text-slate-600 mb-1"
+                              >
+                                Nama Lengkap &amp; Gelar <span className="text-rose-600">*</span>
+                              </label>
+                              <input
+                                id={`tugas-nama-${idx}`}
+                                type="text"
+                                required
+                                maxLength={120}
+                                value={row.nama}
+                                onChange={(e) => updateTugasPegawaiRow(idx, 'nama', e.target.value)}
+                                placeholder="Cth: Hj. Kamariah Rahman, S.Pd., M.Pd."
+                                className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`tugas-nip-${idx}`}
+                                className="block text-[11px] font-semibold text-slate-600 mb-1"
+                              >
+                                NIP
+                              </label>
+                              <input
+                                id={`tugas-nip-${idx}`}
+                                type="text"
+                                maxLength={40}
+                                value={row.nip}
+                                onChange={(e) => updateTugasPegawaiRow(idx, 'nip', e.target.value)}
+                                placeholder="Cth: 197401012007012047"
+                                className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs font-mono"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor={`tugas-gol-${idx}`}
+                                className="block text-[11px] font-semibold text-slate-600 mb-1"
+                              >
+                                Pangkat / Gol
+                              </label>
+                              <input
+                                id={`tugas-gol-${idx}`}
+                                type="text"
+                                maxLength={80}
+                                value={row.pangkatGol}
+                                onChange={(e) => updateTugasPegawaiRow(idx, 'pangkatGol', e.target.value)}
+                                placeholder="Cth: Pembina/IV/a"
+                                className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                              />
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="p-4 rounded-2xl border border-slate-200 bg-slate-50/50 space-y-3.5">
+                    <div className="text-xs font-bold text-slate-800">
+                      Untuk — Jadwal &amp; Tempat Pelaksanaan Kegiatan
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="tugas-tgl-mulai" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Pilih Tanggal Mulai (Otomatis Hari)
+                        </label>
+                        <input
+                          id="tugas-tgl-mulai"
+                          type="date"
+                          value={tugasTglMulai}
+                          onChange={(e) => updateTugasDateRange(e.target.value, tugasTglSelesai)}
+                          className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="tugas-tgl-selesai" className="block text-[11px] font-semibold text-slate-600 mb-1">
+                          Tanggal Selesai (Opsional, bila &gt; 1 hari)
+                        </label>
+                        <input
+                          id="tugas-tgl-selesai"
+                          type="date"
+                          value={tugasTglSelesai}
+                          onChange={(e) => updateTugasDateRange(tugasTglMulai, e.target.value)}
+                          className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label htmlFor="tugas-hari-tgl" className="block text-xs font-bold text-slate-700 mb-1">
+                        Hari, Tanggal (Tercetak di Surat) <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        id="tugas-hari-tgl"
+                        type="text"
+                        required
+                        maxLength={160}
+                        value={tugasHariTanggal}
+                        onChange={(e) => setTugasHariTanggal(e.target.value)}
+                        placeholder="Cth: Selasa, 29 Desember 2026"
+                        className="w-full px-3.5 py-2.5 bg-white field-input rounded-xl text-sm"
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label htmlFor="tugas-waktu" className="block text-xs font-bold text-slate-700 mb-1">
+                          Waktu <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="tugas-waktu"
+                          type="text"
+                          required
+                          maxLength={120}
+                          value={tugasWaktu}
+                          onChange={(e) => setTugasWaktu(e.target.value)}
+                          placeholder="Cth: Pukul 08.00 WITA s.d. Selesai"
+                          className="w-full px-3.5 py-2.5 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="tugas-tempat" className="block text-xs font-bold text-slate-700 mb-1">
+                          Tempat <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="tugas-tempat"
+                          type="text"
+                          required
+                          maxLength={300}
+                          value={tugasTempat}
+                          onChange={(e) => setTugasTempat(e.target.value)}
+                          placeholder="Cth: Pondok Pesantren Puteri Ummul Mukminin"
+                          className="w-full px-3.5 py-2.5 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!isSuratTugas && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className={f.identitas ? '' : 'sm:col-span-2'}>
                   <label htmlFor="req-nama" className="block text-xs font-bold text-slate-700 mb-1.5">
@@ -606,6 +949,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                   </div>
                 )}
               </div>
+              )}
 
               {(f.nisn || f.nip) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

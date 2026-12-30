@@ -640,7 +640,7 @@ export function TrackingView({
                           {isLegalisir ? 'LEGALISASI DOKUMEN' : getKategoriLabel(item.kategori)}
                         </div>
                         <h2 className="text-lg font-extrabold text-slate-900 mt-0.5">
-                          {isLegalisir ? 'Legalisasi Ijazah / Rapor' : formatJenisDisplay(item.jenis)}
+                          {formatJenisDisplay(item.jenis)}
                         </h2>
                         <p className="text-xs text-slate-600 mt-0.5">
                           Pemohon: <strong className="text-slate-800">{item.namaInitial}</strong> · Diajukan {item.tanggalPengajuan}
@@ -770,7 +770,7 @@ export function TrackingView({
                                           setLightboxProof({
                                             imageData: item.buktiKirimData || '',
                                             nomorResi: item.nomorResi,
-                                            title: `Bukti Pengiriman · Legalisasi Ijazah / Rapor`,
+                                            title: `Bukti Pengiriman · ${formatJenisDisplay(item.jenis)}`,
                                           })
                                         }
                                         className="group inline-flex flex-col sm:flex-row sm:items-center gap-3 p-2 rounded-xl bg-white border border-emerald-200 hover:border-emerald-400 shadow-xs transition-colors text-left cursor-pointer"

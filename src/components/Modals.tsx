@@ -673,7 +673,7 @@ export function TindakLanjutModal({
           {aksi === 'TERUSKAN' && (
             <div className="p-3 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-900 leading-relaxed">
               {isAdmin
-                ? 'Admin PTSP hanya meneruskan surat kepada penerima terpilih (Kepala Madrasah, Kepala Tata Usaha, atau Wakil Kepala Madrasah) untuk didisposisikan.'
+                ? 'Admin PTSP hanya meneruskan surat kepada penerima terpilih (Kepala Madrasah, Kepala Tata Usaha, atau Wakamad) untuk didisposisikan.'
                 : 'Surat akan diteruskan kepada penerima terpilih untuk ditindaklanjuti atau didisposisikan.'}
             </div>
           )}

@@ -8,6 +8,7 @@ import {
   buildLetterBodyContent,
   buildLombaShareUrl,
   buildPenelitianContentData,
+  buildSuratTugasContentData,
   buildTrackingKey,
   buildUnifiedLetterTimeline,
   canEditSavedLembarDisposisi,
@@ -22,6 +23,7 @@ import {
   encodeCustomFieldsMeta,
   encodeDumasMeta,
   encodeMutasiMeta,
+  encodeSuratTugasMeta,
   formatAdminForwardMessage,
   formatCompactTrackingTime,
   formatDisplayRoleOrName,
@@ -63,6 +65,7 @@ import {
   isDumasJenis,
   isKepalaMadrasahRole,
   isKurirPengambilan,
+  isLegalisasiJenis,
   isLetterReadyForPejabatDisposition,
   isLetterWaitingAdminForward,
   isMutasiMasuk,
@@ -526,9 +529,9 @@ test('disposition RBAC restricts Admin to forwarding and routes letters only to 
 
   assert.equal(getDispositionRoleLabel('Admin TU', 'admin'), 'Admin PTSP');
   assert.equal(getDispositionRoleLabel('Kepala Madrasah'), 'Kepala Madrasah');
-  assert.equal(getDispositionRoleLabel('Wakil Kepala Madrasah Humas'), 'Wakil Kepala Madrasah Humas');
-  assert.equal(getDispositionRoleLabel('Wakamad Kurikulum'), 'Wakil Kepala Madrasah');
-  assert.equal(getDispositionRoleLabel('Waka Humas'), 'Wakil Kepala Madrasah');
+  assert.equal(getDispositionRoleLabel('Wakil Kepala Madrasah Humas'), 'Wakamad Humas');
+  assert.equal(getDispositionRoleLabel('Wakamad Kurikulum'), 'Wakamad Kurikulum');
+  assert.equal(getDispositionRoleLabel('Waka Humas'), 'Wakamad');
   assert.equal(getDispositionRoleLabel('KTU'), 'Kepala Tata Usaha');
 
   const formatted = formatRiwayatDisposisiLine({
@@ -1503,4 +1506,74 @@ test('Dumas helpers detect jenis, exclude from outgoing PDF, and round-trip meta
     kejadian: 'Pelayanan loket cukup lama saat jam istirahat.',
     saran: 'Mohon disediakan informasi jam layanan yang lebih jelas.',
   });
+});
+
+test('Surat Tugas Guru/Pegawai helpers encode, parse, and format content accurately', () => {
+  assert.equal(getDefaultKodeForJenis('Surat Tugas Guru/Pegawai'), 'KP.01.2');
+  assert.equal(isDownloadableKeluarJenis('Surat Tugas Guru/Pegawai'), true);
+
+  const encoded = encodeSuratTugasMeta({
+    dasar: 'Surat Kemenag Kota Makassar Nomor B-33169/Kk.21.12/1/OT.00/12/2026',
+    pegawai: [
+      { nama: 'Hj. Kamariah Rahman, S.Pd., M.Pd.', nip: '197401012007012047', pangkatGol: 'Pembina/IV/a' },
+      { nama: 'Hj. Syamsiah, S.Pd., M.M.', nip: '197406052007102002', pangkatGol: 'Pembina/IV/a' },
+    ],
+    hariTanggal: 'Selasa, 29 Desember 2026',
+    waktu: 'Pukul 08.00 WITA s.d. Selesai',
+    tempat: 'Pondok Pesantren Puteri Ummul Mukminin',
+  });
+  assert.ok(encoded.length <= 4000);
+
+  const req = {
+    ...baseRequest,
+    jenis: 'Surat Tugas Guru/Pegawai',
+    nama: 'Hj. Kamariah Rahman, S.Pd., M.Pd.',
+    identitas: '197401012007012047',
+    keperluan: 'Menindaklanjuti SK Wali Kota Makassar Nomor 400/586 Tahun 2026',
+    siswaRekomendasi: encoded,
+    tglPenelitian: 'Selasa, 29 Desember 2026',
+    lombaJamMulai: 'Pukul 08.00 WITA s.d. Selesai',
+    alamat: 'Pondok Pesantren Puteri Ummul Mukminin',
+  };
+
+  const data = buildSuratTugasContentData(req);
+  assert.equal(data.pegawai.length, 2);
+  assert.ok(data.menimbang.endsWith(':'));
+  assert.ok(data.dasar.endsWith(', maka dengan ini :'));
+  assert.equal(data.hariTanggal, 'Selasa, 29 Desember 2026');
+  assert.equal(data.waktu, 'Pukul 08.00 WITA s.d. Selesai');
+  assert.equal(data.tempat, 'Pondok Pesantren Puteri Ummul Mukminin');
+
+  const meta = buildLetterBodyContent(req, []);
+  assert.equal(meta.judul, 'SURAT TUGAS');
+});
+
+test('Legalisasi Sertifikat Akreditasi Madrasah uses legalisasi workflow with tailored stage texts', () => {
+  const jenis = 'Legalisasi Sertifikat Akreditasi Madrasah';
+  assert.equal(isLegalisasiJenis(jenis), true);
+  assert.equal(isDownloadableKeluarJenis(jenis), false);
+
+  const pickup = parseLegalisasiMeta({
+    jenis,
+    jumlahRangkap: '3',
+    mekanismePengambilan: 'Datang ke MAN 2 Kota Makassar',
+  });
+  const kurir = parseLegalisasiMeta({
+    jenis,
+    jumlahRangkap: '10',
+    mekanismePengambilan: 'Dikirimkan ke Alamat (Kurir / Ekspedisi)',
+  });
+  assert.equal(pickup.isAkreditasi, true);
+  assert.equal(kurir.isAkreditasi, true);
+
+  for (const meta of [pickup, kurir]) {
+    for (const stage of [1, 2, 3, 4] as const) {
+      const txt = getLegalisasiStageText(stage, meta);
+      assert.ok(txt.length <= 140, `Akreditasi stage ${stage} exceeds 140 chars (${txt.length}): ${txt}`);
+      assert.equal(getTrackingStageNumber(txt, 'LEGALISIR'), stage);
+    }
+  }
+  assert.match(getLegalisasiStageText(1, pickup), /sertifikat akreditasi/i);
+  assert.match(getLegalisasiCatatanPublik(2, pickup), /sertifikat akreditasi/i);
+  assert.equal(getLegalisasiCatatanPublik(2, kurir), '');
 });

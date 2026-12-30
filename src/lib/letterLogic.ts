@@ -22,7 +22,10 @@ import {
   MUTASI_MASUK_KATEGORI,
   RiwayatDisposisiEntry,
   RiwayatEntry,
+  SURAT_TUGAS_JENIS_LABEL,
   SavedLembarDisposisi,
+  SuratTugasMeta,
+  SuratTugasPegawaiRow,
   SignatoryKey,
   StaffRole,
   STATUS_DISPOSISI_LOMBA,
@@ -166,6 +169,7 @@ export function isKurirPengambilan(mekanisme?: string): boolean {
 }
 
 export function parseLegalisasiMeta(source?: {
+  jenis?: string;
   jumlahRangkap?: string;
   mekanismePengambilan?: string;
   keperluan?: string;
@@ -174,6 +178,7 @@ export function parseLegalisasiMeta(source?: {
   jumlahRangkap: string;
   mekanismePengambilan: string;
   isKurir: boolean;
+  isAkreditasi?: boolean;
 } {
   let jumlahRaw = String(source?.jumlahRangkap || '').trim();
   let mekanismeRaw = String(source?.mekanismePengambilan || '').trim();
@@ -212,19 +217,33 @@ export function parseLegalisasiMeta(source?: {
   const mekanismePengambilan = isKurir
     ? LEGALISASI_MEKANISME_OPTIONS[1]
     : LEGALISASI_MEKANISME_OPTIONS[0];
+  const isAkreditasi = /akreditasi/i.test(String(source?.jenis || ''));
 
-  return { jumlahRangkap, mekanismePengambilan, isKurir };
+  return isAkreditasi
+    ? { jumlahRangkap, mekanismePengambilan, isKurir, isAkreditasi: true }
+    : { jumlahRangkap, mekanismePengambilan, isKurir };
 }
 
 export function getLegalisasiStageText(
   tahap: 1 | 2 | 3 | 4,
-  meta: { jumlahRangkap: string; mekanismePengambilan: string; isKurir: boolean }
+  meta: {
+    jumlahRangkap: string;
+    mekanismePengambilan: string;
+    isKurir: boolean;
+    isAkreditasi?: boolean;
+  }
 ): string {
   const jumlah = meta.jumlahRangkap || '1';
   if (tahap === 1) {
+    if (meta.isAkreditasi) {
+      return `Pemohon telah mengajukan legalisasi sertifikat akreditasi sebanyak ${jumlah} rangkap (Pengambilan: ${meta.mekanismePengambilan})`;
+    }
     return `Pemohon telah mengajukan permohonan legalisasi ijazah/rapor sebanyak ${jumlah} rangkap (Pengambilan: ${meta.mekanismePengambilan})`;
   }
   if (tahap === 2) {
+    if (meta.isAkreditasi) {
+      return `Berkas permohonan legalisasi sertifikat akreditasi sedang diverifikasi dan dibubuhi cap sebanyak ${jumlah} rangkap oleh admin PTSP`;
+    }
     return `Berkas sedang diverifikasi kesesuaiannya dengan dokumen asli dan dibubuhi cap legalisasi sebanyak ${jumlah} rangkap oleh admin PTSP`;
   }
   if (tahap === 3) {
@@ -237,11 +256,18 @@ export function getLegalisasiStageText(
 
 export function getLegalisasiCatatanPublik(
   tahap: 1 | 2 | 3 | 4,
-  meta: { jumlahRangkap: string; mekanismePengambilan: string; isKurir: boolean }
+  meta: {
+    jumlahRangkap: string;
+    mekanismePengambilan: string;
+    isKurir: boolean;
+    isAkreditasi?: boolean;
+  }
 ): string {
   const jumlah = meta.jumlahRangkap || '1';
   if (tahap === 2 && !meta.isKurir) {
-    return 'Silakan membawa ijazah/rapor asli beserta fotokopi ke loket PTSP MAN 2 Kota Makassar untuk verifikasi fisik.';
+    return meta.isAkreditasi
+      ? 'Pengambilan hasil legalisasi sertifikat akreditasi dilakukan di loket PTSP MAN 2 Kota Makassar sesuai jadwal konfirmasi petugas.'
+      : 'Silakan membawa ijazah/rapor asli beserta fotokopi ke loket PTSP MAN 2 Kota Makassar untuk verifikasi fisik.';
   }
   if (tahap === 4) {
     return meta.isKurir
@@ -631,6 +657,7 @@ export function getDefaultKodeForJenis(jenis: string, customTpl?: CustomTemplate
   if (jenis === 'Surat Keterangan Telah Melakukan PPL') return 'TL.01.1';
   if (jenis === 'Surat Rekomendasi' || jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan') return 'HM.01';
   if (jenis === 'Surat Balasan Kegiatan') return 'HM.01';
+  if (jenis === SURAT_TUGAS_JENIS_LABEL) return 'KP.01.2';
   return 'PP.00.6';
 }
 
@@ -692,25 +719,25 @@ export function getSignatoryInfo(roleKey: SignatoryKey, ttdConfig?: Partial<TtdC
     },
     humas: {
       jabatanAtas: 'a.n. Kepala',
-      jabatanBaris1: 'Wakil Kepala Madrasah Bidang Humas,',
+      jabatanBaris1: 'Wakamad Bidang Humas,',
       nama: cfg.ttdHumas,
       nip: '',
     },
     kesiswaan: {
       jabatanAtas: 'a.n. Kepala',
-      jabatanBaris1: 'Wakil Kepala Madrasah Bidang Kesiswaan,',
+      jabatanBaris1: 'Wakamad Bidang Kesiswaan,',
       nama: cfg.ttdKesiswaan,
       nip: '',
     },
     kurikulum: {
       jabatanAtas: 'a.n. Kepala',
-      jabatanBaris1: 'Wakil Kepala Madrasah Bidang Kurikulum,',
+      jabatanBaris1: 'Wakamad Bidang Akademik,',
       nama: cfg.ttdKurikulum,
       nip: '',
     },
     sarpras: {
       jabatanAtas: 'a.n. Kepala',
-      jabatanBaris1: 'Wakil Kepala Madrasah Bidang Sarpras,',
+      jabatanBaris1: 'Wakamad Bidang Sarpras,',
       nama: cfg.ttdSarpras,
       nip: '',
     },
@@ -825,8 +852,11 @@ export function getDispositionRoleLabel(staffName: string, role?: string): strin
   const clean = String(staffName || '').trim();
   const s = clean.toLowerCase();
   if (s.includes('wakil kepala') || s.includes('wakamad') || /\bwaka\b/.test(s)) {
-    if (s.startsWith('wakil kepala madrasah')) return clean;
-    return 'Wakil Kepala Madrasah';
+    if (s.startsWith('wakamad')) return clean;
+    if (s.startsWith('wakil kepala madrasah')) {
+      return clean.replace(/^wakil kepala madrasah/i, 'Wakamad');
+    }
+    return 'Wakamad';
   }
   if (/\bktu\b/.test(s) || s.includes('kepala tata usaha')) {
     return 'Kepala Tata Usaha';
@@ -1005,7 +1035,7 @@ export function getStatusRekapanSuratMasuk(letter: IncomingLetter): StatusRekapa
 
 const DISPOSISI_UNIT_KEYWORDS = [
   ['tata usaha', 'ktu'],
-  ['kurikulum'],
+  ['kurikulum', 'akademik'],
   ['kesiswaan'],
   ['sarpras'],
   ['humas'],
@@ -1470,6 +1500,117 @@ export function buildBalasanKegiatanContentData(
   };
 }
 
+// ==================== SURAT TUGAS GURU / PEGAWAI ====================
+export const SURAT_TUGAS_META_PREFIX = 'SURATTUGASMETA:';
+
+export function isSuratTugasJenis(jenis?: string | null): boolean {
+  return String(jenis || '').trim().toLowerCase() === SURAT_TUGAS_JENIS_LABEL.toLowerCase();
+}
+
+export function encodeSuratTugasMeta(
+  meta: Pick<SuratTugasMeta, 'dasar' | 'pegawai' | 'hariTanggal' | 'waktu' | 'tempat'>
+): string {
+  const maxEncodedLen = 4000;
+  let dasar = truncate(meta.dasar, 1200);
+  const hariTanggal = truncate(meta.hariTanggal, 160);
+  const waktu = truncate(meta.waktu, 120);
+  const tempat = truncate(meta.tempat, 300);
+  let pegawai: SuratTugasPegawaiRow[] = (Array.isArray(meta.pegawai) ? meta.pegawai : [])
+    .map((row) => ({
+      nama: truncate(row.nama, 120),
+      nip: truncate(row.nip, 40),
+      pangkatGol: truncate(row.pangkatGol, 80),
+    }))
+    .filter((row) => row.nama || row.nip || row.pangkatGol)
+    .slice(0, 20);
+
+  const encode = () =>
+    `${SURAT_TUGAS_META_PREFIX}${JSON.stringify({ dasar, hariTanggal, waktu, tempat, pegawai })}`;
+  let encoded = encode();
+
+  while (encoded.length > maxEncodedLen && dasar.length > 0) {
+    const excess = encoded.length - maxEncodedLen;
+    dasar = dasar.slice(0, Math.max(0, dasar.length - Math.max(excess, 16))).trimEnd();
+    encoded = encode();
+  }
+
+  while (encoded.length > maxEncodedLen && pegawai.length > 1) {
+    pegawai = pegawai.slice(0, -1);
+    encoded = encode();
+  }
+
+  return encoded;
+}
+
+export function parseSuratTugasMeta(source?: Partial<LetterRequest> | null): SuratTugasMeta {
+  const raw = String(source?.siswaRekomendasi || '').trim();
+  let parsed: Partial<Pick<SuratTugasMeta, 'dasar' | 'pegawai' | 'hariTanggal' | 'waktu' | 'tempat'>> = {};
+  if (raw.startsWith(SURAT_TUGAS_META_PREFIX)) {
+    try {
+      const obj = JSON.parse(raw.slice(SURAT_TUGAS_META_PREFIX.length));
+      if (obj && typeof obj === 'object') parsed = obj;
+    } catch {
+      parsed = {};
+    }
+  }
+  const pegawai: SuratTugasPegawaiRow[] = Array.isArray(parsed.pegawai)
+    ? parsed.pegawai
+        .map((row) => ({
+          nama: String(row?.nama || '').trim(),
+          nip: String(row?.nip || '').trim(),
+          pangkatGol: String(row?.pangkatGol || '').trim(),
+        }))
+        .filter((row) => row.nama || row.nip || row.pangkatGol)
+    : [];
+
+  if (pegawai.length === 0 && source?.nama) {
+    pegawai.push({
+      nama: String(source.nama || '').trim(),
+      nip: String(source.identitas || '').trim(),
+      pangkatGol: '-',
+    });
+  }
+
+  return {
+    menimbang: String(source?.keperluan || '').trim(),
+    dasar: String(parsed.dasar || '').trim(),
+    pegawai,
+    hariTanggal: String(parsed.hariTanggal || source?.tglPenelitian || '').trim(),
+    waktu: String(parsed.waktu || source?.lombaJamMulai || '').trim(),
+    tempat: String(parsed.tempat || source?.alamat || '').trim(),
+  };
+}
+
+export function buildSuratTugasContentData(req: LetterRequest) {
+  const meta = parseSuratTugasMeta(req);
+  const rawDasar = meta.dasar || '-';
+  const hasMaka = /maka\s+dengan\s+ini\s*:?\s*$/i.test(rawDasar);
+  const dasarText =
+    rawDasar === '-' || hasMaka
+      ? rawDasar
+      : `${rawDasar.replace(/[.,;:\s]+$/, '')}, maka dengan ini :`;
+
+  const menimbangRaw = meta.menimbang || '-';
+  const menimbangText =
+    menimbangRaw === '-'
+      ? '-'
+      : menimbangRaw.endsWith(':') || menimbangRaw.endsWith(';')
+        ? menimbangRaw
+        : `${menimbangRaw.replace(/[.\s]+$/, '')}:`;
+
+  return {
+    menimbang: menimbangText,
+    dasar: dasarText,
+    pegawai:
+      meta.pegawai.length > 0
+        ? meta.pegawai
+        : [{ nama: req.nama || '-', nip: req.identitas || '-', pangkatGol: '-' }],
+    hariTanggal: meta.hariTanggal || '-',
+    waktu: meta.waktu || '-',
+    tempat: meta.tempat || '-',
+  };
+}
+
 export function applyTemplatePlaceholders(
   templateIsi: string,
   replacements: Record<string, string>
@@ -1740,18 +1881,20 @@ export function buildLetterBodyContent(
   }
 
   const defaultJudul =
-    jenis === 'Surat Balasan Kegiatan'
-      ? 'SURAT IZIN / PERSETUJUAN KEGIATAN'
-      : jenis === 'Surat Keterangan Telah Melakukan Penelitian'
-        ? 'KETERANGAN PENELITIAN'
-        : jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan'
-          ? 'SURAT IZIN'
-          : jenis === 'Surat Keterangan Tidak Terbit SKHU' ||
-              jenis === 'Surat Keterangan Kelas XII' ||
-              jenis === 'Surat Keterangan Lulus' ||
-              jenis === 'Surat Keterangan Aktif Siswa'
-            ? 'SURAT KETERANGAN'
-            : jenis.toUpperCase();
+    jenis === SURAT_TUGAS_JENIS_LABEL
+      ? 'SURAT TUGAS'
+      : jenis === 'Surat Balasan Kegiatan'
+        ? 'SURAT IZIN / PERSETUJUAN KEGIATAN'
+        : jenis === 'Surat Keterangan Telah Melakukan Penelitian'
+          ? 'KETERANGAN PENELITIAN'
+          : jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan'
+            ? 'SURAT IZIN'
+            : jenis === 'Surat Keterangan Tidak Terbit SKHU' ||
+                jenis === 'Surat Keterangan Kelas XII' ||
+                jenis === 'Surat Keterangan Lulus' ||
+                jenis === 'Surat Keterangan Aktif Siswa'
+              ? 'SURAT KETERANGAN'
+              : jenis.toUpperCase();
 
   return {
     judul: defaultJudul,

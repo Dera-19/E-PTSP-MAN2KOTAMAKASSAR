@@ -132,10 +132,10 @@ export function AdminRequestsView({
               className="px-3.5 py-2 border border-teal-300 rounded-xl text-xs font-bold text-teal-950 bg-teal-50/80 focus:outline-none focus:ring-2 focus:ring-teal-500"
             >
               <option value="kepala">TTD: Kepala Madrasah ({ttdConfig.ttdKepala})</option>
-              <option value="humas">TTD: a.n. Wakil Kepala Madrasah Humas ({ttdConfig.ttdHumas})</option>
-              <option value="kesiswaan">TTD: a.n. Wakil Kepala Madrasah Kesiswaan ({ttdConfig.ttdKesiswaan})</option>
-              <option value="kurikulum">TTD: a.n. Wakil Kepala Madrasah Kurikulum ({ttdConfig.ttdKurikulum})</option>
-              <option value="sarpras">TTD: a.n. Wakil Kepala Madrasah Sarpras ({ttdConfig.ttdSarpras})</option>
+              <option value="humas">TTD: a.n. Wakamad Humas ({ttdConfig.ttdHumas})</option>
+              <option value="kesiswaan">TTD: a.n. Wakamad Kesiswaan ({ttdConfig.ttdKesiswaan})</option>
+              <option value="kurikulum">TTD: a.n. Wakamad Bidang Akademik ({ttdConfig.ttdKurikulum})</option>
+              <option value="sarpras">TTD: a.n. Wakamad Sarpras ({ttdConfig.ttdSarpras})</option>
             </select>
 
             <div className="relative">
@@ -396,6 +396,9 @@ export function AdminRequestsView({
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-900">{r.nama}</div>
                         {r.identitas && <div className="font-mono text-[11px] text-slate-600">{r.identitas}</div>}
+                        {isLegalisasi && r.instansi && (
+                          <div className="text-[11px] text-slate-600">{r.instansi}</div>
+                        )}
                         <a
                           href={waUrl}
                           target="_blank"

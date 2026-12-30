@@ -189,7 +189,7 @@ export function AdminInboxView({
           Kotak Masuk &amp; Disposisi
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Verifikasi surat masuk, teruskan ke pimpinan atau Wakil Kepala Madrasah, dan pantau persetujuan secara real-time.
+          Verifikasi surat masuk, teruskan ke pimpinan atau Wakamad, dan pantau persetujuan secara real-time.
         </p>
       </div>
 

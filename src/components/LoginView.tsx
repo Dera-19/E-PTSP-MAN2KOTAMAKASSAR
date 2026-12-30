@@ -83,7 +83,7 @@ export function LoginView({
             Login Admin
           </h1>
           <p className="text-sm text-slate-500 mt-2 leading-relaxed max-w-[300px] mx-auto">
-            Masuk sebagai Admin Tata Usaha, Kepala Madrasah, atau Wakil Kepala Madrasah.
+            Masuk sebagai Admin Tata Usaha, Kepala Madrasah, atau Wakamad.
           </p>
         </div>
 

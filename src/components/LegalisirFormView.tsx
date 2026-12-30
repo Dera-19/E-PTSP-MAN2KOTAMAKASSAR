@@ -1,6 +1,11 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { BadgeCheck, CloudUpload, FileUp, Info, Loader2, Send, UserRound } from 'lucide-react';
-import { FIELD_LIMITS, LEGALISASI_MEKANISME_OPTIONS, MAX_UPLOAD_BYTES } from '../types';
+import {
+  FIELD_LIMITS,
+  LEGALISASI_AKREDITASI_LABEL,
+  LEGALISASI_MEKANISME_OPTIONS,
+  MAX_UPLOAD_BYTES,
+} from '../types';
 import { createLetterRequest } from '../lib/dataService';
 import { readFileAsDataURL } from '../lib/documentExport';
 import {
@@ -10,19 +15,21 @@ import {
   isKurirPengambilan,
 } from '../lib/letterLogic';
 
+export type JenisLegalisasi = '' | 'IJAZAH' | 'RAPOR' | 'AKREDITASI';
+
 interface Props {
+  initialJenis?: JenisLegalisasi;
   onBack: () => void;
   onSuccess: (title: string, kode: string, wa: string, subtitle: string) => void;
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
-type JenisLegalisasi = '' | 'IJAZAH' | 'RAPOR';
-
 const RANGKAP_OPTIONS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10'];
 
-export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
-  const [jenisLegalisasi, setJenisLegalisasi] = useState<JenisLegalisasi>('');
+export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToast }: Props) {
+  const [jenisLegalisasi, setJenisLegalisasi] = useState<JenisLegalisasi>(initialJenis);
   const [nama, setNama] = useState('');
+  const [instansi, setInstansi] = useState('');
   const [identitas, setIdentitas] = useState('');
   const [kelasSemester, setKelasSemester] = useState('');
   const [tahunLulus, setTahunLulus] = useState('');
@@ -40,8 +47,20 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
   const [submitting, setSubmitting] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  useEffect(() => {
+    setJenisLegalisasi(initialJenis);
+    setFile(null);
+    setFileError('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }, [initialJenis]);
+
   const isRapor = jenisLegalisasi === 'RAPOR';
-  const docLabel = isRapor ? 'Rapor' : 'Ijazah';
+  const isAkreditasi = jenisLegalisasi === 'AKREDITASI';
+  const docLabel = isAkreditasi
+    ? 'Sertifikat Akreditasi'
+    : isRapor
+      ? 'Rapor'
+      : 'Ijazah';
   const isKurir = isKurirPengambilan(mekanismePengambilan);
 
   const handleJenisChange = (value: JenisLegalisasi) => {
@@ -78,8 +97,9 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
   };
 
   const resetForm = () => {
-    setJenisLegalisasi('');
+    setJenisLegalisasi(initialJenis);
     setNama('');
+    setInstansi('');
     setIdentitas('');
     setKelasSemester('');
     setTahunLulus('');
@@ -105,7 +125,7 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
     }
     if (
       !nama.trim() ||
-      !identitas.trim() ||
+      (!isAkreditasi && !identitas.trim()) ||
       (isRapor && !kelasSemester.trim()) ||
       !tahunLulus.trim() ||
       !keperluan.trim() ||
@@ -134,18 +154,22 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
       onToast('Nomor WhatsApp tidak valid (minimal 6 karakter).', 'warning');
       return;
     }
-    if (!file) {
+    if (!isAkreditasi && !file) {
       onToast(`Silakan unggah scan ${docLabel.toLowerCase()} asli (PDF / JPG / PNG).`, 'warning');
       return;
     }
 
     setSubmitting(true);
     try {
-      const buktiData = await readFileAsDataURL(file);
+      const buktiData = file ? await readFileAsDataURL(file) : '';
       const now = new Date();
       const tglNow = getTanggalHariIniIndo(now);
       const id = `LG-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-      const jenisLabel = isRapor ? 'Legalisasi Rapor' : 'Legalisasi Ijazah';
+      const jenisLabel = isAkreditasi
+        ? LEGALISASI_AKREDITASI_LABEL
+        : isRapor
+          ? 'Legalisasi Rapor'
+          : 'Legalisasi Ijazah';
       const isDelivery = isKurirPengambilan(mekanismePengambilan);
       const domisiliClean = alamatDomisili.trim();
       const pengirimanClean = alamatPengiriman.trim();
@@ -162,46 +186,49 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
           id,
           kodeReg: '',
           noUrut: '001',
-        kodeKlasifikasi: 'LEGALISASI',
-        bulanTahun: getKodeBulanTahunSekarang(now),
-        jenis: jenisLabel,
-        customTemplateId: '',
-        nama: nama.trim(),
-        identitas: identitas.trim(),
-        namaOrtu: '',
-        kelas: isRapor ? kelasSemester.trim() : '',
-        tahunAjaran: tahunLulus.trim(),
-        ttl: isRapor ? '' : composeTtl(tempatLahir, tanggalLahir),
-        instansi: '',
-        jenjang: '',
-        jenisPpl: '',
-        prodi: '',
-        noKemenag: '',
-        tglKemenag: '',
-        siswaRekomendasi: '',
-        tglPenelitian: '',
-        lombaHariTanggal: '',
-        lombaJamMulai: '',
-        lombaJamSelesai: '',
-        izinHariTanggal: '',
-        jamKeluar: '',
-        jamKembali: '',
-        alamat: isDelivery ? pengirimanClean : domisiliClean,
-        keperluan: keperluanText,
-        kontak: kontak.trim(),
-        buktiName: file.name,
-        buktiType: file.type || 'application/octet-stream',
-        buktiData,
-        jumlahRangkap,
-        mekanismePengambilan,
-        tanggalPengajuan: tglNow,
-        tanggalCetak: tglNow,
-        timestamp: now.getTime(),
-        status: 'Menunggu Verifikasi',
-      }, { serviceCode: 'LGL', date: now });
+          kodeKlasifikasi: 'LEGALISASI',
+          bulanTahun: getKodeBulanTahunSekarang(now),
+          jenis: jenisLabel,
+          customTemplateId: '',
+          nama: nama.trim(),
+          identitas: isAkreditasi ? '' : identitas.trim(),
+          namaOrtu: '',
+          kelas: isRapor ? kelasSemester.trim() : '',
+          tahunAjaran: tahunLulus.trim(),
+          ttl: isRapor || isAkreditasi ? '' : composeTtl(tempatLahir, tanggalLahir),
+          instansi: isAkreditasi ? instansi.trim() : '',
+          jenjang: '',
+          jenisPpl: '',
+          prodi: '',
+          noKemenag: '',
+          tglKemenag: '',
+          siswaRekomendasi: '',
+          tglPenelitian: '',
+          lombaHariTanggal: '',
+          lombaJamMulai: '',
+          lombaJamSelesai: '',
+          izinHariTanggal: '',
+          jamKeluar: '',
+          jamKembali: '',
+          alamat: isDelivery ? pengirimanClean : domisiliClean,
+          keperluan: keperluanText,
+          kontak: kontak.trim(),
+          buktiName: file ? file.name : '',
+          buktiType: file ? file.type || 'application/octet-stream' : '',
+          buktiData,
+          jumlahRangkap,
+          mekanismePengambilan,
+          tanggalPengajuan: tglNow,
+          tanggalCetak: tglNow,
+          timestamp: now.getTime(),
+          status: 'Menunggu Verifikasi',
+        },
+        { serviceCode: 'LGL', date: now }
+      );
 
       const savedWa = kontak.trim();
       const savedIsRapor = isRapor;
+      const savedIsAkreditasi = isAkreditasi;
       resetForm();
       onSuccess(
         `Permohonan ${jenisLabel} Terkirim`,
@@ -209,9 +236,11 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
         savedWa,
         isDelivery
           ? `Pengajuan ${jenisLabel.toLowerCase()} Anda masuk antrean Admin PTSP untuk verifikasi. Pengiriman melalui kurir/ekspedisi dan biaya ongkir akan dikonfirmasi via WhatsApp.`
-          : savedIsRapor
-            ? 'Pengajuan legalisasi rapor Anda masuk antrean Admin PTSP. Bawa buku rapor asli saat verifikasi fisik/pengambilan.'
-            : 'Pengajuan legalisasi ijazah Anda masuk antrean Admin PTSP. Bawa ijazah asli saat verifikasi fisik/pengambilan.'
+          : savedIsAkreditasi
+            ? 'Pengajuan legalisasi sertifikat akreditasi madrasah Anda masuk antrean Admin PTSP. Petugas akan menginformasikan jadwal pengambilan melalui WhatsApp.'
+            : savedIsRapor
+              ? 'Pengajuan legalisasi rapor Anda masuk antrean Admin PTSP. Bawa buku rapor asli saat verifikasi fisik/pengambilan.'
+              : 'Pengajuan legalisasi ijazah Anda masuk antrean Admin PTSP. Bawa ijazah asli saat verifikasi fisik/pengambilan.'
       );
     } catch (err) {
       console.error(err);
@@ -230,30 +259,34 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
             <span>Layanan Alumni &amp; Siswa · MAN 2 Kota Makassar</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            Legalisasi Ijazah/Rapor
+            {isAkreditasi ? LEGALISASI_AKREDITASI_LABEL : 'Legalisasi Ijazah / Rapor'}
           </h1>
           <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5">
-            Pilih jenis dokumen yang akan dilegalisasi, lengkapi data sesuai kolom, lalu unggah scan dokumen asli.
+            {isAkreditasi
+              ? 'Ajukan pengesahan salinan Sertifikat Akreditasi MAN 2 Kota Makassar secara daring.'
+              : 'Pilih jenis dokumen yang akan dilegalisasi, lengkapi data sesuai kolom, lalu unggah scan dokumen asli.'}
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 space-y-5">
-          <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
-            <label htmlFor="lg-jenis" className="block text-xs font-bold text-emerald-950 mb-2">
-              Pilih Jenis Legalisasi <span className="text-rose-600">*</span>
-            </label>
-            <select
-              id="lg-jenis"
-              required
-              value={jenisLegalisasi}
-              onChange={(e) => handleJenisChange(e.target.value as JenisLegalisasi)}
-              className="w-full px-4 py-2.5 border border-emerald-300 rounded-xl text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            >
-              <option value="">-- Pilih Jenis Legalisasi --</option>
-              <option value="IJAZAH">Legalisasi Ijazah</option>
-              <option value="RAPOR">Legalisasi Rapor</option>
-            </select>
-          </div>
+          {initialJenis !== 'AKREDITASI' && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
+              <label htmlFor="lg-jenis" className="block text-xs font-bold text-emerald-950 mb-2">
+                Pilih Jenis Legalisasi <span className="text-rose-600">*</span>
+              </label>
+              <select
+                id="lg-jenis"
+                required
+                value={jenisLegalisasi}
+                onChange={(e) => handleJenisChange(e.target.value as JenisLegalisasi)}
+                className="w-full px-4 py-2.5 border border-emerald-300 rounded-xl text-sm font-semibold text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              >
+                <option value="">-- Pilih Jenis Legalisasi --</option>
+                <option value="IJAZAH">Legalisasi Ijazah</option>
+                <option value="RAPOR">Legalisasi Rapor</option>
+              </select>
+            </div>
+          )}
 
           {!jenisLegalisasi && (
             <div className="pt-1 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -273,14 +306,27 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
           {jenisLegalisasi && (
             <>
               <div className="rounded-xl bg-emerald-50 border border-emerald-200/80 px-4 py-3 text-xs text-emerald-950 leading-relaxed">
-                <strong>Catatan:</strong> Pengambilan hasil legalisasi dapat dilakukan di loket PTSP MAN 2 Kota Makassar dengan menunjukkan{' '}
-                <strong>{isRapor ? 'buku rapor asli' : 'ijazah asli'}</strong>, atau dikirimkan ke alamat melalui konfirmasi WhatsApp.
+                <strong>Catatan:</strong>{' '}
+                {isAkreditasi ? (
+                  <>
+                    Pengambilan hasil legalisasi sertifikat akreditasi madrasah dapat dilakukan di loket PTSP MAN 2 Kota Makassar setelah dikonfirmasi petugas, atau dikirimkan ke alamat melalui kurir/ekspedisi.
+                  </>
+                ) : (
+                  <>
+                    Pengambilan hasil legalisasi dapat dilakukan di loket PTSP MAN 2 Kota Makassar dengan menunjukkan{' '}
+                    <strong>{isRapor ? 'buku rapor asli' : 'ijazah asli'}</strong>, atau dikirimkan ke alamat melalui konfirmasi WhatsApp.
+                  </>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="lg-nama" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {isRapor ? 'Nama Lengkap Siswa / Alumni' : 'Nama Lengkap Alumni'}{' '}
+                    {isAkreditasi
+                      ? 'Nama Lengkap Pemohon'
+                      : isRapor
+                        ? 'Nama Lengkap Siswa / Alumni'
+                        : 'Nama Lengkap Alumni'}{' '}
                     <span className="text-rose-600">*</span>
                   </label>
                   <input
@@ -290,26 +336,49 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                     maxLength={FIELD_LIMITS.nama}
                     value={nama}
                     onChange={(e) => setNama(e.target.value)}
-                    placeholder={isRapor ? 'Sesuai yang tertera di rapor' : 'Sesuai yang tertera di ijazah'}
+                    placeholder={
+                      isAkreditasi
+                        ? 'Sesuai KTP / identitas pemohon'
+                        : isRapor
+                          ? 'Sesuai yang tertera di rapor'
+                          : 'Sesuai yang tertera di ijazah'
+                    }
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
                   />
                 </div>
-                <div>
-                  <label htmlFor="lg-identitas" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {isRapor ? 'NISN' : 'NISN / Nomor Seri Ijazah'}{' '}
-                    <span className="text-rose-600">*</span>
-                  </label>
-                  <input
-                    id="lg-identitas"
-                    type="text"
-                    required
-                    maxLength={FIELD_LIMITS.identitas}
-                    value={identitas}
-                    onChange={(e) => setIdentitas(e.target.value)}
-                    placeholder={isRapor ? 'Cth: 0061234567' : 'Cth: 0061234567 / MA-01...'}
-                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
-                  />
-                </div>
+                {isAkreditasi ? (
+                  <div>
+                    <label htmlFor="lg-instansi" className="block text-xs font-bold text-slate-700 mb-1.5">
+                      Asal Instansi / Lembaga / Status Pemohon (Opsional)
+                    </label>
+                    <input
+                      id="lg-instansi"
+                      type="text"
+                      maxLength={FIELD_LIMITS.instansi}
+                      value={instansi}
+                      onChange={(e) => setInstansi(e.target.value)}
+                      placeholder="Cth: Alumni 2023 / Universitas / Instansi Pemerintah"
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                    />
+                  </div>
+                ) : (
+                  <div>
+                    <label htmlFor="lg-identitas" className="block text-xs font-bold text-slate-700 mb-1.5">
+                      {isRapor ? 'NISN' : 'NISN / Nomor Seri Ijazah'}{' '}
+                      <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="lg-identitas"
+                      type="text"
+                      required
+                      maxLength={FIELD_LIMITS.identitas}
+                      value={identitas}
+                      onChange={(e) => setIdentitas(e.target.value)}
+                      placeholder={isRapor ? 'Cth: 0061234567' : 'Cth: 0061234567 / MA-01...'}
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
+                    />
+                  </div>
+                )}
               </div>
 
               {isRapor && (
@@ -333,7 +402,11 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label htmlFor="lg-tahun" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {isRapor ? 'Tahun Ajaran / Lulus' : 'Tahun Lulus'}{' '}
+                    {isAkreditasi
+                      ? 'Tahun Akreditasi / Masa Berlaku'
+                      : isRapor
+                        ? 'Tahun Ajaran / Lulus'
+                        : 'Tahun Lulus'}{' '}
                     <span className="text-rose-600">*</span>
                   </label>
                   <input
@@ -343,7 +416,13 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                     maxLength={FIELD_LIMITS.tahunAjaran}
                     value={tahunLulus}
                     onChange={(e) => setTahunLulus(e.target.value)}
-                    placeholder={isRapor ? 'Cth: 2025/2026' : 'Cth: 2024'}
+                    placeholder={
+                      isAkreditasi
+                        ? 'Cth: 2024–2029'
+                        : isRapor
+                          ? 'Cth: 2025/2026'
+                          : 'Cth: 2024'
+                    }
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
                   />
                 </div>
@@ -364,7 +443,7 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                 </div>
               </div>
 
-              {!isRapor && (
+              {!isRapor && !isAkreditasi && (
                 <div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
@@ -435,9 +514,11 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                   value={keperluan}
                   onChange={(e) => setKeperluan(e.target.value)}
                   placeholder={
-                    isRapor
-                      ? 'Cth: Pendaftaran SNBP / beasiswa / pindah sekolah...'
-                      : 'Cth: Pendaftaran kuliah / sekolah kedinasan / lamaran kerja...'
+                    isAkreditasi
+                      ? 'Cth: Pendaftaran PPG / beasiswa / akreditasi kampus / administrasi instansi...'
+                      : isRapor
+                        ? 'Cth: Pendaftaran SNBP / beasiswa / pindah sekolah...'
+                        : 'Cth: Pendaftaran kuliah / sekolah kedinasan / lamaran kerja...'
                   }
                   className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
                 />
@@ -497,7 +578,9 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                       <span>
                         {isKurir
                           ? 'Mohon isi alamat lengkap pengiriman di bawah. Biaya kurir/ekspedisi akan dikonfirmasi melalui WhatsApp.'
-                          : 'Pengambilan dilakukan di loket PTSP MAN 2 Kota Makassar dengan menunjukkan dokumen asli.'}
+                          : isAkreditasi
+                            ? 'Pengambilan hasil legalisasi sertifikat akreditasi dilakukan di loket PTSP MAN 2 Kota Makassar setelah dikonfirmasi petugas.'
+                            : 'Pengambilan dilakukan di loket PTSP MAN 2 Kota Makassar dengan menunjukkan dokumen asli.'}
                       </span>
                     </p>
                   </div>
@@ -542,8 +625,11 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                 <div>
                   <label htmlFor="lg-file" className="flex items-center gap-1.5 text-xs font-bold text-amber-950 mb-2">
                     <FileUp className="w-3.5 h-3.5 text-amber-700 shrink-0" />
-                    <span>Upload Scan {docLabel}</span>
-                    <span className="text-rose-600">*</span>
+                    <span>
+                      Upload Scan {docLabel}
+                      {isAkreditasi ? ' (Opsional)' : ''}
+                    </span>
+                    {!isAkreditasi && <span className="text-rose-600">*</span>}
                   </label>
                   <label
                     htmlFor="lg-file"
@@ -558,7 +644,9 @@ export function LegalisirFormView({ onBack, onSuccess, onToast }: Props) {
                         : fileError || `No file chosen — Klik untuk memilih file scan ${docLabel.toLowerCase()} (PDF / JPG / PNG)`}
                     </span>
                     <span className="text-[11px] text-amber-900/80 text-center mt-1">
-                      Pastikan scan {docLabel.toLowerCase()} asli/terlegalisir terlihat jelas dan tidak terpotong. (Maks. 500 KB)
+                      {isAkreditasi
+                        ? 'Unggah jika Anda memiliki salinan sertifikat akreditasi madrasah yang ingin dilegalisasi. (Maks. 500 KB)'
+                        : `Pastikan scan ${docLabel.toLowerCase()} asli/terlegalisir terlihat jelas dan tidak terpotong. (Maks. 500 KB)`}
                     </span>
                     <input
                       ref={fileInputRef}

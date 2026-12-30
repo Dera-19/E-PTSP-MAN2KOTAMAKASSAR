@@ -1,5 +1,6 @@
 import {
   ArrowRightLeft,
+  Award,
   BadgeCheck,
   Bell,
   BellOff,
@@ -62,6 +63,7 @@ export function Sidebar({
     { id: 'user', label: 'Pengiriman Surat/Proposal', shortLabel: 'Kirim', Icon: Send },
     { id: 'req-user', label: 'Permohonan Surat', shortLabel: 'Mohon', Icon: FileSignature },
     { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', shortLabel: 'Legalisasi', Icon: BadgeCheck },
+    { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', shortLabel: 'Akreditasi', Icon: Award },
     { id: 'cuti', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff },
     { id: 'mutasi-masuk', label: 'Mutasi Masuk', shortLabel: 'Mutasi', Icon: ArrowRightLeft },
     { id: 'tracking', label: 'Lacak Layanan', shortLabel: 'Lacak', Icon: SearchCheck },

@@ -3,6 +3,7 @@ import {
   ArrowRight,
   ArrowRightLeft,
   ArrowUpRight,
+  Award,
   BadgeCheck,
   CalendarOff,
   Copy,
@@ -37,7 +38,7 @@ interface ServiceCardItem {
 const SERVICES: ServiceCardItem[] = [
   {
     id: 'user',
-    title: 'Pengiriman Surat / Proposal',
+    title: 'Layanan Pengiriman Surat / Proposal',
     tag: 'surat-masuk',
     description:
       'Kirim surat resmi, undangan, atau proposal kegiatan dari instansi luar langsung ke Tata Usaha madrasah.',
@@ -48,7 +49,7 @@ const SERVICES: ServiceCardItem[] = [
   },
   {
     id: 'req-user',
-    title: 'Permohonan Surat',
+    title: 'Layanan Permohonan Surat',
     tag: 'surat-keluar',
     description:
       'Ajukan surat keterangan aktif, lulus, penelitian, PPL, rekomendasi, izin lomba, atau balasan kegiatan.',
@@ -59,7 +60,7 @@ const SERVICES: ServiceCardItem[] = [
   },
   {
     id: 'legalisir',
-    title: 'Legalisasi Ijazah / Rapor',
+    title: 'Layanan Legalisasi Ijazah / Rapor',
     tag: 'legalisasi',
     description:
       'Permohonan pengesahan salinan ijazah, SKHU, atau rapor siswa dan alumni MAN 2 Kota Makassar.',
@@ -69,8 +70,19 @@ const SERVICES: ServiceCardItem[] = [
     iconBoxCls: 'bg-emerald-600 text-white',
   },
   {
+    id: 'legalisir-akreditasi',
+    title: 'Layanan Legalisasi Sertifikat Akreditasi Madrasah',
+    tag: 'akreditasi',
+    description:
+      'Permohonan pengesahan salinan Sertifikat Akreditasi MAN 2 Kota Makassar untuk keperluan studi, PPG, atau instansi.',
+    footerLabel: 'Buka formulir',
+    categories: ['akademik'],
+    Icon: Award,
+    iconBoxCls: 'bg-emerald-800 text-lime-200',
+  },
+  {
     id: 'cuti',
-    title: 'Pengajuan Cuti',
+    title: 'Layanan Pengajuan Cuti',
     tag: 'kepegawaian',
     description:
       'Formulir pengajuan cuti pegawai PNS sesuai format resmi dengan penerbitan dokumen PDF otomatis.',
@@ -81,7 +93,7 @@ const SERVICES: ServiceCardItem[] = [
   },
   {
     id: 'mutasi-masuk',
-    title: 'Mutasi Masuk',
+    title: 'Layanan Mutasi Masuk',
     tag: 'mutasi-siswa',
     description:
       'Pendaftaran administrasi perpindahan siswa masuk ke MAN 2 Kota Makassar beserta kelengkapan berkas.',
@@ -92,7 +104,7 @@ const SERVICES: ServiceCardItem[] = [
   },
   {
     id: 'dumas',
-    title: 'Dumas (Aduan Masyarakat)',
+    title: 'Layanan Dumas (Aduan Masyarakat)',
     tag: 'pengaduan',
     description:
       'Sampaikan pengaduan, keluhan, atau saran perbaikan layanan PTSP MAN 2 Kota Makassar.',

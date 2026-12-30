@@ -6,6 +6,7 @@ import {
   LetterRequest,
   MAX_DATA_URL_CHARS,
   SignatoryKey,
+  SURAT_TUGAS_JENIS_LABEL,
   TtdConfig,
 } from '../types';
 import {
@@ -19,6 +20,7 @@ import {
   buildPenelitianContentData,
   buildPPLContentData,
   buildRekomendasiContentData,
+  buildSuratTugasContentData,
   buildTidakTerbitSKHUContentData,
   escapeHtml,
   formatIsoDateIndo,
@@ -655,6 +657,110 @@ function buildLetterRequestPdfDoc(
 
       y += 4;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
+    } else if (jenis === SURAT_TUGAS_JENIS_LABEL) {
+      const data = buildSuratTugasContentData(req);
+      const pageHeight = doc.internal.pageSize.getHeight();
+      const labelX = marginX;
+      const colonX = marginX + 26;
+      const valX = marginX + 30;
+      const valWidth = contentWidth - 30;
+
+      const drawLabeledJustified = (label: string, text: string) => {
+        if (y > pageHeight - 25) {
+          doc.addPage();
+          y = 20;
+        }
+        doc.setFont('times', 'normal');
+        doc.setFontSize(11.5);
+        doc.text(label, labelX, y);
+        doc.text(':', colonX, y);
+        y = drawJustifiedParagraphPDF(doc, text, valX, y, valWidth, 5.6, 0) + 1.8;
+      };
+
+      drawLabeledJustified('Menimbang', data.menimbang);
+      drawLabeledJustified('Dasar', data.dasar);
+
+      y += 2;
+      doc.setFont('times', 'bold');
+      doc.setFontSize(11.5);
+      doc.text('Memberi Tugas', pageWidth / 2, y, { align: 'center' });
+      y += 7;
+
+      doc.setFont('times', 'normal');
+      doc.text('Kepada', labelX, y);
+      doc.text(':', colonX, y);
+      y += 4.5;
+
+      autoTable(doc, {
+        startY: y,
+        margin: { left: valX, right: marginX },
+        tableWidth: valWidth,
+        theme: 'grid',
+        head: [['NO', 'NAMA', 'NIP', 'PANGKAT/GOL']],
+        body: data.pegawai.map((row, idx) => [
+          String(idx + 1),
+          row.nama || '-',
+          row.nip || '-',
+          row.pangkatGol || '-',
+        ]),
+        styles: {
+          font: 'times',
+          fontSize: 10.5,
+          textColor: [0, 0, 0],
+          lineColor: [0, 0, 0],
+          lineWidth: 0.25,
+          cellPadding: { top: 2, right: 2.5, bottom: 2, left: 2.5 },
+          valign: 'middle',
+        },
+        headStyles: {
+          fillColor: [255, 255, 255],
+          textColor: [0, 0, 0],
+          fontStyle: 'bold',
+          halign: 'center',
+        },
+        columnStyles: {
+          0: { cellWidth: 11, halign: 'center' },
+          1: { cellWidth: 53 },
+          2: { cellWidth: 42 },
+          3: { cellWidth: 34 },
+        },
+      });
+      y = ((doc as DocWithAutoTable).lastAutoTable?.finalY ?? y + 14) + 7;
+
+      if (y > pageHeight - 40) {
+        doc.addPage();
+        y = 20;
+      }
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11.5);
+      doc.text('Untuk', labelX, y);
+      doc.text(':', colonX, y);
+      doc.text('1.', valX, y);
+      const utkTextX = valX + 6;
+      doc.text('Mengikuti kegiatan tersebut yang akan dilaksanakan pada', utkTextX, y);
+      y += 6;
+
+      y = drawAlignedFieldsPDF(
+        doc,
+        [
+          ['hari, tanggal', data.hariTanggal],
+          ['Waktu', data.waktu],
+          ['Tempat', data.tempat],
+        ],
+        y,
+        utkTextX,
+        utkTextX + 27,
+        utkTextX + 31,
+        5.8
+      ) + 1.5;
+
+      if (y > pageHeight - 25) {
+        doc.addPage();
+        y = 20;
+      }
+      doc.text('2.', valX, y);
+      doc.text('Melaporkan hasil pelaksanaan tugas tersebut.', utkTextX, y);
+      y += 8;
     } else {
       addParagraph(
         'Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar menerangkan bahwa:',
@@ -680,7 +786,11 @@ function buildLetterRequestPdfDoc(
     roleKey,
     meta.tglCetak,
     ttdConfig,
-    req.jenis === 'Surat Balasan Kegiatan' ? 'Kepala Madrasah,' : undefined
+    req.jenis === 'Surat Balasan Kegiatan'
+      ? 'Kepala Madrasah,'
+      : req.jenis === SURAT_TUGAS_JENIS_LABEL
+        ? 'Kepala'
+        : undefined
   );
   const safeName = (req.nama || 'Pemohon').replace(/[^a-zA-Z0-9_-]/g, '_');
   return {
@@ -849,6 +959,74 @@ export function exportLetterRequestWord(
       )
       .join('');
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 18, 128)}<p style="margin:10pt 0 6pt 0;">Menyatakan <strong>menerima dan mengizinkan</strong> kepada:</p>${buildFieldsTableWord(d.pemohonRows, 18, 128)}<p style="margin:10pt 0 6pt 0; text-align:justify;">${escapeHtml(d.dasarKalimat)}</p><table style="width:100%; border-collapse:collapse; margin:6pt 0; font-size:12pt;">${rincianTrs}</table><p style="margin:10pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
+  } else if (jenis === SURAT_TUGAS_JENIS_LABEL) {
+    const d = buildSuratTugasContentData(req);
+    const pegawaiRowsHtml = d.pegawai
+      .map(
+        (row, idx) => `
+      <tr>
+        <td style="border:1pt solid #000; padding:3pt 5pt; text-align:center;">${idx + 1}</td>
+        <td style="border:1pt solid #000; padding:3pt 5pt;">${escapeHtml(row.nama || '-')}</td>
+        <td style="border:1pt solid #000; padding:3pt 5pt;">${escapeHtml(row.nip || '-')}</td>
+        <td style="border:1pt solid #000; padding:3pt 5pt;">${escapeHtml(row.pangkatGol || '-')}</td>
+      </tr>`
+      )
+      .join('');
+    bodyHtml = `
+      <table style="width:100%; border-collapse:collapse; font-size:12pt; margin-bottom:8pt;">
+        <tr>
+          <td style="width:82pt; vertical-align:top; padding:2pt 0;">Menimbang</td>
+          <td style="width:12pt; vertical-align:top; padding:2pt 0;">:</td>
+          <td style="vertical-align:top; padding:2pt 0; text-align:justify;">${escapeHtml(d.menimbang).replace(/\n/g, '<br/>')}</td>
+        </tr>
+        <tr>
+          <td style="vertical-align:top; padding:4pt 0 2pt 0;">Dasar</td>
+          <td style="vertical-align:top; padding:4pt 0 2pt 0;">:</td>
+          <td style="vertical-align:top; padding:4pt 0 2pt 0; text-align:justify;">${escapeHtml(d.dasar).replace(/\n/g, '<br/>')}</td>
+        </tr>
+      </table>
+      <p style="text-align:center; font-weight:bold; margin:8pt 0;">Memberi Tugas</p>
+      <table style="width:100%; border-collapse:collapse; font-size:12pt;">
+        <tr>
+          <td style="width:82pt; vertical-align:top; padding:2pt 0;">Kepada</td>
+          <td style="width:12pt; vertical-align:top; padding:2pt 0;">:</td>
+          <td style="padding:2pt 0;">
+            <table style="width:100%; border-collapse:collapse; font-size:10.5pt; margin-top:4pt;">
+              <thead>
+                <tr>
+                  <th style="border:1pt solid #000; padding:3pt 5pt; width:28pt; text-align:center;">NO</th>
+                  <th style="border:1pt solid #000; padding:3pt 5pt; text-align:center;">NAMA</th>
+                  <th style="border:1pt solid #000; padding:3pt 5pt; width:125pt; text-align:center;">NIP</th>
+                  <th style="border:1pt solid #000; padding:3pt 5pt; width:96pt; text-align:center;">PANGKAT/GOL</th>
+                </tr>
+              </thead>
+              <tbody>${pegawaiRowsHtml}</tbody>
+            </table>
+          </td>
+        </tr>
+        <tr>
+          <td style="vertical-align:top; padding:10pt 0 2pt 0;">Untuk</td>
+          <td style="vertical-align:top; padding:10pt 0 2pt 0;">:</td>
+          <td style="vertical-align:top; padding:10pt 0 2pt 0;">
+            <table style="width:100%; border-collapse:collapse; font-size:12pt;">
+              <tr>
+                <td style="width:18pt; vertical-align:top;">1.</td>
+                <td style="vertical-align:top;">Mengikuti kegiatan tersebut yang akan dilaksanakan pada
+                  <table style="width:100%; border-collapse:collapse; font-size:12pt; margin:2pt 0 4pt 0;">
+                    <tr><td style="width:84pt;">hari, tanggal</td><td style="width:12pt;">:</td><td>${escapeHtml(d.hariTanggal)}</td></tr>
+                    <tr><td>Waktu</td><td>:</td><td>${escapeHtml(d.waktu)}</td></tr>
+                    <tr><td>Tempat</td><td>:</td><td>${escapeHtml(d.tempat)}</td></tr>
+                  </table>
+                </td>
+              </tr>
+              <tr>
+                <td style="vertical-align:top;">2.</td>
+                <td style="vertical-align:top;">Melaporkan hasil pelaksanaan tugas tersebut.</td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>`;
   } else {
     bodyHtml = `<p style="text-indent:28pt; text-align:justify;">Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar menerangkan bahwa:</p>${buildFieldsTableWord([
       ['Nama Lengkap', req.nama],
@@ -861,7 +1039,9 @@ export function exportLetterRequestWord(
   const sigJabatanBaris1 =
     jenis === 'Surat Balasan Kegiatan' && roleKey === 'kepala'
       ? 'Kepala Madrasah,'
-      : sig.jabatanBaris1;
+      : jenis === SURAT_TUGAS_JENIS_LABEL && roleKey === 'kepala'
+        ? 'Kepala'
+        : sig.jabatanBaris1;
   const matchAnWord = roleKey !== 'kepala' ? String(sig.jabatanAtas || '').match(/^(a\.n\.)\s*(.*)$/i) : null;
   const sigBlockHtml = matchAnWord
     ? `<table style="width:100%; border-collapse:collapse; table-layout:fixed; margin-top:22pt; font-size:12pt; line-height:1.3;">

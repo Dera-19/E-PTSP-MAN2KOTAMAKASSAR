@@ -235,7 +235,7 @@ export function AdminTtdView({
             </div>
             <div>
               <label htmlFor="ttd-bawah-humas" className="block text-xs font-bold text-slate-700 mb-1.5">
-                Wakil Kepala Madrasah Bidang Humas (a.n. Kepala) <span className="text-rose-600">*</span>
+                Wakamad Bidang Humas (a.n. Kepala) <span className="text-rose-600">*</span>
               </label>
               <input
                 id="ttd-bawah-humas"
@@ -249,7 +249,7 @@ export function AdminTtdView({
             </div>
             <div>
               <label htmlFor="ttd-bawah-kesiswaan" className="block text-xs font-bold text-slate-700 mb-1.5">
-                Wakil Kepala Madrasah Bidang Kesiswaan (a.n. Kepala) <span className="text-rose-600">*</span>
+                Wakamad Bidang Kesiswaan (a.n. Kepala) <span className="text-rose-600">*</span>
               </label>
               <input
                 id="ttd-bawah-kesiswaan"
@@ -263,7 +263,7 @@ export function AdminTtdView({
             </div>
             <div>
               <label htmlFor="ttd-bawah-kurikulum" className="block text-xs font-bold text-slate-700 mb-1.5">
-                Wakil Kepala Madrasah Bidang Kurikulum (a.n. Kepala) <span className="text-rose-600">*</span>
+                Wakamad Bidang Akademik (a.n. Kepala) <span className="text-rose-600">*</span>
               </label>
               <input
                 id="ttd-bawah-kurikulum"
@@ -277,7 +277,7 @@ export function AdminTtdView({
             </div>
             <div>
               <label htmlFor="ttd-bawah-sarpras" className="block text-xs font-bold text-slate-700 mb-1.5">
-                Wakil Kepala Madrasah Bidang Sarpras (a.n. Kepala) <span className="text-rose-600">*</span>
+                Wakamad Bidang Sarpras (a.n. Kepala) <span className="text-rose-600">*</span>
               </label>
               <input
                 id="ttd-bawah-sarpras"

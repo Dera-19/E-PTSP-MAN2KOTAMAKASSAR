@@ -76,7 +76,7 @@ export function AdminStaffView({
           Kelola Akun Pengelola
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Buat beberapa akun Admin TU, Kepala Madrasah, atau Wakil Kepala Madrasah menggunakan Email &amp; Password maupun akun Google.
+          Buat beberapa akun Admin TU, Kepala Madrasah, atau Wakamad menggunakan Email &amp; Password maupun akun Google.
         </p>
       </div>
 
@@ -104,7 +104,7 @@ export function AdminStaffView({
               maxLength={FIELD_LIMITS.staffName}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Cth: Wakil Kepala Madrasah Humas"
+              placeholder="Cth: Wakamad Humas"
               className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
             />
             <datalist id="jabatan-list">
