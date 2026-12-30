@@ -262,7 +262,7 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
         <div className="bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 p-6 sm:p-8 text-white">
           <div className="inline-flex items-center gap-1.5 text-xs font-medium text-lime-200 mb-1.5">
             <BadgeCheck className="w-4 h-4 shrink-0" />
-            <span>Layanan Alumni &amp; Siswa · MAN 2 Kota Makassar</span>
+            <span>Layanan Alumni &amp; Murid · MAN 2 Kota Makassar</span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
             {isAkreditasi ? LEGALISASI_AKREDITASI_LABEL : 'Legalisasi Ijazah / Rapor'}
@@ -331,7 +331,7 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
                     {isAkreditasi
                       ? 'Nama Lengkap Pemohon'
                       : isRapor
-                        ? 'Nama Lengkap Siswa / Alumni'
+                        ? 'Nama Lengkap Murid / Alumni'
                         : 'Nama Lengkap Alumni'}{' '}
                     <span className="text-rose-600">*</span>
                   </label>

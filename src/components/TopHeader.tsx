@@ -23,7 +23,13 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { AppTab, AuthSession, NARAHUBUNG_WA } from '../types';
-import { formatWhatsAppUrl } from '../lib/letterLogic';
+import {
+  canAccessAdminTab,
+  formatWhatsAppUrl,
+  getDefaultAdminTab,
+  getStaffRoleLabel,
+  isAnyAdminSession,
+} from '../lib/letterLogic';
 
 interface TopHeaderProps {
   activeTab: AppTab;
@@ -95,7 +101,7 @@ export function TopHeader({
   soundEnabled = true,
   onToggleSound,
 }: TopHeaderProps) {
-  const isAdmin = session?.role === 'admin';
+  const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
   const isLoggedInStaff = isAdmin || isPejabat;
   const shownName = profileDisplayName?.trim() || session?.staffName || '';
@@ -106,19 +112,23 @@ export function TopHeader({
       ? 'public'
       : 'manage';
 
-  const adminManageTabs: SubTabItem[] = [
-    { id: 'admin', label: 'Kotak Masuk', Icon: Inbox, badge: badgeIncoming },
-    { id: 'req-admin', label: 'Kelola Permintaan', Icon: ClipboardList, badge: badgeRequests },
-    { id: 'balasan-admin', label: 'Balasan Kegiatan', Icon: MailCheck },
-    { id: 'cuti-admin', label: 'Pengajuan Cuti', Icon: CalendarOff, badge: badgeCuti },
-  ];
+  const adminManageTabs: SubTabItem[] = (
+    [
+      { id: 'admin', label: 'Kotak Masuk', Icon: Inbox, badge: badgeIncoming },
+      { id: 'req-admin', label: 'Kelola Permintaan', Icon: ClipboardList, badge: badgeRequests },
+      { id: 'balasan-admin', label: 'Balasan Kegiatan', Icon: MailCheck },
+      { id: 'cuti-admin', label: 'Pengajuan Cuti', Icon: CalendarOff, badge: badgeCuti },
+    ] as SubTabItem[]
+  ).filter((item) => canAccessAdminTab(session, item.id));
 
-  const adminConfigTabs: SubTabItem[] = [
-    { id: 'akun', label: 'Kelola Akun', Icon: UserPlus },
-    { id: 'template', label: 'Format Surat', Icon: FilePlus2 },
-    { id: 'ttd', label: 'Pengaturan TTD', Icon: PenTool },
-    { id: 'profil', label: 'Profil Akun', Icon: UserCircle },
-  ];
+  const adminConfigTabs: SubTabItem[] = (
+    [
+      { id: 'akun', label: 'Kelola Akun', Icon: UserPlus },
+      { id: 'template', label: 'Format Surat', Icon: FilePlus2 },
+      { id: 'ttd', label: 'Pengaturan TTD', Icon: PenTool },
+      { id: 'profil', label: 'Profil Akun', Icon: UserCircle },
+    ] as SubTabItem[]
+  ).filter((item) => canAccessAdminTab(session, item.id));
 
   const pejabatTabs: SubTabItem[] = [
     { id: 'pejabat', label: 'Akun Pejabat', Icon: UserCheck, badge: badgePejabat },
@@ -169,7 +179,9 @@ export function TopHeader({
   })();
 
   const pendingTotal = isAdmin
-    ? badgeIncoming + badgeRequests + badgeCuti
+    ? (canAccessAdminTab(session, 'admin') ? badgeIncoming : 0) +
+      (canAccessAdminTab(session, 'req-admin') ? badgeRequests : 0) +
+      (canAccessAdminTab(session, 'cuti-admin') ? badgeCuti : 0)
     : isPejabat
       ? badgePejabat
       : 0;
@@ -188,7 +200,7 @@ export function TopHeader({
         <div className="flex items-center gap-6 min-w-0">
           <button
             type="button"
-            onClick={() => onSelectTab(isAdmin ? 'admin' : isPejabat ? 'pejabat' : 'home')}
+            onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : isPejabat ? 'pejabat' : 'home')}
             className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lime-300 rounded-lg"
           >
             <span className="w-8 h-8 rounded-lg bg-white flex items-center justify-center p-0.5 shrink-0">
@@ -240,20 +252,36 @@ export function TopHeader({
 
             {isAdmin && (
               <>
-                <button
-                  type="button"
-                  onClick={() => onSelectTab(ADMIN_MANAGE_TAB_IDS.includes(activeTab) ? activeTab : 'admin')}
-                  className={topNavBtnCls(adminGroup === 'manage')}
-                >
-                  Pengelolaan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectTab(ADMIN_CONFIG_TAB_IDS.includes(activeTab) ? activeTab : 'akun')}
-                  className={topNavBtnCls(adminGroup === 'config')}
-                >
-                  Konfigurasi
-                </button>
+                {adminManageTabs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectTab(
+                        adminManageTabs.some((t) => t.id === activeTab)
+                          ? activeTab
+                          : adminManageTabs[0].id
+                      )
+                    }
+                    className={topNavBtnCls(adminGroup === 'manage')}
+                  >
+                    Pengelolaan
+                  </button>
+                )}
+                {adminConfigTabs.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectTab(
+                        adminConfigTabs.some((t) => t.id === activeTab)
+                          ? activeTab
+                          : adminConfigTabs[0].id
+                      )
+                    }
+                    className={topNavBtnCls(adminGroup === 'config')}
+                  >
+                    Konfigurasi
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={() => onSelectTab(PUBLIC_TAB_IDS.includes(activeTab) ? activeTab : 'home')}
@@ -303,7 +331,7 @@ export function TopHeader({
               {pendingTotal > 0 && (
                 <button
                   type="button"
-                  onClick={() => onSelectTab(isAdmin ? 'admin' : 'pejabat')}
+                  onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : 'pejabat')}
                   className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-lime-300 hover:bg-lime-200 text-emerald-950 font-bold text-xs tabular-nums transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <span>{pendingTotal} menunggu</span>
@@ -338,7 +366,7 @@ export function TopHeader({
               <button
                 type="button"
                 onClick={() => onSelectTab('profil')}
-                title={`${shownName} (${isAdmin ? 'Admin TU' : 'Pejabat'}) — Buka Profil`}
+                title={`${shownName} (${getStaffRoleLabel(session?.role)}) — Buka Profil`}
                 className="flex items-center gap-2 pl-1 pr-2.5 py-1 rounded-lg hover:bg-white/10 transition-colors cursor-pointer"
               >
                 <span className="w-7 h-7 rounded-full bg-emerald-700 border border-lime-300/60 text-white text-[11px] font-bold flex items-center justify-center shrink-0">

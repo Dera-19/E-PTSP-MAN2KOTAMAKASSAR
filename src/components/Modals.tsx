@@ -43,6 +43,7 @@ import {
 } from '../lib/disposisiPdf';
 import {
   canEditSavedLembarDisposisi,
+  formatCompactIncomingNoReg,
   formatNomorSuratLengkap,
   getKodeKategoriPrefix,
   getSafeDriveHref,
@@ -1047,10 +1048,10 @@ export function RekapanMasukModal({
                     <tr key={l.id} className="hover:bg-slate-50">
                       <td className="py-3 px-4">
                         <div className="font-mono font-bold text-slate-900">
-                          {l.nomorMadrasah || l.noSurat}
+                          {l.nomorMadrasah || formatCompactIncomingNoReg(l.noSurat)}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {l.nomorMadrasah ? `${l.noSurat} · ` : ''}{l.tanggal}
+                          {l.nomorMadrasah ? `${formatCompactIncomingNoReg(l.noSurat)} · ` : ''}{l.tanggal}
                         </div>
                       </td>
                       <td className="py-3 px-4">

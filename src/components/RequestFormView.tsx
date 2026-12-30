@@ -63,7 +63,7 @@ const HARI_OPTIONS = ['AUTO', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabt
 type JenisIconComponent = typeof UserCheck;
 
 const JENIS_SURAT_VISUALS: Record<string, { Icon: JenisIconComponent; boxCls: string }> = {
-  'Surat Keterangan Aktif Siswa': {
+  'Surat Keterangan Aktif Murid': {
     Icon: UserCheck,
     boxCls: 'bg-emerald-100 text-emerald-700',
   },
@@ -95,15 +95,15 @@ const JENIS_SURAT_VISUALS: Record<string, { Icon: JenisIconComponent; boxCls: st
     Icon: School,
     boxCls: 'bg-cyan-100 text-cyan-700',
   },
-  'Surat Rekomendasi Lomba Siswa': {
+  'Surat Rekomendasi Lomba Murid': {
     Icon: Trophy,
     boxCls: 'bg-yellow-100 text-yellow-700',
   },
-  'Surat Izin Mengikuti Lomba / Kegiatan Siswa': {
+  'Surat Izin Mengikuti Lomba / Kegiatan Murid': {
     Icon: CalendarCheck2,
     boxCls: 'bg-orange-100 text-orange-700',
   },
-  'Surat Izin Keluar Madrasah Siswa': {
+  'Surat Izin Keluar Madrasah Murid': {
     Icon: DoorOpen,
     boxCls: 'bg-rose-100 text-rose-700',
   },
@@ -204,7 +204,9 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
   const isKesalahanIjazah = jenisRaw === KESALAHAN_IJAZAH_JENIS_LABEL;
   const isPplListRows = jenisRaw === 'Surat Keterangan Telah Melakukan PPL';
   const isStudentListRows =
+    jenisRaw === 'Surat Rekomendasi Lomba Murid' ||
     jenisRaw === 'Surat Rekomendasi Lomba Siswa' ||
+    jenisRaw === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
     jenisRaw === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa';
 
   const updateSiswaRow = (idx: number, field: 'nama' | 'kelas', val: string) => {
@@ -399,8 +401,9 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
     }
 
     switch (jenisRaw) {
+      case 'Surat Keterangan Aktif Murid':
       case 'Surat Keterangan Aktif Siswa':
-        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblNama = 'Nama Lengkap Murid';
         cfg.lblIdentitas = 'NISN';
         cfg.reqIdentitas = true;
         cfg.namaOrtu = true;
@@ -415,7 +418,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.reqKeperluan = true;
         break;
       case 'Surat Keterangan Kelas XII':
-        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblNama = 'Nama Lengkap Murid';
         cfg.lblIdentitas = 'NISN';
         cfg.reqIdentitas = true;
         cfg.kelas = true;
@@ -427,7 +430,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.reqAlamat = true;
         break;
       case 'Surat Keterangan Lulus':
-        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblNama = 'Nama Lengkap Murid';
         cfg.lblIdentitas = 'NISN';
         cfg.reqIdentitas = true;
         cfg.namaOrtu = true;
@@ -436,7 +439,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.tahunAjaran = true;
         break;
       case 'Surat Keterangan Berkelakuan Baik':
-        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblNama = 'Nama Lengkap Murid';
         cfg.lblIdentitas = 'NISN';
         cfg.reqIdentitas = true;
         cfg.ttl = true;
@@ -446,7 +449,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.tahunAjaran = true;
         break;
       case 'Surat Keterangan Tidak Terbit SKHU':
-        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblNama = 'Nama Lengkap Murid';
         cfg.lblIdentitas = 'NISN';
         cfg.reqIdentitas = true;
         cfg.ttl = true;
@@ -455,7 +458,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.tahunAjaran = true;
         break;
       case KESALAHAN_IJAZAH_JENIS_LABEL:
-        cfg.lblNama = 'Nama Lengkap Siswa / Alumni';
+        cfg.lblNama = 'Nama Lengkap Murid / Alumni';
         cfg.lblIdentitas = 'NISN';
         cfg.reqIdentitas = true;
         cfg.ttl = true;
@@ -499,11 +502,12 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.tglPenelitian = true;
         cfg.bukti = true;
         break;
+      case 'Surat Rekomendasi Lomba Murid':
       case 'Surat Rekomendasi Lomba Siswa':
         cfg.lblNama = 'Nama Perwakilan / Pemohon';
         cfg.identitas = false;
         cfg.siswaRekomendasi = true;
-        cfg.lblSiswa = 'Daftar Siswa yang Direkomendasikan';
+        cfg.lblSiswa = 'Daftar Murid yang Direkomendasikan';
         cfg.hintSiswa = 'Otomatis dicetak menjadi tabel bernomor (NO, NAMA, KELAS).';
         cfg.waktuLomba = true;
         cfg.alamat = true;
@@ -513,11 +517,12 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.lblKeperluan = 'Nama Kegiatan / Lomba';
         cfg.reqKeperluan = true;
         break;
+      case 'Surat Izin Mengikuti Lomba / Kegiatan Murid':
       case 'Surat Izin Mengikuti Lomba / Kegiatan Siswa':
         cfg.lblNama = 'Nama Guru / Pembina Pendamping';
         cfg.identitas = false;
         cfg.siswaRekomendasi = true;
-        cfg.lblSiswa = 'Daftar Peserta Didik / Siswa';
+        cfg.lblSiswa = 'Daftar Peserta Didik / Murid';
         cfg.hintSiswa = 'Otomatis dicetak menjadi tabel bernomor (NO, NAMA, KELAS).';
         cfg.waktuLomba = true;
         cfg.alamat = true;
@@ -527,6 +532,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.lblKeperluan = 'Nama Kegiatan / Lomba';
         cfg.reqKeperluan = true;
         break;
+      case 'Surat Izin Keluar Madrasah Murid':
       case 'Surat Izin Keluar Madrasah Siswa':
         cfg.lblIdentitas = 'NISN / NIP';
         cfg.reqIdentitas = true;
@@ -711,11 +717,11 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         .map((r) => ({ nama: r.nama.trim(), kelas: r.kelas.trim() }))
         .filter((r) => r.nama);
       if (validSiswa.length === 0) {
-        onToast('Isi minimal 1 nama siswa pada daftar peserta.', 'warning');
+        onToast('Isi minimal 1 nama murid pada daftar peserta.', 'warning');
         return;
       }
       if (validSiswa.some((r) => !r.kelas)) {
-        onToast('Lengkapi kolom Kelas untuk setiap siswa yang diisi.', 'warning');
+        onToast('Lengkapi kolom Kelas untuk setiap murid yang diisi.', 'warning');
         return;
       }
     }
@@ -1601,7 +1607,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                       >
                         <div className="flex items-center justify-between">
                           <span className="text-[11px] font-bold text-emerald-800">
-                            Siswa #{idx + 1}
+                            Murid #{idx + 1}
                           </span>
                           {siswaRows.length > 1 && (
                             <button

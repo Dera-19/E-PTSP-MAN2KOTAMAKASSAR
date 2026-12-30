@@ -1,12 +1,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Calendar, Mail, MapPin, Phone, RotateCcw, Save, ShieldCheck, UserCircle } from 'lucide-react';
 import {
+  ADMIN_PERMISSIONS,
   AuthSession,
   FIELD_LIMITS,
   GenderOption,
   StaffProfile,
 } from '../types';
-import { composeTtl, emailToStaffId, getProfileInitials } from '../lib/letterLogic';
+import {
+  composeTtl,
+  emailToStaffId,
+  getProfileInitials,
+  getStaffRoleLabel,
+  isAnyAdminSession,
+  isLimitedAdminSession,
+  isSuperAdminSession,
+  normalizeAdminPermissions,
+} from '../lib/letterLogic';
 
 interface Props {
   session: AuthSession;
@@ -19,7 +29,7 @@ const DEFAULT_FORM = (session: AuthSession, profile: StaffProfile | null) => ({
   namaLengkap: profile?.namaLengkap ?? '',
   nip: profile?.nip ?? '',
   jabatan: profile?.jabatan ?? session.staffName ?? '',
-  unitKerja: profile?.unitKerja ?? (session.role === 'admin' ? 'Tata Usaha / PTSP' : ''),
+  unitKerja: profile?.unitKerja ?? (isAnyAdminSession(session) ? 'Tata Usaha / PTSP' : ''),
   pangkatGolongan: profile?.pangkatGolongan ?? '',
   jenisKelamin: (profile?.jenisKelamin ?? '') as GenderOption,
   tempatLahir: profile?.tempatLahir ?? '',
@@ -55,8 +65,15 @@ export function ProfileView({ session, profile, loading = false, onSaveProfile }
   const displayName = form.namaLengkap.trim() || session.staffName || session.email;
   const initials = getProfileInitials(displayName);
   const ttlPreview = composeTtl(form.tempatLahir, form.tanggalLahir);
-  const isAdmin = session.role === 'admin';
-  const roleLabel = isAdmin ? 'Admin PTSP (Akses Penuh)' : 'Pejabat (Disposisi Surat)';
+  const isSuper = isSuperAdminSession(session);
+  const isLimited = isLimitedAdminSession(session);
+  const isAdmin = isSuper || isLimited;
+  const roleLabel = isSuper
+    ? 'Super Admin (Akses Penuh)'
+    : isLimited
+      ? 'Admin Terbatas'
+      : getStaffRoleLabel(session.role);
+  const activePerms = isLimited ? normalizeAdminPermissions(session.permissions) : [];
 
   const handleChange = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -126,6 +143,30 @@ export function ProfileView({ session, profile, loading = false, onSaveProfile }
               <span className="font-mono text-slate-600">NIP: {form.nip.trim()}</span>
             )}
           </div>
+          {isLimited && (
+            <div className="mt-2">
+              <p className="text-[11px] font-semibold text-slate-600 mb-1">Hak akses aktif:</p>
+              <div className="flex flex-wrap gap-1">
+                {activePerms.length > 0 ? (
+                  activePerms.map((pid) => {
+                    const label = ADMIN_PERMISSIONS.find((p) => p.id === pid)?.label || pid;
+                    return (
+                      <span
+                        key={pid}
+                        className="inline-block px-2 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-semibold"
+                      >
+                        {label}
+                      </span>
+                    );
+                  })
+                ) : (
+                  <span className="text-[11px] text-rose-600">
+                    Belum ada hak akses tambahan yang diaktifkan oleh Super Admin.
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
           {!isAdmin && (
             <p className="text-[11px] text-slate-500 mt-1.5">
               Akun disposisi terhubung ke tujuan surat: <span className="font-semibold text-slate-700">{session.staffName}</span>

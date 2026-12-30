@@ -30,6 +30,7 @@ import {
   buildSuratTugasContentData,
   buildTidakTerbitSKHUContentData,
   escapeHtml,
+  formatCompactIncomingNoReg,
   formatIsoDateIndo,
   formatJenisDisplay,
   formatNomorSuratLengkap,
@@ -620,7 +621,7 @@ function buildLetterRequestPdfDoc(
     y = renderCustomPDFDocument(doc, meta.customIsi, y, marginX, contentWidth);
   } else {
     const jenis = req.jenis;
-    if (jenis === 'Surat Keterangan Aktif Siswa') {
+    if (jenis === 'Surat Keterangan Aktif Murid' || jenis === 'Surat Keterangan Aktif Siswa') {
       const data = buildAktifSiswaContentData(req, ttdConfig);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 56, marginX + 60, 5.8) + 3.5;
@@ -774,7 +775,11 @@ function buildLetterRequestPdfDoc(
       doc.setFontSize(11.5);
       y = drawJustifiedParagraphPDF(doc, data.isiUtama, marginX, y, contentWidth, 5.8, 0) + 3.5;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
-    } else if (jenis === 'Surat Rekomendasi' || jenis === 'Surat Rekomendasi Lomba Siswa') {
+    } else if (
+      jenis === 'Surat Rekomendasi' ||
+      jenis === 'Surat Rekomendasi Lomba Murid' ||
+      jenis === 'Surat Rekomendasi Lomba Siswa'
+    ) {
       const data = buildRekomendasiContentData(req, ttdConfig);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 52, marginX + 56, 5.8) + 3;
@@ -824,11 +829,32 @@ function buildLetterRequestPdfDoc(
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (
       jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan' ||
+      jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
       jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa'
     ) {
       const data = buildIzinLombaContentData(req);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 3;
-      y = drawJustifiedParagraphPDF(doc, `Pendamping: ${data.pendamping}`, marginX, y, contentWidth, 5.8, 0) + 3;
+      const izinLabelX = marginX;
+      const izinColonX = marginX + 26;
+      const izinValX = marginX + 30;
+      y = drawAlignedFieldsPDF(
+        doc,
+        [['Pendamping', data.pendamping || '-']],
+        y,
+        izinLabelX,
+        izinColonX,
+        izinValX,
+        5.8
+      );
+      if (y > doc.internal.pageSize.getHeight() - 20) {
+        doc.addPage();
+        y = 20;
+      }
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11.5);
+      doc.text('Murid', izinLabelX, y);
+      doc.text(':', izinColonX, y);
+      y += 4;
       autoTable(doc, {
         startY: y,
         margin: { left: marginX, right: marginX },
@@ -866,6 +892,7 @@ function buildLetterRequestPdfDoc(
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (
       jenis === 'Surat Izin Keluar Madrasah' ||
+      jenis === 'Surat Izin Keluar Madrasah Murid' ||
       jenis === 'Surat Izin Keluar Madrasah Siswa'
     ) {
       addParagraph(
@@ -1186,7 +1213,7 @@ export function exportLetterRequestWord(
           : '<p style="margin:0 0 6pt 0;">&nbsp;</p>'
       )
       .join('');
-  } else if (jenis === 'Surat Keterangan Aktif Siswa') {
+  } else if (jenis === 'Surat Keterangan Aktif Murid' || jenis === 'Surat Keterangan Aktif Siswa') {
     const d = buildAktifSiswaContentData(req, ttdConfig);
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 166)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 166)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Lulus') {
@@ -1233,7 +1260,11 @@ export function exportLetterRequestWord(
       )
       .join('');
     bodyHtml = `<p>${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows)}<p>Menerangkan bahwa :</p><table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:40pt; border:1px solid #000; padding:4pt;">NO</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:130pt; border:1px solid #000; padding:4pt;">NIM</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
-  } else if (jenis === 'Surat Rekomendasi' || jenis === 'Surat Rekomendasi Lomba Siswa') {
+  } else if (
+    jenis === 'Surat Rekomendasi' ||
+    jenis === 'Surat Rekomendasi Lomba Murid' ||
+    jenis === 'Surat Rekomendasi Lomba Siswa'
+  ) {
     const d = buildRekomendasiContentData(req, ttdConfig);
     const rowsHtml = d.students
       .map(
@@ -1244,6 +1275,7 @@ export function exportLetterRequestWord(
     bodyHtml = `<p>${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="text-align:justify;">Dengan ini memberikan Rekomendasi pada murid yang namanya tercantum di bawah ini:</p><table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">No</th><th style="border:1px solid #000; padding:4pt;">Nama</th><th style="width:85pt; border:1px solid #000; padding:4pt;">Kelas</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
   } else if (
     jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan' ||
+    jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
     jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa'
   ) {
     const d = buildIzinLombaContentData(req);
@@ -1253,9 +1285,11 @@ export function exportLetterRequestWord(
           `<tr><td style="border:1px solid #000; padding:3.5pt 6pt; text-align:center;">${idx + 1}.</td><td style="border:1px solid #000; padding:3.5pt 8pt;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:3.5pt 8pt; text-align:center;">${escapeHtml(st.kelas)}</td></tr>`
       )
       .join('');
-    bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p><p>Pendamping: ${escapeHtml(d.pendamping)}</p><table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">NO.</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:85pt; border:1px solid #000; padding:4pt;">KELAS</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
+    const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${escapeHtml(d.pendamping || '-')}</td></tr><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Murid</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">&nbsp;</td></tr></table>`;
+    bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">NO.</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:85pt; border:1px solid #000; padding:4pt;">KELAS</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
   } else if (
     jenis === 'Surat Izin Keluar Madrasah' ||
+    jenis === 'Surat Izin Keluar Madrasah Murid' ||
     jenis === 'Surat Izin Keluar Madrasah Siswa'
   ) {
     const jamIzinStr = req.jamKeluar
@@ -1479,7 +1513,7 @@ export function exportIncomingCSV(letters: IncomingLetter[]): void {
         : 'Belum ACC';
     const balasanInfo = hasAdminBalasSelesai(l) ? l.balasanAdminPesan : 'Belum dibalas selesai';
     return [
-      l.nomorMadrasah || l.noSurat,
+      l.nomorMadrasah || formatCompactIncomingNoReg(l.noSurat),
       l.tanggal,
       l.noSuratAsli,
       l.pengirim,
@@ -1517,7 +1551,7 @@ export function exportIncomingPDF(letters: IncomingLetter[]): void {
           ? `Ditolak (${l.keputusanOleh})`
           : 'Belum ACC';
       return [
-        l.nomorMadrasah || l.noSurat,
+        l.nomorMadrasah || formatCompactIncomingNoReg(l.noSurat),
         l.tanggal,
         l.noSuratAsli,
         l.pengirim,

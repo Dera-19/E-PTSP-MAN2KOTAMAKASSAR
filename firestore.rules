@@ -37,11 +37,30 @@ service cloud.firestore {
       return /databases/$(database)/documents/staff/$(emailToStaffId(email));
     }
 
-    function isAdmin() {
+    function isSuperAdmin() {
       return isVerified() && (
         request.auth.token.email.lower() == 'deeraa384@gmail.com' ||
         (exists(staffDocPath(request.auth.token.email)) && get(staffDocPath(request.auth.token.email)).data.role == 'admin')
       );
+    }
+
+    function isLimitedAdmin() {
+      return isVerified()
+        && exists(staffDocPath(request.auth.token.email))
+        && get(staffDocPath(request.auth.token.email)).data.role == 'admin_terbatas';
+    }
+
+    function hasAdminPerm(perm) {
+      return isSuperAdmin() || (
+        isLimitedAdmin()
+        && ('permissions' in get(staffDocPath(request.auth.token.email)).data)
+        && get(staffDocPath(request.auth.token.email)).data.permissions is list
+        && perm in get(staffDocPath(request.auth.token.email)).data.permissions
+      );
+    }
+
+    function isAdmin() {
+      return isSuperAdmin() || isLimitedAdmin();
     }
 
     function isPejabat() {
@@ -92,13 +111,28 @@ service cloud.firestore {
     }
 
     // ==================== VALIDATION BLUEPRINTS ====================
+    function isValidAdminPermissions(perms) {
+      return perms is list
+        && perms.size() <= 6
+        && perms.hasOnly([
+          'disposisi_surat',
+          'buat_cetak_surat',
+          'penomoran_surat',
+          'kelola_surat',
+          'verifikasi_status',
+          'hapus_data'
+        ]);
+    }
+
     function isValidStaffCreate(data) {
       return data.keys().hasAll(['id', 'email', 'name', 'role', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['id', 'email', 'name', 'role', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'email', 'name', 'role', 'permissions', 'createdAt', 'updatedAt'])
         && isValidId(data.id)
         && isReqString(data.email, 5, 120)
         && isReqString(data.name, 2, 80)
-        && data.role in ['admin', 'pejabat']
+        && data.role in ['admin', 'admin_terbatas', 'pejabat']
+        && (!('permissions' in data) || isValidAdminPermissions(data.permissions))
+        && (data.role != 'admin_terbatas' || ('permissions' in data && isValidAdminPermissions(data.permissions)))
         && data.createdAt == request.time
         && data.updatedAt == request.time;
     }
@@ -107,7 +141,9 @@ service cloud.firestore {
       return isValidId(data.id)
         && isReqString(data.email, 5, 120)
         && isReqString(data.name, 2, 80)
-        && data.role in ['admin', 'pejabat']
+        && data.role in ['admin', 'admin_terbatas', 'pejabat']
+        && (!('permissions' in data) || isValidAdminPermissions(data.permissions))
+        && (data.role != 'admin_terbatas' || ('permissions' in data && isValidAdminPermissions(data.permissions)))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -686,24 +722,24 @@ service cloud.firestore {
     // Staff RBAC registry (keyed by sanitized lowercase email)
     match /staff/{staffId} {
       allow get: if isValidId(staffId) && (
-        isAdmin() || (isVerified() && staffId == emailToStaffId(request.auth.token.email))
+        isSuperAdmin() || (isVerified() && staffId == emailToStaffId(request.auth.token.email))
       );
       allow list: if isStaff();
-      allow create: if isValidId(staffId) && isAdmin() && isValidStaffCreate(incoming()) && incoming().id == staffId && staffId == emailToStaffId(incoming().email);
-      allow update: if isValidId(staffId) && isAdmin() && isValidStaffUpdate(incoming())
+      allow create: if isValidId(staffId) && isSuperAdmin() && isValidStaffCreate(incoming()) && incoming().id == staffId && staffId == emailToStaffId(incoming().email);
+      allow update: if isValidId(staffId) && isSuperAdmin() && isValidStaffUpdate(incoming())
         && incoming().id == existing().id
         && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'updatedAt']);
-      allow delete: if isValidId(staffId) && isAdmin();
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'permissions', 'updatedAt']);
+      allow delete: if isValidId(staffId) && isSuperAdmin();
     }
 
     // Self-editable biodata profile per staff/admin account (separate from RBAC roles)
     match /profiles/{staffId} {
       allow get: if isValidId(staffId) && (
-        isAdmin() || (isVerified() && staffId == emailToStaffId(request.auth.token.email))
+        isSuperAdmin() || (isVerified() && staffId == emailToStaffId(request.auth.token.email))
       );
-      allow list: if isAdmin();
+      allow list: if isSuperAdmin();
       allow create: if isValidId(staffId)
         && isStaff()
         && staffId == emailToStaffId(request.auth.token.email)
@@ -721,7 +757,7 @@ service cloud.firestore {
           'namaLengkap', 'nip', 'jabatan', 'unitKerja', 'pangkatGolongan',
           'jenisKelamin', 'tempatLahir', 'tanggalLahir', 'noHp', 'alamat', 'updatedAt'
         ]);
-      allow delete: if isValidId(staffId) && isAdmin();
+      allow delete: if isValidId(staffId) && isSuperAdmin();
     }
 
     // Incoming letters (Surat Masuk)
@@ -734,7 +770,7 @@ service cloud.firestore {
         && incoming().createdAt == existing().createdAt
         && isValidLetterUpdate(incoming(), incoming().diff(existing()).affectedKeys())
         && (
-          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
             'noSurat', 'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'nomorMadrasah',
             'tujuan', 'status',
             'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
@@ -743,6 +779,30 @@ service cloud.firestore {
             'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
             'guruWa', 'guruWaSentAt', 'shareToken',
             'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
+            'lembarDisposisi', 'riwayat', 'riwayat_disposisi', 'updatedAt'
+          ])) ||
+          (hasAdminPerm('penomoran_surat') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'noSurat', 'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'nomorMadrasah', 'updatedAt'
+          ])) ||
+          (hasAdminPerm('disposisi_surat') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tujuan', 'status',
+            'keputusanStatus', 'keputusanOleh', 'keputusanTanggal', 'keputusanCatatan',
+            'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
+            'instansi', 'kategoriSurat', 'kategoriSuratLainnya',
+            'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
+            'guruWa', 'guruWaSentAt', 'shareToken',
+            'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
+            'lembarDisposisi', 'riwayat', 'riwayat_disposisi', 'updatedAt'
+          ])) ||
+          (hasAdminPerm('kelola_surat') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'instansi', 'kategoriSurat', 'kategoriSuratLainnya',
+            'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
+            'guruWa', 'guruWaSentAt', 'shareToken',
+            'guruStatus', 'guruAlasan', 'guruKonfirmasiAt',
+            'riwayat', 'updatedAt'
+          ])) ||
+          (hasAdminPerm('verifikasi_status') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
             'riwayat', 'updatedAt'
           ])) ||
           (isPejabat()
@@ -773,7 +833,7 @@ service cloud.firestore {
               'lembarDisposisi', 'riwayat', 'updatedAt'
             ]))
         );
-      allow delete: if isValidId(letterId) && isAdmin();
+      allow delete: if isValidId(letterId) && hasAdminPerm('hapus_data');
 
       match /fileChunks/{chunkId} {
         allow get: if isValidId(letterId) && chunkId == 'file_1' && isStaff();
@@ -786,27 +846,59 @@ service cloud.firestore {
           && existsAfter(/databases/$(database)/documents/letters/$(letterId))
           && getAfter(/databases/$(database)/documents/letters/$(letterId)).data.fileDataChunks == 1;
         allow update: if false;
-        allow delete: if isValidId(letterId) && chunkId == 'file_1' && isAdmin();
+        allow delete: if isValidId(letterId) && chunkId == 'file_1' && hasAdminPerm('hapus_data');
       }
     }
 
     // Outgoing letter requests (Permintaan Surat Keluar)
     match /requests/{reqId} {
-      allow get: if isValidId(reqId) && isAdmin();
-      allow list: if isAdmin();
+      allow get: if isValidId(reqId) && (
+        isSuperAdmin()
+        || hasAdminPerm('kelola_surat')
+        || hasAdminPerm('buat_cetak_surat')
+        || hasAdminPerm('penomoran_surat')
+        || hasAdminPerm('verifikasi_status')
+        || hasAdminPerm('hapus_data')
+      );
+      allow list: if isSuperAdmin()
+        || hasAdminPerm('kelola_surat')
+        || hasAdminPerm('buat_cetak_surat')
+        || hasAdminPerm('penomoran_surat')
+        || hasAdminPerm('verifikasi_status')
+        || hasAdminPerm('hapus_data');
       allow create: if isValidId(reqId) && isValidRequestCreate(incoming()) && incoming().id == reqId;
-      allow update: if isValidId(reqId) && isAdmin() && isValidRequestBase(incoming())
+      allow update: if isValidId(reqId)
+        && isValidRequestBase(incoming())
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
-        && incoming().diff(existing()).affectedKeys().hasOnly([
-          'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'tanggalCetak', 'status',
-          'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
-          'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'hasilSuratDataChunks', 'updatedAt'
-        ]);
-      allow delete: if isValidId(reqId) && isAdmin();
+        && (
+          (isSuperAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'tanggalCetak', 'status',
+            'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
+            'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'hasilSuratDataChunks', 'updatedAt'
+          ])) ||
+          (hasAdminPerm('penomoran_surat') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'tanggalCetak', 'updatedAt'
+          ])) ||
+          (hasAdminPerm('verifikasi_status') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'status', 'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
+            'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'hasilSuratDataChunks', 'updatedAt'
+          ])) ||
+          (hasAdminPerm('buat_cetak_surat') && incoming().diff(existing()).affectedKeys().hasOnly([
+            'tanggalCetak', 'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'hasilSuratDataChunks', 'updatedAt'
+          ]))
+        );
+      allow delete: if isValidId(reqId) && hasAdminPerm('hapus_data');
 
       match /fileChunks/{chunkId} {
-        allow get: if isValidId(reqId) && chunkId in ['bukti_1', 'hasil_1'] && isAdmin();
+        allow get: if isValidId(reqId) && chunkId in ['bukti_1', 'hasil_1'] && (
+          isSuperAdmin()
+          || hasAdminPerm('kelola_surat')
+          || hasAdminPerm('buat_cetak_surat')
+          || hasAdminPerm('penomoran_surat')
+          || hasAdminPerm('verifikasi_status')
+          || hasAdminPerm('hapus_data')
+        );
         allow list: if false;
         allow create: if isValidId(reqId)
           && isValidFileChunk(incoming(), chunkId, reqId)
@@ -817,15 +909,15 @@ service cloud.firestore {
               && existsAfter(/databases/$(database)/documents/requests/$(reqId))
               && getAfter(/databases/$(database)/documents/requests/$(reqId)).data.buktiDataChunks == 1) ||
             (chunkId == 'hasil_1'
-              && isAdmin()
+              && (hasAdminPerm('verifikasi_status') || hasAdminPerm('buat_cetak_surat'))
               && existsAfter(/databases/$(database)/documents/requests/$(reqId)))
           );
         allow update: if isValidId(reqId)
           && chunkId == 'hasil_1'
-          && isAdmin()
+          && (hasAdminPerm('verifikasi_status') || hasAdminPerm('buat_cetak_surat'))
           && isValidFileChunk(incoming(), chunkId, reqId)
           && incoming().createdAt == existing().createdAt;
-        allow delete: if isValidId(reqId) && chunkId in ['bukti_1', 'hasil_1'] && isAdmin();
+        allow delete: if isValidId(reqId) && chunkId in ['bukti_1', 'hasil_1'] && hasAdminPerm('hapus_data');
       }
     }
 
@@ -833,8 +925,8 @@ service cloud.firestore {
     match /templates/{templateId} {
       allow get: if isValidId(templateId);
       allow list: if true;
-      allow create: if isValidId(templateId) && isAdmin() && isValidTemplateCreate(incoming()) && incoming().id == templateId;
-      allow update: if isValidId(templateId) && isAdmin() && isValidTemplateBase(incoming())
+      allow create: if isValidId(templateId) && hasAdminPerm('buat_cetak_surat') && isValidTemplateCreate(incoming()) && incoming().id == templateId;
+      allow update: if isValidId(templateId) && hasAdminPerm('buat_cetak_surat') && isValidTemplateBase(incoming())
         && incoming().id == existing().id
         && incoming().createdAt == existing().createdAt
         && incoming().diff(existing()).affectedKeys().hasOnly([
@@ -842,7 +934,7 @@ service cloud.firestore {
           'useIdentitas', 'useKelas', 'useTahun', 'useTtl', 'useAlamat', 'useInstansi',
           'useKeperluan', 'useWaktu', 'isi', 'updatedAt'
         ]);
-      allow delete: if isValidId(templateId) && isAdmin();
+      allow delete: if isValidId(templateId) && hasAdminPerm('hapus_data');
     }
 
     // Global TTD / signatory & Cuti pejabat config (no public access)
@@ -852,7 +944,7 @@ service cloud.firestore {
         (settingId == 'cuti_config' && isAdmin())
       );
       allow list: if false;
-      allow create, update: if isValidId(settingId) && isAdmin() && (
+      allow create, update: if isValidId(settingId) && isSuperAdmin() && (
         (settingId == 'ttd_config' && isValidTtdConfig(incoming())) ||
         (settingId == 'cuti_config' && isValidCutiConfig(incoming()))
       );
@@ -880,19 +972,20 @@ service cloud.firestore {
           && incoming().kategori == existing().kategori
           && incoming().createdAt == existing().createdAt
           && (
-            (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
-              'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
-              'tahap1At', 'tahap2At', 'tahap3At', 'tahap4At', 'tahapRiwayat',
-              'jumlahRangkap', 'mekanismePengambilan',
-              'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
-              'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'hasilSuratDataChunks', 'updatedAt'
-            ])) ||
+            ((hasAdminPerm('verifikasi_status') || hasAdminPerm('disposisi_surat') || hasAdminPerm('kelola_surat') || hasAdminPerm('buat_cetak_surat'))
+              && incoming().diff(existing()).affectedKeys().hasOnly([
+                'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
+                'tahap1At', 'tahap2At', 'tahap3At', 'tahap4At', 'tahapRiwayat',
+                'jumlahRangkap', 'mekanismePengambilan',
+                'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
+                'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'hasilSuratDataChunks', 'updatedAt'
+              ])) ||
             (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
               'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
               'tahap1At', 'tahap2At', 'tahap3At', 'tahap4At', 'tahapRiwayat', 'updatedAt'
             ]))
           );
-        allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && isAdmin();
+        allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && hasAdminPerm('hapus_data');
 
         match /fileChunks/{chunkId} {
           allow get: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && chunkId == 'hasil_1';
@@ -900,17 +993,17 @@ service cloud.firestore {
           allow create: if isValidWaLast4(waLast4)
             && isValidTrackingCode(itemId)
             && chunkId == 'hasil_1'
-            && isAdmin()
+            && (hasAdminPerm('verifikasi_status') || hasAdminPerm('buat_cetak_surat'))
             && isValidFileChunk(incoming(), chunkId, itemId)
             && incoming().createdAt == request.time
             && existsAfter(/databases/$(database)/documents/tracking_by_wa/$(waLast4)/items/$(itemId));
           allow update: if isValidWaLast4(waLast4)
             && isValidTrackingCode(itemId)
             && chunkId == 'hasil_1'
-            && isAdmin()
+            && (hasAdminPerm('verifikasi_status') || hasAdminPerm('buat_cetak_surat'))
             && isValidFileChunk(incoming(), chunkId, itemId)
             && incoming().createdAt == existing().createdAt;
-          allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && chunkId == 'hasil_1' && isAdmin();
+          allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && chunkId == 'hasil_1' && hasAdminPerm('hapus_data');
         }
       }
     }
@@ -920,7 +1013,7 @@ service cloud.firestore {
       allow get: if isValidShareToken(shareToken);
       allow list: if isStaff();
       allow create: if isValidShareToken(shareToken)
-        && (isAdmin() || isDispositionLeader())
+        && (hasAdminPerm('disposisi_surat') || isDispositionLeader())
         && isValidLetterShareCreate(incoming())
         && incoming().token == shareToken;
       allow update: if isValidShareToken(shareToken)
@@ -929,13 +1022,13 @@ service cloud.firestore {
         && incoming().letterId == existing().letterId
         && incoming().createdAt == existing().createdAt
         && (
-          isAdmin() ||
+          hasAdminPerm('disposisi_surat') ||
           isDispositionLeader() ||
           incoming().diff(existing()).affectedKeys().hasOnly([
             'guruStatus', 'guruAlasan', 'guruKonfirmasiAt', 'updatedAt'
           ])
         );
-      allow delete: if isValidShareToken(shareToken) && isAdmin();
+      allow delete: if isValidShareToken(shareToken) && hasAdminPerm('hapus_data');
     }
 
     // Token-gated attachment payload fetched lazily by the teacher share view
@@ -943,33 +1036,33 @@ service cloud.firestore {
       allow get: if isValidShareToken(shareToken);
       allow list: if false;
       allow create: if isValidShareToken(shareToken)
-        && (isAdmin() || isDispositionLeader())
+        && (hasAdminPerm('disposisi_surat') || isDispositionLeader())
         && isValidLetterShareFile(incoming())
         && incoming().token == shareToken
         && incoming().createdAt == request.time;
       allow update: if isValidShareToken(shareToken)
-        && (isAdmin() || isDispositionLeader())
+        && (hasAdminPerm('disposisi_surat') || isDispositionLeader())
         && isValidLetterShareFile(incoming())
         && incoming().token == existing().token
         && incoming().letterId == existing().letterId
         && incoming().createdAt == existing().createdAt;
-      allow delete: if isValidShareToken(shareToken) && isAdmin();
+      allow delete: if isValidShareToken(shareToken) && hasAdminPerm('hapus_data');
 
       match /fileChunks/{chunkId} {
         allow get: if isValidShareToken(shareToken) && chunkId == 'file_1';
         allow list: if false;
         allow create: if isValidShareToken(shareToken)
           && chunkId == 'file_1'
-          && (isAdmin() || isDispositionLeader())
+          && (hasAdminPerm('disposisi_surat') || isDispositionLeader())
           && isValidFileChunk(incoming(), chunkId, shareToken)
           && incoming().createdAt == request.time
           && existsAfter(/databases/$(database)/documents/letterShareFiles/$(shareToken));
         allow update: if isValidShareToken(shareToken)
           && chunkId == 'file_1'
-          && (isAdmin() || isDispositionLeader())
+          && (hasAdminPerm('disposisi_surat') || isDispositionLeader())
           && isValidFileChunk(incoming(), chunkId, shareToken)
           && incoming().createdAt == existing().createdAt;
-        allow delete: if isValidShareToken(shareToken) && chunkId == 'file_1' && isAdmin();
+        allow delete: if isValidShareToken(shareToken) && chunkId == 'file_1' && hasAdminPerm('hapus_data');
       }
     }
 

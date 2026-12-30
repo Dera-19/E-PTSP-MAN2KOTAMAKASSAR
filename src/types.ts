@@ -29,7 +29,56 @@ export type AppTab =
   | 'pejabat'
   | 'profil';
 
-export type StaffRole = 'admin' | 'pejabat';
+export type StaffRole = 'admin' | 'admin_terbatas' | 'pejabat';
+
+export type AdminPermission =
+  | 'disposisi_surat'
+  | 'buat_cetak_surat'
+  | 'penomoran_surat'
+  | 'kelola_surat'
+  | 'verifikasi_status'
+  | 'hapus_data';
+
+export interface AdminPermissionMeta {
+  id: AdminPermission;
+  label: string;
+  description: string;
+}
+
+export const ADMIN_PERMISSIONS: readonly AdminPermissionMeta[] = [
+  {
+    id: 'disposisi_surat',
+    label: 'Disposisi Surat',
+    description: 'Meneruskan, mengisi lembar disposisi, dan membalas tindak lanjut surat masuk.',
+  },
+  {
+    id: 'buat_cetak_surat',
+    label: 'Buat / Cetak Surat',
+    description: 'Membuat surat balasan kegiatan, mengunduh PDF/Word surat keluar, serta mengelola format surat.',
+  },
+  {
+    id: 'penomoran_surat',
+    label: 'Penomoran Surat',
+    description: 'Mengisi dan menyimpan nomor agenda surat masuk serta nomor urut/kode surat keluar.',
+  },
+  {
+    id: 'kelola_surat',
+    label: 'Kelola Surat Masuk & Keluar',
+    description: 'Mengakses kotak masuk, kelola permintaan surat, pengajuan cuti, dan aduan masyarakat.',
+  },
+  {
+    id: 'verifikasi_status',
+    label: 'Verifikasi / Ubah Status Layanan',
+    description: 'Mengubah status layanan, mengunggah surat jadi/bukti kirim, dan memproses cuti/dumas.',
+  },
+  {
+    id: 'hapus_data',
+    label: 'Hapus Data',
+    description: 'Menghapus data surat masuk, permintaan surat keluar, cuti, dumas, atau format surat.',
+  },
+] as const;
+
+export const ADMIN_PERMISSION_IDS: readonly AdminPermission[] = ADMIN_PERMISSIONS.map((p) => p.id);
 
 export type KeputusanStatus = 'NONE' | 'DISETUJUI' | 'DITOLAK';
 
@@ -70,6 +119,7 @@ export interface StaffMember {
   email: string;
   name: string;
   role: StaffRole;
+  permissions?: AdminPermission[];
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -350,6 +400,7 @@ export interface AuthSession {
   photoURL: string | null;
   role: StaffRole | 'unauthorized';
   staffName: string;
+  permissions?: AdminPermission[];
 }
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'deeraa384@gmail.com';
@@ -624,7 +675,7 @@ export const KODE_KATEGORI_DEFAULT: Record<string, string> = {
 };
 
 export const BUILTIN_JENIS_SURAT = [
-  'Surat Keterangan Aktif Siswa',
+  'Surat Keterangan Aktif Murid',
   'Surat Keterangan Kelas XII',
   'Surat Keterangan Lulus',
   'Surat Keterangan Berkelakuan Baik',
@@ -632,9 +683,9 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Keterangan Kesalahan Penulisan Ijazah',
   'Surat Keterangan Telah Melakukan Penelitian',
   'Surat Keterangan Telah Melakukan PPL',
-  'Surat Rekomendasi Lomba Siswa',
-  'Surat Izin Mengikuti Lomba / Kegiatan Siswa',
-  'Surat Izin Keluar Madrasah Siswa',
+  'Surat Rekomendasi Lomba Murid',
+  'Surat Izin Mengikuti Lomba / Kegiatan Murid',
+  'Surat Izin Keluar Madrasah Murid',
   'Surat Balasan Kegiatan',
   'Surat Tugas Guru/Pegawai',
 ] as const;

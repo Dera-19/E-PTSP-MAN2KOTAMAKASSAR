@@ -62,7 +62,7 @@ const SERVICES: ServiceCardItem[] = [
     title: 'Layanan Legalisasi Ijazah / Rapor',
     tag: 'legalisasi',
     description:
-      'Permohonan pengesahan salinan ijazah, SKHU, atau rapor siswa dan alumni MAN 2 Kota Makassar.',
+      'Permohonan pengesahan salinan ijazah, SKHU, atau rapor murid dan alumni MAN 2 Kota Makassar.',
     footerLabel: 'Buka formulir',
     categories: ['akademik'],
     Icon: BadgeCheck,
@@ -82,9 +82,9 @@ const SERVICES: ServiceCardItem[] = [
   {
     id: 'mutasi-masuk',
     title: 'Layanan Mutasi Masuk',
-    tag: 'mutasi-siswa',
+    tag: 'mutasi-murid',
     description:
-      'Pendaftaran administrasi perpindahan siswa masuk ke MAN 2 Kota Makassar beserta kelengkapan berkas.',
+      'Pendaftaran administrasi perpindahan murid masuk ke MAN 2 Kota Makassar beserta kelengkapan berkas.',
     footerLabel: 'Buka formulir',
     categories: ['akademik'],
     Icon: ArrowRightLeft,

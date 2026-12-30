@@ -8,6 +8,7 @@ import {
   updateProfile,
 } from 'firebase/auth';
 import {
+  AdminPermission,
   AppTab,
   AuthSession,
   BOOTSTRAPPED_ADMIN_EMAIL,
@@ -74,16 +75,21 @@ import {
   previewTemplatePDF,
 } from './lib/documentExport';
 import {
+  canAccessAdminTab,
   emailToStaffId,
   formatAdminForwardMessage,
   formatJenisLower,
   formatLembarDisposisiRiwayatMessage,
+  getDefaultAdminTab,
   getDispositionRoleLabel,
   getLegalisasiCatatanPublik,
   getLegalisasiStageText,
+  getStaffRoleLabel,
   getStatusRekapanSuratMasuk,
   getTanggalJamSekarangIndo,
+  hasAdminPermission,
   hasAtasanAcc,
+  isAnyAdminSession,
   isCutiJenis,
   isDispositionAuthorized,
   isDownloadableKeluarJenis,
@@ -91,13 +97,16 @@ import {
   isLegalisasiJenis,
   isLetterReadyForPejabatDisposition,
   isLetterWaitingAdminForward,
+  isLimitedAdminSession,
   isMutasiMasuk,
   isRequestDone,
   isRequestEffectivelyDone,
+  isSuperAdminSession,
   isSuratForPejabat,
   isSuratLomba,
   isWakaOrKtuRole,
   mergeLetterWithShare,
+  normalizeAdminPermissions,
   normalizeCutiConfig,
   parseLegalisasiMeta,
 } from './lib/letterLogic';
@@ -259,6 +268,7 @@ function EptspApp() {
       const emailLower = user.email.toLowerCase();
       let role: AuthSession['role'] = 'unauthorized';
       let staffName = user.displayName || emailLower;
+      let permissions: AdminPermission[] = [];
 
       if (user.emailVerified && emailLower === BOOTSTRAPPED_ADMIN_EMAIL) {
         role = 'admin';
@@ -269,6 +279,10 @@ function EptspApp() {
           if (staffDoc) {
             role = staffDoc.role;
             staffName = staffDoc.name;
+            permissions =
+              staffDoc.role === 'admin_terbatas'
+                ? normalizeAdminPermissions(staffDoc.permissions)
+                : [];
           }
           clearOnlineRetry();
         } catch (err) {
@@ -285,10 +299,11 @@ function EptspApp() {
             window.addEventListener('online', onlineRetryHandler, { once: true });
           }
           role = 'unauthorized';
+          permissions = [];
         }
       }
 
-      setSession({
+      const nextSession: AuthSession = {
         uid: user.uid,
         email: emailLower,
         emailVerified: user.emailVerified,
@@ -296,11 +311,14 @@ function EptspApp() {
         photoURL: user.photoURL,
         role,
         staffName,
-      });
+        permissions,
+      };
+      setSession(nextSession);
       setAuthLoading(false);
 
-      if (role === 'admin') {
-        setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'admin' : prev));
+      if (role === 'admin' || role === 'admin_terbatas') {
+        const defaultTab = getDefaultAdminTab(nextSession);
+        setActiveTab((prev) => (prev === 'login' || prev === 'home' ? defaultTab : prev));
       } else if (role === 'pejabat') {
         setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'pejabat' : prev));
       }
@@ -322,14 +340,77 @@ function EptspApp() {
     };
   }, [addToast]);
 
-  // Live Firestore subscriptions gated on verified staff role
+  // Live Firestore subscriptions gated on verified staff role & granular permissions
   const staffRole = session?.role;
-  const isAdmin = staffRole === 'admin';
+  const isSuperAdmin = isSuperAdminSession(session);
+  const isLimitedAdmin = isLimitedAdminSession(session);
+  const isAdmin = isAnyAdminSession(session);
   const isPejabat = staffRole === 'pejabat';
+  const canDisposisiSurat = hasAdminPermission(session, 'disposisi_surat');
+  const canBuatCetakSurat = hasAdminPermission(session, 'buat_cetak_surat');
+  const canPenomoranSurat = hasAdminPermission(session, 'penomoran_surat');
+  const canKelolaSurat = hasAdminPermission(session, 'kelola_surat');
+  const canVerifikasiStatus = hasAdminPermission(session, 'verifikasi_status');
+  const canHapusData = hasAdminPermission(session, 'hapus_data');
+  const canReadLetters = isPejabat || canAccessAdminTab(session, 'admin');
+  const canReadRequests =
+    isAdmin &&
+    (canAccessAdminTab(session, 'req-admin') ||
+      canAccessAdminTab(session, 'cuti-admin') ||
+      canAccessAdminTab(session, 'dumas-admin'));
   const canDispose = Boolean(session && isDispositionAuthorized(staffRole || 'unauthorized', session.staffName));
   const isWakaOrKtu = Boolean(session && isWakaOrKtuRole(staffRole || 'unauthorized', session.staffName));
-  const canForwardWa = isAdmin || isWakaOrKtu;
+  const canForwardWa = canDisposisiSurat || isWakaOrKtu;
   const canSaveLembarDisposisi = canDispose;
+
+  // Keep signed-in non-bootstrapped staff role & permissions synced live when Super Admin edits them
+  useEffect(() => {
+    if (!session || !session.emailVerified || session.email === BOOTSTRAPPED_ADMIN_EMAIL) return;
+    if (staffList.length === 0 || (!isAdmin && !isPejabat)) return;
+    const myId = emailToStaffId(session.email);
+    const myStaff = staffList.find(
+      (s) => s.email.toLowerCase() === session.email.toLowerCase() || s.id === myId
+    );
+    if (!myStaff) return;
+    const nextPerms =
+      myStaff.role === 'admin_terbatas' ? normalizeAdminPermissions(myStaff.permissions) : [];
+    const prevPerms =
+      session.role === 'admin_terbatas' ? normalizeAdminPermissions(session.permissions) : [];
+    const permsChanged = nextPerms.join(',') !== prevPerms.join(',');
+    if (myStaff.role !== session.role || myStaff.name !== session.staffName || permsChanged) {
+      setSession((prev) =>
+        prev
+          ? {
+              ...prev,
+              role: myStaff.role,
+              staffName: myStaff.name,
+              permissions: nextPerms,
+            }
+          : prev
+      );
+    }
+  }, [staffList, session, isAdmin, isPejabat]);
+
+  // Redirect automatically if current admin tab is no longer permitted
+  useEffect(() => {
+    const adminOnly: AppTab[] = [
+      'admin',
+      'req-admin',
+      'balasan-admin',
+      'cuti-admin',
+      'dumas-admin',
+      'akun',
+      'template',
+      'ttd',
+    ];
+    if (isAdmin && adminOnly.includes(activeTab) && !canAccessAdminTab(session, activeTab)) {
+      const fallback = getDefaultAdminTab(session);
+      setActiveTab(fallback);
+      addToast('Hak akses Anda diperbarui. Halaman dialihkan ke menu yang tersedia.', 'warning');
+    } else if (isLimitedAdmin && activeTab === 'home') {
+      setActiveTab(getDefaultAdminTab(session));
+    }
+  }, [isAdmin, isLimitedAdmin, activeTab, session, addToast]);
 
   const mergedLetters = useMemo(
     () =>
@@ -398,14 +479,15 @@ function EptspApp() {
       return;
     }
 
-    setDataLoading(true);
+    setDataLoading(canReadLetters || canReadRequests);
     const unsubs: Array<() => void> = [];
     const onErr = (err: unknown) => {
       console.error(err);
       setDataLoading(false);
     };
 
-    unsubs.push(
+    if (canReadLetters) {
+      unsubs.push(
       subscribeIncomingLetters((items) => {
         if (isAdmin) {
           const nextDispKeys = new Set(
@@ -488,11 +570,19 @@ function EptspApp() {
       }, onErr)
     );
     unsubs.push(subscribeLetterShares(setLetterShares, onErr));
+    } else {
+      setLetters([]);
+      setLetterShares({});
+      seenLetterIdsRef.current = null;
+      seenAdminDispKeysRef.current = null;
+      seenPejabatLetterIdsRef.current = null;
+    }
+
     unsubs.push(subscribeStaff(setStaffList, onErr));
     unsubs.push(subscribeTtdConfig(setTtdConfig, onErr));
     unsubs.push(subscribeTemplates(setTemplates, onErr));
 
-    if (isAdmin) {
+    if (canReadRequests) {
       unsubs.push(
         subscribeLetterRequests((items) => {
           if (seenRequestIdsRef.current === null) {
@@ -514,21 +604,30 @@ function EptspApp() {
             }
           }
           setRequests(items);
+          setDataLoading(false);
         }, onErr)
       );
+    } else {
+      seenRequestIdsRef.current = null;
+      setRequests([]);
+    }
+
+    if (isSuperAdmin) {
       unsubs.push(subscribeStaffProfiles(setStaffProfiles, onErr));
+    } else {
+      setStaffProfiles([]);
+    }
+
+    if (isAdmin) {
       unsubs.push(subscribeCutiConfig(setCutiConfig, onErr));
     } else {
-      seenLetterIdsRef.current = null;
-      seenAdminDispKeysRef.current = null;
-      seenRequestIdsRef.current = null;
       setCutiConfig(null);
     }
 
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [isAdmin, isPejabat, addToast]);
+  }, [isAdmin, isSuperAdmin, isPejabat, canReadLetters, canReadRequests, addToast]);
 
   // Fetch the signed-in user's own profile document
   useEffect(() => {
@@ -567,10 +666,27 @@ function EptspApp() {
 
   const navigate = useCallback(
     (tab: AppTab) => {
-      const adminOnly: AppTab[] = ['admin', 'req-admin', 'balasan-admin', 'cuti-admin', 'dumas-admin', 'akun', 'template', 'ttd'];
-      if (adminOnly.includes(tab) && !isAdmin) {
-        setActiveTab('login');
-        return;
+      const adminOnly: AppTab[] = [
+        'admin',
+        'req-admin',
+        'balasan-admin',
+        'cuti-admin',
+        'dumas-admin',
+        'akun',
+        'template',
+        'ttd',
+      ];
+      if (adminOnly.includes(tab)) {
+        if (!isAdmin) {
+          setActiveTab('login');
+          return;
+        }
+        if (!canAccessAdminTab(session, tab)) {
+          addToast('Anda tidak memiliki hak akses ke menu tersebut.', 'warning');
+          setActiveTab(getDefaultAdminTab(session));
+          if (mainRef.current) mainRef.current.scrollTop = 0;
+          return;
+        }
       }
       if (tab === 'pejabat' && !isPejabat) {
         setActiveTab('login');
@@ -581,7 +697,7 @@ function EptspApp() {
         return;
       }
       if (tab === 'home' && isAdmin) {
-        setActiveTab('admin');
+        setActiveTab(getDefaultAdminTab(session));
         if (mainRef.current) mainRef.current.scrollTop = 0;
         return;
       }
@@ -593,7 +709,7 @@ function EptspApp() {
       setActiveTab(tab);
       if (mainRef.current) mainRef.current.scrollTop = 0;
     },
-    [isAdmin, isPejabat]
+    [isAdmin, isPejabat, session, addToast]
   );
 
   const handleEmailSignIn = async (email: string, password: string) => {
@@ -681,6 +797,7 @@ function EptspApp() {
     const emailLower = user.email.toLowerCase();
     let role: AuthSession['role'] = 'unauthorized';
     let staffName = user.displayName || emailLower;
+    let permissions: AdminPermission[] = [];
     if (emailLower === BOOTSTRAPPED_ADMIN_EMAIL) {
       role = 'admin';
       staffName = user.displayName || 'Admin TU';
@@ -690,12 +807,17 @@ function EptspApp() {
         if (staffDoc) {
           role = staffDoc.role;
           staffName = staffDoc.name;
+          permissions =
+            staffDoc.role === 'admin_terbatas'
+              ? normalizeAdminPermissions(staffDoc.permissions)
+              : [];
         }
       } catch {
         role = 'unauthorized';
+        permissions = [];
       }
     }
-    setSession({
+    const nextSession: AuthSession = {
       uid: user.uid,
       email: emailLower,
       emailVerified: true,
@@ -703,9 +825,11 @@ function EptspApp() {
       photoURL: user.photoURL,
       role,
       staffName,
-    });
-    if (role === 'admin') {
-      setActiveTab('admin');
+      permissions,
+    };
+    setSession(nextSession);
+    if (role === 'admin' || role === 'admin_terbatas') {
+      setActiveTab(getDefaultAdminTab(nextSession));
       addToast('Email terverifikasi. Selamat datang di Dashboard Admin!', 'success');
     } else if (role === 'pejabat') {
       setActiveTab('pejabat');
@@ -753,12 +877,21 @@ function EptspApp() {
               l.keputusanStatus !== 'DITOLAK'
           ).length
         : 0;
-    const notificationTotal = isAdmin ? incomingPending + reqPending + cutiPending + dumasPending : pejabatPending;
+    const notificationTotal = isAdmin
+      ? (canAccessAdminTab(session, 'admin') ? incomingPending : 0) +
+        (canAccessAdminTab(session, 'req-admin') ? reqPending : 0) +
+        (canAccessAdminTab(session, 'cuti-admin') ? cutiPending : 0) +
+        (canAccessAdminTab(session, 'dumas-admin') ? dumasPending : 0)
+      : pejabatPending;
     return { incomingPending, reqPending, cutiPending, dumasPending, pejabatPending, notificationTotal };
   }, [mergedLetters, requests, isAdmin, isPejabat, session]);
 
   // Action handlers
   const handleSaveLetterNomor = async (id: string, nomorAngka: string) => {
+    if (!canPenomoranSurat) {
+      addToast('Anda tidak memiliki hak akses Penomoran Surat.', 'error');
+      return;
+    }
     const clean = nomorAngka.replace(/\D/g, '');
     if (!clean) {
       addToast('Masukkan nomor surat berupa angka terlebih dahulu.', 'warning');
@@ -769,6 +902,10 @@ function EptspApp() {
   };
 
   const handleDeleteLetter = async (id: string) => {
+    if (!canHapusData) {
+      addToast('Anda tidak memiliki hak akses Hapus Data.', 'error');
+      return;
+    }
     const target = letters.find((l) => l.id === id);
     await deleteIncomingLetter(id);
     if (target) await deleteTrackingByCodeAndWa(target.noSurat, target.kontak);
@@ -801,8 +938,8 @@ function EptspApp() {
     try {
 
     if (aksi === 'TERUSKAN') {
-      if (!isAdmin && !isPejabat) {
-        addToast('Hanya Admin PTSP atau akun pejabat yang dapat meneruskan surat.', 'error');
+      if (!(isAdmin && canDisposisiSurat) && !isPejabat) {
+        addToast('Anda tidak memiliki hak akses Disposisi Surat untuk meneruskan surat.', 'error');
         return;
       }
       nextTujuan = tujuan || 'Kepala Madrasah';
@@ -1048,8 +1185,8 @@ function EptspApp() {
         isAdmin
       );
     } else if (aksi === 'TOLAK') {
-      if (!isAdmin && !canDispose) {
-        addToast('Hanya Admin PTSP, Kepala Madrasah, Kepala Tata Usaha, dan Wakamad yang dapat menolak surat.', 'error');
+      if (!(isAdmin && canDisposisiSurat) && !canDispose) {
+        addToast('Anda tidak memiliki hak akses untuk menolak surat ini.', 'error');
         return;
       }
       if (!isAdmin && !isLetterReadyForPejabatDisposition(letter)) {
@@ -1074,6 +1211,10 @@ function EptspApp() {
         isAdmin
       );
     } else if (aksi === 'BALAS_SELESAI') {
+      if (isAdmin && !canVerifikasiStatus && !canDisposisiSurat) {
+        addToast('Anda tidak memiliki hak akses untuk membalas atau mengubah status surat.', 'error');
+        return;
+      }
       if (!/selesai/i.test(catatan)) {
         addToast('Balasan Admin wajib memuat kata "Selesai" agar tercatat di rekapan.', 'warning');
         return;
@@ -1271,6 +1412,10 @@ function EptspApp() {
     kodeKlasifikasi: string,
     bulanTahun: string
   ) => {
+    if (!canPenomoranSurat) {
+      addToast('Anda tidak memiliki hak akses Penomoran Surat.', 'error');
+      return;
+    }
     await updateLetterRequestNomor(id, noUrut, kodeKlasifikasi, bulanTahun);
     addToast('Penomoran surat berhasil disimpan.', 'success');
   };
@@ -1293,6 +1438,10 @@ function EptspApp() {
       };
     }
   ) => {
+    if (!canVerifikasiStatus) {
+      addToast('Anda tidak memiliki hak akses Verifikasi / Ubah Status Layanan.', 'error');
+      return;
+    }
     const req = requests.find((r) => r.id === id);
     const prevReq = req;
     const proof = options?.proof;
@@ -1482,6 +1631,10 @@ function EptspApp() {
       hasilSurat?: { hasilSuratName: string; hasilSuratType: string; hasilSuratData: string };
     }
   ) => {
+    if (!canVerifikasiStatus) {
+      addToast('Anda tidak memiliki hak akses Verifikasi / Ubah Status Layanan.', 'error');
+      return;
+    }
     await handleUpdateReqStatus(req.id, params.status, {
       proof: { nomorResi: params.nomorResi },
       hasilSurat: params.hasilSurat,
@@ -1504,6 +1657,10 @@ function EptspApp() {
     },
     _markSigned: boolean
   ) => {
+    if (!canVerifikasiStatus) {
+      addToast('Anda tidak memiliki hak akses Verifikasi / Ubah Status Layanan.', 'error');
+      return;
+    }
     await handleUpdateReqStatus(req.id, 'Telah di TTD', { hasilSurat: file, silent: true });
     addToast(
       'File surat jadi berhasil disimpan dan status otomatis berubah menjadi Telah Ditandatangani.',
@@ -1512,6 +1669,10 @@ function EptspApp() {
   };
 
   const handleDeleteReq = async (id: string) => {
+    if (!canHapusData) {
+      addToast('Anda tidak memiliki hak akses Hapus Data.', 'error');
+      return;
+    }
     const req = requests.find((r) => r.id === id);
     await deleteLetterRequest(id);
     if (req) await deleteTrackingByCodeAndWa(req.kodeReg, req.kontak);
@@ -1519,12 +1680,16 @@ function EptspApp() {
   };
 
   const handleExportReqPDF = async (req: LetterRequest) => {
+    if (!canBuatCetakSurat) {
+      addToast('Anda tidak memiliki hak akses Buat / Cetak Surat.', 'error');
+      return;
+    }
     if (isLegalisasiJenis(req.jenis)) {
       addToast('Legalisasi Ijazah/Rapor tidak memerlukan pembuatan surat.', 'info');
       return;
     }
     exportLetterRequestPDF(req, signatoryKey, ttdConfig, templates);
-    if (!isRequestEffectivelyDone(req)) {
+    if (canVerifikasiStatus && !isRequestEffectivelyDone(req)) {
       await handleUpdateReqStatus(req.id, 'Sudah Dicetak', { silent: true });
       addToast('PDF surat berhasil diunduh. Status otomatis berubah menjadi Telah Dicetak.', 'success');
     } else {
@@ -1533,12 +1698,16 @@ function EptspApp() {
   };
 
   const handleExportReqWord = async (req: LetterRequest) => {
+    if (!canBuatCetakSurat) {
+      addToast('Anda tidak memiliki hak akses Buat / Cetak Surat.', 'error');
+      return;
+    }
     if (isLegalisasiJenis(req.jenis)) {
       addToast('Legalisasi Ijazah/Rapor tidak memerlukan pembuatan surat.', 'info');
       return;
     }
     exportLetterRequestWord(req, signatoryKey, ttdConfig, templates);
-    if (!isRequestEffectivelyDone(req)) {
+    if (canVerifikasiStatus && !isRequestEffectivelyDone(req)) {
       await handleUpdateReqStatus(req.id, 'Sudah Dicetak', { silent: true });
       addToast('Dokumen Word surat berhasil diunduh. Status otomatis berubah menjadi Telah Dicetak.', 'success');
     } else {
@@ -1550,12 +1719,17 @@ function EptspApp() {
     email: string,
     name: string,
     role: StaffRole,
-    password?: string
+    password?: string,
+    permissions?: AdminPermission[]
   ): Promise<boolean> => {
+    if (!isSuperAdmin) {
+      addToast('Hanya Super Admin yang dapat menambah akun admin atau pejabat.', 'error');
+      return false;
+    }
     const cleanEmail = email.trim().toLowerCase();
     const cleanName = name.trim();
     if (cleanEmail === BOOTSTRAPPED_ADMIN_EMAIL) {
-      addToast('Email tersebut sudah terdaftar sebagai Admin Utama.', 'info');
+      addToast('Email tersebut sudah terdaftar sebagai Super Admin Utama.', 'info');
       return false;
     }
 
@@ -1600,7 +1774,12 @@ function EptspApp() {
     }
 
     try {
-      await createStaffMember(cleanEmail, cleanName, role);
+      await createStaffMember(
+        cleanEmail,
+        cleanName,
+        role,
+        role === 'admin_terbatas' ? normalizeAdminPermissions(permissions) : []
+      );
     } catch {
       addToast('Gagal menyimpan profil dan peran ke Firestore.', 'error');
       return false;
@@ -1609,8 +1788,8 @@ function EptspApp() {
     if (authCreated) {
       addToast(
         verificationSent
-          ? `Akun ${cleanName} berhasil dibuat di Firebase Auth & Firestore. Email verifikasi terkirim.`
-          : `Akun ${cleanName} berhasil dibuat di Firebase Auth & Firestore.`,
+          ? `Akun ${cleanName} (${getStaffRoleLabel(role)}) berhasil dibuat. Email verifikasi terkirim.`
+          : `Akun ${cleanName} (${getStaffRoleLabel(role)}) berhasil dibuat.`,
         'success'
       );
     } else if (alreadyInAuth) {
@@ -1619,23 +1798,44 @@ function EptspApp() {
         'info'
       );
     } else {
-      addToast(`Akun Google ${cleanName} berhasil didaftarkan ke Firestore.`, 'success');
+      addToast(`Akun Google ${cleanName} (${getStaffRoleLabel(role)}) berhasil didaftarkan ke Firestore.`, 'success');
     }
     return true;
   };
 
-  const handleUpdateStaffRole = async (staff: StaffMember, nextRole: StaffRole) => {
-    if (staff.role === nextRole) return;
-    await updateStaffMemberRole(staff.id, staff.name, nextRole);
-    addToast(
-      nextRole === 'admin'
-        ? `Peran ${staff.name} diubah menjadi Admin (akses penuh).`
-        : `Peran ${staff.name} diubah menjadi Pejabat.`,
-      'success'
-    );
+  const handleUpdateStaffAccess = async (
+    staff: StaffMember,
+    name: string,
+    nextRole: StaffRole,
+    permissions: AdminPermission[]
+  ): Promise<boolean> => {
+    if (!isSuperAdmin) {
+      addToast('Hanya Super Admin yang dapat mengubah peran atau hak akses akun.', 'error');
+      return false;
+    }
+    const cleanName = name.trim() || staff.name;
+    const cleanPerms =
+      nextRole === 'admin_terbatas' ? normalizeAdminPermissions(permissions) : [];
+    try {
+      await updateStaffMemberRole(staff.id, cleanName, nextRole, cleanPerms);
+      addToast(
+        nextRole === 'admin_terbatas'
+          ? `Hak akses ${cleanName} diperbarui sebagai Admin Terbatas (${cleanPerms.length} izin aktif).`
+          : `Peran ${cleanName} diubah menjadi ${getStaffRoleLabel(nextRole)}.`,
+        'success'
+      );
+      return true;
+    } catch {
+      addToast('Gagal memperbarui peran dan hak akses akun.', 'error');
+      return false;
+    }
   };
 
   const handleDeleteStaff = async (staff: StaffMember) => {
+    if (!isSuperAdmin) {
+      addToast('Hanya Super Admin yang dapat menghapus akun admin atau pejabat.', 'error');
+      return;
+    }
     await deleteStaffMember(staff.id);
     await deleteStaffProfile(staff.id);
     addToast(`Akun ${staff.name} dihapus.`, 'info');
@@ -1672,11 +1872,19 @@ function EptspApp() {
     tpl: Omit<CustomTemplate, 'createdAt' | 'updatedAt'>,
     isExisting: boolean
   ) => {
+    if (!canBuatCetakSurat) {
+      addToast('Anda tidak memiliki hak akses Buat / Cetak Surat.', 'error');
+      return;
+    }
     await saveCustomTemplate(tpl, isExisting);
     addToast('Format surat berhasil disimpan.', 'success');
   };
 
   const handleDeleteTemplate = async (id: string) => {
+    if (!canHapusData) {
+      addToast('Anda tidak memiliki hak akses Hapus Data.', 'error');
+      return;
+    }
     await deleteCustomTemplate(id);
     addToast('Format surat dihapus.', 'info');
   };
@@ -1684,6 +1892,10 @@ function EptspApp() {
   const handleSavePejabatAtas = async (
     partial: Pick<TtdConfig, 'kepalaNama' | 'kepalaNip' | 'kepalaPangkat' | 'kepalaJabatan'>
   ) => {
+    if (!isSuperAdmin) {
+      addToast('Hanya Super Admin yang dapat mengubah pengaturan sistem.', 'error');
+      return;
+    }
     await saveTtdConfig({ ...ttdConfig, ...partial });
     addToast('Identitas pejabat atas berhasil disimpan.', 'success');
   };
@@ -1691,11 +1903,19 @@ function EptspApp() {
   const handleSaveTtdBawah = async (
     partial: Pick<TtdConfig, 'ttdKepala' | 'ttdHumas' | 'ttdKesiswaan' | 'ttdKurikulum' | 'ttdSarpras'>
   ) => {
+    if (!isSuperAdmin) {
+      addToast('Hanya Super Admin yang dapat mengubah pengaturan sistem.', 'error');
+      return;
+    }
     await saveTtdConfig({ ...ttdConfig, ...partial });
     addToast('Nama penandatangan (TTD) berhasil disimpan.', 'success');
   };
 
   const handleSaveCutiConfig = async (cfg: CutiConfig): Promise<boolean> => {
+    if (!isSuperAdmin) {
+      addToast('Hanya Super Admin yang dapat mengubah pengaturan pejabat cuti.', 'error');
+      return false;
+    }
     try {
       await saveCutiConfig(cfg);
       setCutiConfig({
@@ -1711,7 +1931,7 @@ function EptspApp() {
       const msg = String(err instanceof Error ? err.message : err || '');
       if (/permission/i.test(msg)) {
         addToast(
-          'Gagal menyimpan: perbarui firestore.rules di Firebase Console agar akses settings/cuti_config aktif untuk semua admin.',
+          'Gagal menyimpan: perbarui aturan keamanan Firestore agar akses pengaturan cuti aktif untuk Super Admin.',
           'error'
         );
       } else {
@@ -1722,6 +1942,10 @@ function EptspApp() {
   };
 
   const handleResetCutiConfig = async (): Promise<boolean> => {
+    if (!isSuperAdmin) {
+      addToast('Hanya Super Admin yang dapat mengubah pengaturan pejabat cuti.', 'error');
+      return false;
+    }
     return handleSaveCutiConfig({
       atasanNama: ttdConfig.kepalaNama || DEFAULT_CUTI_CONFIG.atasanNama,
       atasanNip: ttdConfig.kepalaNip || DEFAULT_CUTI_CONFIG.atasanNip,
@@ -1732,6 +1956,10 @@ function EptspApp() {
   };
 
   const handleResetTtd = async () => {
+    if (!isSuperAdmin) {
+      addToast('Hanya Super Admin yang dapat mengubah pengaturan sistem.', 'error');
+      return;
+    }
     await saveTtdConfig({ ...DEFAULT_TTD_CONFIG });
     addToast('Pengaturan pejabat & TTD dikembalikan ke bawaan.', 'info');
   };
@@ -1893,13 +2121,18 @@ function EptspApp() {
             />
           )}
 
-          {activeTab === 'admin' && isAdmin && (
+          {activeTab === 'admin' && isAdmin && canAccessAdminTab(session, 'admin') && (
             <AdminInboxView
               letters={mergedLetters}
               requests={requests}
               staffList={staffList}
               profilesMap={profilesMap}
               loading={dataLoading}
+              canNumber={canPenomoranSurat}
+              canDispose={canDisposisiSurat}
+              canVerifyStatus={canVerifikasiStatus}
+              canDelete={canHapusData}
+              canBackup={isSuperAdmin}
               onSaveNomor={handleSaveLetterNomor}
               onDelete={handleDeleteLetter}
               onPreviewDoc={(letter) =>
@@ -1921,6 +2154,7 @@ function EptspApp() {
               onExportCSV={() => exportIncomingCSV(mergedLetters)}
               onExportPDF={() => exportIncomingPDF(mergedLetters)}
               onExportJSON={() => {
+                if (!isSuperAdmin) return;
                 exportBackupJSON({
                   exportedAt: new Date().toISOString(),
                   letters: mergedLetters,
@@ -1934,12 +2168,16 @@ function EptspApp() {
             />
           )}
 
-          {activeTab === 'req-admin' && isAdmin && (
+          {activeTab === 'req-admin' && isAdmin && canAccessAdminTab(session, 'req-admin') && (
             <AdminRequestsView
               requests={requests}
               loading={dataLoading}
               ttdConfig={ttdConfig}
               signatoryKey={signatoryKey}
+              canNumber={canPenomoranSurat}
+              canCreatePrint={canBuatCetakSurat}
+              canVerifyStatus={canVerifikasiStatus}
+              canDelete={canHapusData}
               onChangeSignatory={setSignatoryKey}
               onSaveNomor={handleSaveReqNomor}
               onUpdateStatus={handleUpdateReqStatus}
@@ -1959,33 +2197,43 @@ function EptspApp() {
               onOpenArsip={() => setArsipOpen(true)}
               onExportCSV={() => exportRequestsCSV(requests)}
               onExportListPDF={() => exportRequestsPDF(requests)}
-              onCreateBalasan={() => navigate('balasan-admin')}
+              onCreateBalasan={
+                canBuatCetakSurat ? () => navigate('balasan-admin') : undefined
+              }
             />
           )}
 
-          {activeTab === 'balasan-admin' && isAdmin && (
+          {activeTab === 'balasan-admin' && isAdmin && canAccessAdminTab(session, 'balasan-admin') && (
             <RequestFormView
               key="balasan-admin"
               customTemplates={templates}
               fixedJenis="Surat Balasan Kegiatan"
-              onBack={() => navigate('req-admin')}
+              onBack={() => navigate(getDefaultAdminTab(session))}
               onToast={addToast}
               onSuccess={(_title, kode) => {
                 addToast(
                   `Surat Balasan Kegiatan berhasil dibuat (${kode}) dan masuk ke Kelola Permintaan.`,
                   'success'
                 );
-                navigate('req-admin');
+                navigate(
+                  canAccessAdminTab(session, 'req-admin')
+                    ? 'req-admin'
+                    : getDefaultAdminTab(session)
+                );
               }}
             />
           )}
 
-          {activeTab === 'cuti-admin' && isAdmin && (
+          {activeTab === 'cuti-admin' && isAdmin && canAccessAdminTab(session, 'cuti-admin') && (
             <AdminCutiView
               requests={requests}
               loading={dataLoading}
               ttdConfig={ttdConfig}
               cutiConfig={cutiConfig}
+              canManageConfig={isSuperAdmin}
+              canCreatePrint={canBuatCetakSurat}
+              canVerifyStatus={canVerifikasiStatus}
+              canDelete={canHapusData}
               onSaveCutiConfig={handleSaveCutiConfig}
               onResetCutiConfig={handleResetCutiConfig}
               onUpdateStatus={handleUpdateReqStatus}
@@ -2003,29 +2251,32 @@ function EptspApp() {
             />
           )}
 
-          {activeTab === 'dumas-admin' && isAdmin && (
+          {activeTab === 'dumas-admin' && isAdmin && canAccessAdminTab(session, 'dumas-admin') && (
             <AdminDumasView
               requests={requests}
               loading={dataLoading}
+              canVerifyStatus={canVerifikasiStatus}
+              canDelete={canHapusData}
               onUpdateStatus={handleUpdateReqStatus}
               onDelete={handleDeleteReq}
               onToast={addToast}
             />
           )}
 
-          {activeTab === 'akun' && isAdmin && (
+          {activeTab === 'akun' && isSuperAdmin && (
             <AdminStaffView
               staffList={staffList}
               profilesMap={profilesMap}
               onAddStaff={handleAddStaff}
-              onUpdateRole={handleUpdateStaffRole}
+              onUpdateAccess={handleUpdateStaffAccess}
               onDeleteStaff={handleDeleteStaff}
             />
           )}
 
-          {activeTab === 'template' && isAdmin && (
+          {activeTab === 'template' && isAdmin && canAccessAdminTab(session, 'template') && (
             <AdminTemplatesView
               templates={templates}
+              canDelete={canHapusData}
               onSave={handleSaveTemplate}
               onDelete={handleDeleteTemplate}
               onPreviewPDF={(tpl) => {
@@ -2038,7 +2289,7 @@ function EptspApp() {
             />
           )}
 
-          {activeTab === 'ttd' && isAdmin && (
+          {activeTab === 'ttd' && isSuperAdmin && (
             <AdminTtdView
               config={ttdConfig}
               cutiConfig={normalizeCutiConfig(cutiConfig, ttdConfig)}
@@ -2139,7 +2390,7 @@ function EptspApp() {
       />
 
       <KirimWaModal
-        letter={waLetter}
+        letter={canForwardWa ? waLetter : null}
         mode={isAdmin ? 'admin' : 'leader'}
         staffList={staffList}
         profilesMap={profilesMap}
@@ -2161,7 +2412,7 @@ function EptspApp() {
             : null
         }
         presetAction={tindakLanjutTarget?.preset || ''}
-        isAdmin={isAdmin}
+        isAdmin={isAdmin && (canDisposisiSurat || canVerifikasiStatus)}
         isPejabat={isPejabat}
         canDispose={canDispose}
         isWakaOrKtu={isWakaOrKtu}

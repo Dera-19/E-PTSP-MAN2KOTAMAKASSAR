@@ -1,4 +1,8 @@
 import {
+  ADMIN_PERMISSION_IDS,
+  AdminPermission,
+  AppTab,
+  AuthSession,
   BULAN_INDO,
   CUTI_JENIS_LABEL,
   CUTI_JENIS_OPTIONS,
@@ -635,6 +639,16 @@ export function generatePublicRegCode(
   return formatSequentialRegCode(prefix, dateKey, seqNumber);
 }
 
+/**
+ * Formats a registration code for compact display in Rekapan Surat Masuk,
+ * removing the 6-digit YYMMDD date segment (e.g. `MSK-261230-001` -> `MSK-001`).
+ */
+export function formatCompactIncomingNoReg(code: string | null | undefined): string {
+  const raw = String(code || '').trim();
+  if (!raw) return '';
+  return raw.replace(/^([A-Z]+)-\d{6}-(.+)$/i, '$1-$2');
+}
+
 export function getWaLast4(rawPhone: string): string {
   const digits = String(rawPhone || '').replace(/\D/g, '');
   if (digits.length < 4) return '';
@@ -687,8 +701,10 @@ export function getDefaultKodeForJenis(jenis: string, customTpl?: CustomTemplate
   if (jenis === 'Surat Keterangan Telah Melakukan PPL') return 'TL.01.1';
   if (
     jenis === 'Surat Rekomendasi' ||
+    jenis === 'Surat Rekomendasi Lomba Murid' ||
     jenis === 'Surat Rekomendasi Lomba Siswa' ||
     jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan' ||
+    jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
     jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa'
   ) {
     return 'HM.01';
@@ -886,7 +902,7 @@ export function isAdminForwardEntry(entry: Pick<RiwayatEntry, 'aksi'>): boolean 
 }
 
 export function getDispositionRoleLabel(staffName: string, role?: string): string {
-  if (role === 'admin') return 'Admin PTSP';
+  if (role === 'admin' || role === 'admin_terbatas') return 'Admin PTSP';
   const clean = String(staffName || '').trim();
   const s = clean.toLowerCase();
   if (s.includes('wakil kepala') || s.includes('wakamad') || /\bwaka\b/.test(s)) {
@@ -1495,7 +1511,7 @@ export function buildBerkelakuanBaikContentData(req: LetterRequest, ttdConfig?: 
       ['NISN', req.identitas || '-'],
       ['Alamat', req.alamat || '-'],
     ] as [string, string][],
-    isiUtama: `Benar adalah siswa Madrasah Aliyah Negeri 2 Kota Makassar Tahun Pelajaran ${tahunPelajaran} dengan berdasarkan keterangan dan laporan, sepanjang pengetahuan kami, yang bersangkutan \u201CBerkelakuan Baik\u201D dan tidak terlibat suatu kegiatan yang dilarang pemerintah.`,
+    isiUtama: `Benar adalah murid Madrasah Aliyah Negeri 2 Kota Makassar Tahun Pelajaran ${tahunPelajaran} dengan berdasarkan keterangan dan laporan, sepanjang pengetahuan kami, yang bersangkutan \u201CBerkelakuan Baik\u201D dan tidak terlibat suatu kegiatan yang dilarang pemerintah.`,
     penutup: 'Demikian surat keterangan ini diberikan untuk dipergunakan seperlunya.',
   };
 }
@@ -1914,7 +1930,7 @@ export function convertCopiedTemplateText(rawText: string): {
 
   // Normalize explicit bracketed/angled variants into canonical tokens
   const bracketRules: Array<[RegExp, string]> = [
-    [/[\[\{<]\s*nama(?:\s+lengkap|\s+siswa|\s+pegawai|\s+pemohon)?\s*[\]\}>]/gi, '{nama}'],
+    [/[\[\{<]\s*nama(?:\s+lengkap|\s+siswa|\s+murid|\s+pegawai|\s+pemohon)?\s*[\]\}>]/gi, '{nama}'],
     [/[\[\{<]\s*nisn\s*[\]\}>]/gi, '{nisn}'],
     [/[\[\{<]\s*nip\s*[\]\}>]/gi, '{nip}'],
     [/[\[\{<]\s*(?:pangkat[\s,\/&]*(?:dan\s+)?(?:gol(?:ongan)?(?:[\s\/]*ruang)?)?|gol(?:ongan)?(?:[\s\/]*ruang)?)\s*[\]\}>]/gi, '{pangkat_golongan}'],
@@ -1940,7 +1956,7 @@ export function convertCopiedTemplateText(rawText: string): {
 
   // Convert label : blank/dots/underscores/[isi] lines without altering fixed template text
   const labelRules: Array<{ match: RegExp; token: string; idLabel?: string }> = [
-    { match: /^nama(?:\s+lengkap|\s+siswa|\s+pegawai|\s+pemohon)?$/i, token: '{nama}' },
+    { match: /^nama(?:\s+lengkap|\s+siswa|\s+murid|\s+pegawai|\s+pemohon)?$/i, token: '{nama}' },
     { match: /^nisn$/i, token: '{nisn}' },
     { match: /^nip$/i, token: '{nip}' },
     {
@@ -2053,16 +2069,21 @@ export function buildLetterBodyContent(
         : jenis === 'Surat Keterangan Telah Melakukan Penelitian'
           ? 'KETERANGAN PENELITIAN'
           : jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan' ||
+              jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
               jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa'
             ? 'SURAT IZIN'
-            : jenis === 'Surat Rekomendasi' || jenis === 'Surat Rekomendasi Lomba Siswa'
+            : jenis === 'Surat Rekomendasi' ||
+                jenis === 'Surat Rekomendasi Lomba Murid' ||
+                jenis === 'Surat Rekomendasi Lomba Siswa'
               ? 'SURAT REKOMENDASI'
               : jenis === 'Surat Izin Keluar Madrasah' ||
+                  jenis === 'Surat Izin Keluar Madrasah Murid' ||
                   jenis === 'Surat Izin Keluar Madrasah Siswa'
                 ? 'SURAT IZIN KELUAR MADRASAH'
                 : jenis === 'Surat Keterangan Tidak Terbit SKHU' ||
                     jenis === 'Surat Keterangan Kelas XII' ||
                     jenis === 'Surat Keterangan Lulus' ||
+                    jenis === 'Surat Keterangan Aktif Murid' ||
                     jenis === 'Surat Keterangan Aktif Siswa' ||
                     jenis === KESALAHAN_IJAZAH_JENIS_LABEL
                   ? 'SURAT KETERANGAN'
@@ -3007,3 +3028,145 @@ export function parseDumasMeta(source?: Partial<LetterRequest> | null): DumasMet
     saran: String(parsed.saran || '').trim(),
   };
 }
+
+// ==================== RBAC: SUPER ADMIN & ADMIN TERBATAS ====================
+
+const SUPER_ADMIN_EMAIL = 'deeraa384@gmail.com';
+
+export function normalizeAdminPermissions(raw: unknown): AdminPermission[] {
+  if (!Array.isArray(raw)) return [];
+  const allowed = new Set<string>(ADMIN_PERMISSION_IDS);
+  const unique = new Set<AdminPermission>();
+  for (const item of raw) {
+    if (typeof item === 'string' && allowed.has(item)) {
+      unique.add(item as AdminPermission);
+    }
+  }
+  return ADMIN_PERMISSION_IDS.filter((id) => unique.has(id));
+}
+
+export function isSuperAdminSession(
+  session?: Pick<AuthSession, 'email' | 'role'> | null
+): boolean {
+  if (!session) return false;
+  return (
+    session.role === 'admin' ||
+    String(session.email || '').trim().toLowerCase() === SUPER_ADMIN_EMAIL
+  );
+}
+
+export function isLimitedAdminSession(
+  session?: Pick<AuthSession, 'email' | 'role'> | null
+): boolean {
+  if (!session) return false;
+  if (isSuperAdminSession(session)) return false;
+  return session.role === 'admin_terbatas';
+}
+
+export function isAnyAdminSession(
+  session?: Pick<AuthSession, 'email' | 'role'> | null
+): boolean {
+  return isSuperAdminSession(session) || isLimitedAdminSession(session);
+}
+
+export function hasAdminPermission(
+  session: Pick<AuthSession, 'email' | 'role' | 'permissions'> | null | undefined,
+  permission: AdminPermission
+): boolean {
+  if (!session) return false;
+  if (isSuperAdminSession(session)) return true;
+  if (session.role !== 'admin_terbatas') return false;
+  return normalizeAdminPermissions(session.permissions).includes(permission);
+}
+
+export function canAccessAdminTab(
+  session: Pick<AuthSession, 'email' | 'role' | 'permissions'> | null | undefined,
+  tab: AppTab
+): boolean {
+  if (!session) return false;
+  if (isSuperAdminSession(session)) {
+    return (
+      tab === 'admin' ||
+      tab === 'req-admin' ||
+      tab === 'balasan-admin' ||
+      tab === 'cuti-admin' ||
+      tab === 'dumas-admin' ||
+      tab === 'akun' ||
+      tab === 'template' ||
+      tab === 'ttd' ||
+      tab === 'profil'
+    );
+  }
+  if (session.role !== 'admin_terbatas') return false;
+  if (tab === 'profil') return true;
+  if (tab === 'akun' || tab === 'ttd') return false;
+  if (tab === 'admin') {
+    return (
+      hasAdminPermission(session, 'kelola_surat') ||
+      hasAdminPermission(session, 'disposisi_surat') ||
+      hasAdminPermission(session, 'penomoran_surat') ||
+      hasAdminPermission(session, 'verifikasi_status') ||
+      hasAdminPermission(session, 'hapus_data')
+    );
+  }
+  if (tab === 'req-admin') {
+    return (
+      hasAdminPermission(session, 'kelola_surat') ||
+      hasAdminPermission(session, 'buat_cetak_surat') ||
+      hasAdminPermission(session, 'penomoran_surat') ||
+      hasAdminPermission(session, 'verifikasi_status') ||
+      hasAdminPermission(session, 'hapus_data')
+    );
+  }
+  if (tab === 'balasan-admin') {
+    return hasAdminPermission(session, 'buat_cetak_surat');
+  }
+  if (tab === 'cuti-admin') {
+    return (
+      hasAdminPermission(session, 'kelola_surat') ||
+      hasAdminPermission(session, 'verifikasi_status') ||
+      hasAdminPermission(session, 'buat_cetak_surat') ||
+      hasAdminPermission(session, 'hapus_data')
+    );
+  }
+  if (tab === 'dumas-admin') {
+    return (
+      hasAdminPermission(session, 'kelola_surat') ||
+      hasAdminPermission(session, 'verifikasi_status') ||
+      hasAdminPermission(session, 'hapus_data')
+    );
+  }
+  if (tab === 'template') {
+    return hasAdminPermission(session, 'buat_cetak_surat');
+  }
+  return false;
+}
+
+export function getDefaultAdminTab(
+  session: Pick<AuthSession, 'email' | 'role' | 'permissions'> | null | undefined
+): AppTab {
+  if (!session) return 'login';
+  if (isSuperAdminSession(session)) return 'admin';
+  if (session.role === 'pejabat') return 'pejabat';
+  const priority: AppTab[] = [
+    'admin',
+    'req-admin',
+    'balasan-admin',
+    'cuti-admin',
+    'dumas-admin',
+    'template',
+    'profil',
+  ];
+  for (const tab of priority) {
+    if (canAccessAdminTab(session, tab)) return tab;
+  }
+  return 'profil';
+}
+
+export function getStaffRoleLabel(role?: StaffRole | 'unauthorized' | string): string {
+  if (role === 'admin') return 'Super Admin';
+  if (role === 'admin_terbatas') return 'Admin Terbatas';
+  if (role === 'pejabat') return 'Pejabat';
+  return 'Tidak Terdaftar';
+}
+

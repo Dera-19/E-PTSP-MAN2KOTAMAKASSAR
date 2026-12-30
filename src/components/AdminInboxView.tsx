@@ -67,6 +67,11 @@ interface Props {
   onExportCSV: () => void;
   onExportPDF: () => void;
   onExportJSON: () => void;
+  canNumber?: boolean;
+  canDispose?: boolean;
+  canVerifyStatus?: boolean;
+  canDelete?: boolean;
+  canBackup?: boolean;
 }
 
 export function AdminInboxView({
@@ -86,6 +91,11 @@ export function AdminInboxView({
   onExportCSV,
   onExportPDF,
   onExportJSON,
+  canNumber = true,
+  canDispose = true,
+  canVerifyStatus = true,
+  canDelete = true,
+  canBackup = true,
 }: Props) {
   const [search, setSearch] = useState('');
   const [posisiFilter, setPosisiFilter] = useState('ALL');
@@ -264,19 +274,21 @@ export function AdminInboxView({
               <FileText className="w-3.5 h-3.5" />
               PDF
             </button>
-            <button
-              type="button"
-              onClick={onExportJSON}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer"
-            >
-              <Database className="w-3.5 h-3.5" />
-              Backup
-            </button>
+            {canBackup && (
+              <button
+                type="button"
+                onClick={onExportJSON}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-semibold whitespace-nowrap cursor-pointer"
+              >
+                <Database className="w-3.5 h-3.5" />
+                Backup
+              </button>
+            )}
           </div>
         </div>
 
         {/* Alert banner for dispositions awaiting Admin WA forwarding to teacher */}
-        {stats.needWaForward.length > 0 && (
+        {canDispose && stats.needWaForward.length > 0 && (
           <div className="mb-4 p-3.5 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <MessageCircle className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -295,7 +307,7 @@ export function AdminInboxView({
         )}
 
         {/* Alert banner for ACC letters awaiting admin reply */}
-        {stats.needAdminReply.length > 0 && (
+        {(canDispose || canVerifyStatus) && stats.needAdminReply.length > 0 && (
           <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-950 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <Bell className="w-4 h-4 text-amber-600 shrink-0" />
@@ -381,46 +393,48 @@ export function AdminInboxView({
                   return (
                     <tr key={l.id} className="hover:bg-slate-50 align-top">
                       <td className="py-3 px-4 min-w-[180px]">
-                        <div className="flex items-center gap-1.5 mb-1">
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            pattern="[0-9]*"
-                            maxLength={12}
-                            aria-label={`Nomor surat masuk ${l.noSurat}`}
-                            value={draftVal}
-                            onChange={(e) =>
-                              setNomorDrafts((prev) => ({
-                                ...prev,
-                                [l.id]: e.target.value.replace(/\D/g, ''),
-                              }))
-                            }
-                            placeholder="Cth: 001"
-                            className="w-24 px-2.5 py-1 border border-slate-300 rounded-md font-mono font-bold text-center tabular-nums"
-                          />
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              await onSaveNomor(l.id, draftVal);
-                              setNomorDrafts((prev) => {
-                                const next = { ...prev };
-                                delete next[l.id];
-                                return next;
-                              });
-                            }}
-                            aria-label={`Simpan nomor ${l.noSurat}`}
-                            className="p-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-md cursor-pointer"
-                          >
-                            <Save className="w-3 h-3" />
-                          </button>
-                        </div>
+                        {canNumber && (
+                          <div className="flex items-center gap-1.5 mb-1">
+                            <input
+                              type="text"
+                              inputMode="numeric"
+                              pattern="[0-9]*"
+                              maxLength={12}
+                              aria-label={`Nomor surat masuk ${l.noSurat}`}
+                              value={draftVal}
+                              onChange={(e) =>
+                                setNomorDrafts((prev) => ({
+                                  ...prev,
+                                  [l.id]: e.target.value.replace(/\D/g, ''),
+                                }))
+                              }
+                              placeholder="Cth: 001"
+                              className="w-24 px-2.5 py-1 border border-slate-300 rounded-md font-mono font-bold text-center tabular-nums"
+                            />
+                            <button
+                              type="button"
+                              onClick={async () => {
+                                await onSaveNomor(l.id, draftVal);
+                                setNomorDrafts((prev) => {
+                                  const next = { ...prev };
+                                  delete next[l.id];
+                                  return next;
+                                });
+                              }}
+                              aria-label={`Simpan nomor ${l.noSurat}`}
+                              className="p-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-md cursor-pointer"
+                            >
+                              <Save className="w-3 h-3" />
+                            </button>
+                          </div>
+                        )}
                         {l.nomorMadrasah ? (
                           <div className="font-mono text-[11px] font-bold text-teal-800">
                             No. {l.nomorMadrasah}
                           </div>
                         ) : (
                           <div className="font-mono text-[11px] text-amber-700 font-medium">
-                            Saran: No. {draftVal} (belum disimpan)
+                            {canNumber ? `Saran: No. ${draftVal} (belum disimpan)` : 'Belum diberi nomor'}
                           </div>
                         )}
                         <div className="text-[11px] text-slate-500 mt-0.5">
@@ -546,11 +560,12 @@ export function AdminInboxView({
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex flex-col gap-1.5 min-w-[126px]">
-                          {(isLetterWaitingAdminForward(l) ||
-                            Boolean(l.guruWaSentAt) ||
-                            l.status === STATUS_DITERUSKAN_GURU_WA ||
-                            l.status === STATUS_DITERUSKAN_LANGSUNG_WA ||
-                            (isSuratLomba(l) && (l.riwayat_disposisi || []).length > 0)) && (
+                          {canDispose &&
+                            (isLetterWaitingAdminForward(l) ||
+                              Boolean(l.guruWaSentAt) ||
+                              l.status === STATUS_DITERUSKAN_GURU_WA ||
+                              l.status === STATUS_DITERUSKAN_LANGSUNG_WA ||
+                              (isSuratLomba(l) && (l.riwayat_disposisi || []).length > 0)) && (
                             <div className="flex flex-col gap-0.5">
                               <button
                                 type="button"
@@ -584,15 +599,18 @@ export function AdminInboxView({
                             <History className="w-3 h-3" />
                             Riwayat Disposisi
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => onOpenTindakLanjut(l, 'TERUSKAN')}
-                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-                          >
-                            <Share2 className="w-3 h-3" />
-                            Teruskan / Status
-                          </button>
-                          {hasAtasanAcc(l) &&
+                          {canDispose && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenTindakLanjut(l, 'TERUSKAN')}
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                            >
+                              <Share2 className="w-3 h-3" />
+                              Teruskan / Status
+                            </button>
+                          )}
+                          {(canDispose || canVerifyStatus) &&
+                            hasAtasanAcc(l) &&
                             !hasAdminBalasSelesai(l) &&
                             l.status !== 'Selesai' &&
                             l.status !== STATUS_DITERUSKAN_LANGSUNG_WA && (
@@ -605,27 +623,31 @@ export function AdminInboxView({
                                 Balas Selesai
                               </button>
                             )}
-                          <button
-                            type="button"
-                            onClick={() => onPrintDisposisi(l)}
-                            className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
-                              l.lembarDisposisi
-                                ? 'bg-sky-600 hover:bg-sky-700 text-white'
-                                : 'bg-slate-900 hover:bg-slate-800 text-white'
-                            }`}
-                          >
-                            <Printer className="w-3 h-3" />
-                            {l.lembarDisposisi ? 'Lihat Lembar Disposisi' : 'Lembar Disposisi'}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onDelete(l.id)}
-                            aria-label={`Hapus surat ${l.noSurat}`}
-                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
-                          >
-                            <Trash2 className="w-3 h-3" />
-                            Hapus
-                          </button>
+                          {(canDispose || Boolean(l.lembarDisposisi)) && (
+                            <button
+                              type="button"
+                              onClick={() => onPrintDisposisi(l)}
+                              className={`inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer ${
+                                l.lembarDisposisi
+                                  ? 'bg-sky-600 hover:bg-sky-700 text-white'
+                                  : 'bg-slate-900 hover:bg-slate-800 text-white'
+                              }`}
+                            >
+                              <Printer className="w-3 h-3" />
+                              {l.lembarDisposisi ? 'Lihat Lembar Disposisi' : 'Lembar Disposisi'}
+                            </button>
+                          )}
+                          {canDelete && (
+                            <button
+                              type="button"
+                              onClick={() => onDelete(l.id)}
+                              aria-label={`Hapus surat ${l.noSurat}`}
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Hapus
+                            </button>
+                          )}
                         </div>
                       </td>
                     </tr>

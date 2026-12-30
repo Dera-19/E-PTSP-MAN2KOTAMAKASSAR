@@ -22,6 +22,12 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { AppTab, AuthSession } from '../types';
+import {
+  canAccessAdminTab,
+  getDefaultAdminTab,
+  getStaffRoleLabel,
+  isAnyAdminSession,
+} from '../lib/letterLogic';
 
 interface Props {
   activeTab: AppTab;
@@ -54,10 +60,11 @@ export function Sidebar({
   soundEnabled = true,
   onToggleSound,
 }: Props) {
-  const isAdmin = session?.role === 'admin';
+  const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
   const isLoggedInStaff = isAdmin || isPejabat;
   const shownName = profileDisplayName?.trim() || session?.staffName || '';
+  const roleShortLabel = getStaffRoleLabel(session?.role);
 
   const publicItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = [
     { id: 'home', label: 'Beranda', shortLabel: 'Beranda', Icon: Home },
@@ -75,20 +82,26 @@ export function Sidebar({
     shortLabel: string;
     Icon: typeof Home;
     badge?: number;
-  }> = [
+  }> = ([
     { id: 'admin', label: 'Kotak Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming },
     { id: 'req-admin', label: 'Kelola Permintaan', shortLabel: 'Kelola', Icon: ClipboardList, badge: badgeRequests },
     { id: 'balasan-admin', label: 'Balasan Kegiatan', shortLabel: 'Balasan', Icon: MailCheck },
     { id: 'cuti-admin', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff, badge: badgeCuti },
     { id: 'dumas-admin', label: 'Aduan Masyarakat', shortLabel: 'Dumas', Icon: MessageSquareWarning, badge: badgeDumas },
-  ];
+  ] as const).filter((item) => canAccessAdminTab(session, item.id)) as Array<{
+    id: AppTab;
+    label: string;
+    shortLabel: string;
+    Icon: typeof Home;
+    badge?: number;
+  }>;
 
-  const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = [
+  const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = ([
     { id: 'akun', label: 'Kelola Akun', shortLabel: 'Akun', Icon: UserPlus },
     { id: 'template', label: 'Format Surat', shortLabel: 'Format', Icon: FilePlus2 },
     { id: 'ttd', label: 'Pengaturan TTD', shortLabel: 'TTD', Icon: PenTool },
     { id: 'profil', label: 'Profil Akun', shortLabel: 'Profil', Icon: UserCircle },
-  ];
+  ] as const).filter((item) => canAccessAdminTab(session, item.id));
 
   const navBtnClass = (tab: AppTab) =>
     activeTab === tab
@@ -151,31 +164,35 @@ export function Sidebar({
 
           {isAdmin && (
             <>
-              <div className="px-3 pb-1.5 text-[11px] font-semibold text-slate-400">
-                Menu Pengelola
-              </div>
-              {adminMenuItems.map(({ id, label, Icon, badge }) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => onSelectTab(id)}
-                  className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass(id)}`}
-                >
-                  <span className="flex items-center gap-3">
-                    <Icon className={`w-4 h-4 shrink-0 ${iconClass(id)}`} />
-                    <span>{label}</span>
-                  </span>
-                  {badge && badge > 0 ? (
-                    <span
-                      className={`text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-md ${
-                        activeTab === id ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'
-                      }`}
+              {adminMenuItems.length > 0 && (
+                <>
+                  <div className="px-3 pb-1.5 text-[11px] font-semibold text-slate-400">
+                    Menu Pengelola
+                  </div>
+                  {adminMenuItems.map(({ id, label, Icon, badge }) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => onSelectTab(id)}
+                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass(id)}`}
                     >
-                      {badge}
-                    </span>
-                  ) : null}
-                </button>
-              ))}
+                      <span className="flex items-center gap-3">
+                        <Icon className={`w-4 h-4 shrink-0 ${iconClass(id)}`} />
+                        <span>{label}</span>
+                      </span>
+                      {badge && badge > 0 ? (
+                        <span
+                          className={`text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-md ${
+                            activeTab === id ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'
+                          }`}
+                        >
+                          {badge}
+                        </span>
+                      ) : null}
+                    </button>
+                  ))}
+                </>
+              )}
 
               <div className="pt-4 px-3 pb-1.5 text-[11px] font-semibold text-slate-400">
                 Konfigurasi
@@ -191,7 +208,6 @@ export function Sidebar({
                   <span>{label}</span>
                 </button>
               ))}
-
             </>
           )}
 
@@ -246,7 +262,7 @@ export function Sidebar({
               >
                 <div className="text-xs font-bold text-slate-900 truncate">{shownName}</div>
                 <div className="text-[11px] text-emerald-700 font-medium truncate">
-                  {isAdmin ? 'Admin TU' : 'Pejabat'} · {session.email}
+                  {roleShortLabel} · {session.email}
                 </div>
               </button>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -300,7 +316,7 @@ export function MobileHeader({
   soundEnabled = true,
   onToggleSound,
 }: Pick<Props, 'onSelectTab' | 'session' | 'profileDisplayName' | 'onLogout' | 'badgeNotification' | 'soundEnabled' | 'onToggleSound'>) {
-  const isAdmin = session?.role === 'admin';
+  const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
   const isLoggedInStaff = isAdmin || isPejabat;
   const shownName = profileDisplayName?.trim() || session?.staffName || '';
@@ -309,7 +325,7 @@ export function MobileHeader({
       <header className="md:hidden h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4 z-40 shrink-0">
         <button
           type="button"
-          onClick={() => onSelectTab(isAdmin ? 'admin' : isPejabat ? 'pejabat' : 'home')}
+          onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : isPejabat ? 'pejabat' : 'home')}
           className="flex items-center gap-2.5 text-left"
         >
           <span className="w-8 h-8 rounded-lg bg-white border border-slate-200/90 flex items-center justify-center p-0.5 shrink-0">
@@ -376,7 +392,7 @@ export function MobileBottomNav({
   badgeDumas = 0,
   badgePejabat,
 }: Omit<Props, 'onLogout'>) {
-  const isAdmin = session?.role === 'admin';
+  const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
 
   const btnCls = (tab: AppTab) =>
@@ -418,54 +434,68 @@ export function MobileBottomNav({
 
       {isAdmin && (
         <>
-          <button type="button" onClick={() => onSelectTab('admin')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('admin')}`}>
-            <Inbox className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Masuk</span>
-            {badgeIncoming > 0 && (
-              <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
-                {badgeIncoming}
-              </span>
-            )}
-          </button>
-          <button type="button" onClick={() => onSelectTab('req-admin')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('req-admin')}`}>
-            <ClipboardList className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Kelola</span>
-            {badgeRequests > 0 && (
-              <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
-                {badgeRequests}
-              </span>
-            )}
-          </button>
-          <button type="button" onClick={() => onSelectTab('cuti-admin')} className={`relative flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('cuti-admin')}`}>
-            <CalendarOff className="w-4 h-4 mb-0.5" />
-            <span className="text-[9px] whitespace-nowrap">Cuti</span>
-            {badgeCuti > 0 && (
-              <span className="absolute top-0.5 right-1 text-[8px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
-                {badgeCuti}
-              </span>
-            )}
-          </button>
-          <button type="button" onClick={() => onSelectTab('dumas-admin')} className={`relative flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('dumas-admin')}`}>
-            <MessageSquareWarning className="w-4 h-4 mb-0.5" />
-            <span className="text-[9px] whitespace-nowrap">Dumas</span>
-            {badgeDumas > 0 && (
-              <span className="absolute top-0.5 right-1 text-[8px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
-                {badgeDumas}
-              </span>
-            )}
-          </button>
-          <button type="button" onClick={() => onSelectTab('akun')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('akun')}`}>
-            <UserPlus className="w-4 h-4 mb-0.5" />
-            <span className="text-[9px] whitespace-nowrap">Akun</span>
-          </button>
-          <button type="button" onClick={() => onSelectTab('template')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('template')}`}>
-            <FilePlus2 className="w-4 h-4 mb-0.5" />
-            <span className="text-[9px] whitespace-nowrap">Format</span>
-          </button>
-          <button type="button" onClick={() => onSelectTab('ttd')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('ttd')}`}>
-            <PenTool className="w-4 h-4 mb-0.5" />
-            <span className="text-[9px] whitespace-nowrap">TTD</span>
-          </button>
+          {canAccessAdminTab(session, 'admin') && (
+            <button type="button" onClick={() => onSelectTab('admin')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('admin')}`}>
+              <Inbox className="w-4 h-4 mb-0.5" />
+              <span className="text-[10px] whitespace-nowrap">Masuk</span>
+              {badgeIncoming > 0 && (
+                <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+                  {badgeIncoming}
+                </span>
+              )}
+            </button>
+          )}
+          {canAccessAdminTab(session, 'req-admin') && (
+            <button type="button" onClick={() => onSelectTab('req-admin')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('req-admin')}`}>
+              <ClipboardList className="w-4 h-4 mb-0.5" />
+              <span className="text-[10px] whitespace-nowrap">Kelola</span>
+              {badgeRequests > 0 && (
+                <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+                  {badgeRequests}
+                </span>
+              )}
+            </button>
+          )}
+          {canAccessAdminTab(session, 'cuti-admin') && (
+            <button type="button" onClick={() => onSelectTab('cuti-admin')} className={`relative flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('cuti-admin')}`}>
+              <CalendarOff className="w-4 h-4 mb-0.5" />
+              <span className="text-[9px] whitespace-nowrap">Cuti</span>
+              {badgeCuti > 0 && (
+                <span className="absolute top-0.5 right-1 text-[8px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+                  {badgeCuti}
+                </span>
+              )}
+            </button>
+          )}
+          {canAccessAdminTab(session, 'dumas-admin') && (
+            <button type="button" onClick={() => onSelectTab('dumas-admin')} className={`relative flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('dumas-admin')}`}>
+              <MessageSquareWarning className="w-4 h-4 mb-0.5" />
+              <span className="text-[9px] whitespace-nowrap">Dumas</span>
+              {badgeDumas > 0 && (
+                <span className="absolute top-0.5 right-1 text-[8px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+                  {badgeDumas}
+                </span>
+              )}
+            </button>
+          )}
+          {canAccessAdminTab(session, 'akun') && (
+            <button type="button" onClick={() => onSelectTab('akun')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('akun')}`}>
+              <UserPlus className="w-4 h-4 mb-0.5" />
+              <span className="text-[9px] whitespace-nowrap">Akun</span>
+            </button>
+          )}
+          {canAccessAdminTab(session, 'template') && (
+            <button type="button" onClick={() => onSelectTab('template')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('template')}`}>
+              <FilePlus2 className="w-4 h-4 mb-0.5" />
+              <span className="text-[9px] whitespace-nowrap">Format</span>
+            </button>
+          )}
+          {canAccessAdminTab(session, 'ttd') && (
+            <button type="button" onClick={() => onSelectTab('ttd')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('ttd')}`}>
+              <PenTool className="w-4 h-4 mb-0.5" />
+              <span className="text-[9px] whitespace-nowrap">TTD</span>
+            </button>
+          )}
           <button type="button" onClick={() => onSelectTab('profil')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('profil')}`}>
             <UserCircle className="w-4 h-4 mb-0.5" />
             <span className="text-[9px] whitespace-nowrap">Profil</span>

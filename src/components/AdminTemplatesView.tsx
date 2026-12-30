@@ -13,6 +13,7 @@ interface Props {
   onSave: (tpl: Omit<CustomTemplate, 'createdAt' | 'updatedAt'>, isExisting: boolean) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onPreviewPDF: (tpl: Pick<CustomTemplate, 'nama' | 'judul' | 'kode' | 'isi'>) => void;
+  canDelete?: boolean;
 }
 
 const PLACEHOLDERS = [
@@ -39,7 +40,13 @@ function toTitleCaseFromHeading(heading: string): string {
     .replace(/\b\w/g, (ch) => ch.toUpperCase());
 }
 
-export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }: Props) {
+export function AdminTemplatesView({
+  templates,
+  onSave,
+  onDelete,
+  onPreviewPDF,
+  canDelete = true,
+}: Props) {
   const [editId, setEditId] = useState('');
   const [nama, setNama] = useState('');
   const [judul, setJudul] = useState('');
@@ -372,7 +379,7 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
               value={isi}
               onPaste={handlePaste}
               onChange={(e) => setIsi(e.target.value)}
-              placeholder={`Tempel template surat Anda di sini, contoh:\n\nYang bertanda tangan di bawah ini menerangkan bahwa:\nNama Lengkap : .......\nNISN : .......\nKelas : .......\n\nAdalah benar siswa MAN 2 Kota Makassar...`}
+              placeholder={`Tempel template surat Anda di sini, contoh:\n\nYang bertanda tangan di bawah ini menerangkan bahwa:\nNama Lengkap : .......\nNISN : .......\nKelas : .......\n\nAdalah benar murid MAN 2 Kota Makassar...`}
               className="w-full px-4 py-3 field-input rounded-2xl text-xs font-mono leading-relaxed"
             />
             <div className="flex flex-wrap gap-1.5 pt-0.5">
@@ -662,14 +669,16 @@ export function AdminTemplatesView({ templates, onSave, onDelete, onPreviewPDF }
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onDelete(tpl.id)}
-                        aria-label={`Hapus format ${tpl.nama}`}
-                        className="p-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {canDelete && (
+                        <button
+                          type="button"
+                          onClick={() => onDelete(tpl.id)}
+                          aria-label={`Hapus format ${tpl.nama}`}
+                          className="p-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   </div>
                 );

@@ -14,6 +14,7 @@ import {
   buildSuratTugasContentData,
   buildTrackingKey,
   buildUnifiedLetterTimeline,
+  canAccessAdminTab,
   canEditSavedLembarDisposisi,
   composeHariTanggalRange,
   computeCutiDaysIndo,
@@ -29,6 +30,7 @@ import {
   encodeMutasiMeta,
   encodeSuratTugasMeta,
   formatAdminForwardMessage,
+  formatCompactIncomingNoReg,
   formatCompactTrackingTime,
   formatDisplayRoleOrName,
   formatDispositionTarget,
@@ -45,6 +47,7 @@ import {
   getBidangLombaDisplay,
   getDailyCounterDocId,
   getDeadlineBadgeInfo,
+  getDefaultAdminTab,
   getDefaultKodeForJenis,
   getDispositionRoleLabel,
   getEffectiveLombaStatusLabel,
@@ -58,10 +61,12 @@ import {
   getRegDateKey,
   getSafeDriveHref,
   getSignatoryInfo,
+  getStaffRoleLabel,
   getStatusRekapanSuratMasuk,
   getTanggalJamSekarangIndo,
   getTrackingStageNumber,
   getWaLast4,
+  hasAdminPermission,
   isAdminForwardEntry,
   isDispositionAuthorized,
   isCutiJenis,
@@ -80,6 +85,7 @@ import {
   isWakaOrKtuRole,
   maskApplicantName,
   mergeLetterWithShare,
+  normalizeAdminPermissions,
   normalizeTindakLanjutSpelling,
   normalizeTrackingCode,
   normalizeWaTo62,
@@ -137,7 +143,7 @@ const baseRequest: LetterRequest = {
   noUrut: '007',
   kodeKlasifikasi: 'PP.00.6',
   bulanTahun: '12/2026',
-  jenis: 'Surat Keterangan Aktif Siswa',
+  jenis: 'Surat Keterangan Aktif Murid',
   customTemplateId: '',
   nama: 'Ahmad Fauzan',
   identitas: '0081234567',
@@ -1124,7 +1130,7 @@ test('isDownloadableKeluarJenis allows all outgoing letters except Penelitian, P
 
   assert.equal(
     isRequestEffectivelyDone({
-      jenis: 'Surat Keterangan Aktif Siswa',
+      jenis: 'Surat Keterangan Aktif Murid',
       status: 'Sudah Dicetak',
       hasilSuratData: 'data:application/pdf;base64,abc',
     }),
@@ -1132,7 +1138,7 @@ test('isDownloadableKeluarJenis allows all outgoing letters except Penelitian, P
   );
   assert.equal(
     isRequestEffectivelyDone({
-      jenis: 'Surat Keterangan Aktif Siswa',
+      jenis: 'Surat Keterangan Aktif Murid',
       status: 'Sudah Dicetak',
       hasilSuratData: '',
     }),
@@ -1650,7 +1656,7 @@ test('buildBerkelakuanBaikContentData matches official Surat Keterangan Berkelak
   ]);
   assert.equal(
     data.isiUtama,
-    'Benar adalah siswa Madrasah Aliyah Negeri 2 Kota Makassar Tahun Pelajaran 2025/2026 dengan berdasarkan keterangan dan laporan, sepanjang pengetahuan kami, yang bersangkutan \u201CBerkelakuan Baik\u201D dan tidak terlibat suatu kegiatan yang dilarang pemerintah.'
+    'Benar adalah murid Madrasah Aliyah Negeri 2 Kota Makassar Tahun Pelajaran 2025/2026 dengan berdasarkan keterangan dan laporan, sepanjang pengetahuan kami, yang bersangkutan \u201CBerkelakuan Baik\u201D dan tidak terlibat suatu kegiatan yang dilarang pemerintah.'
   );
   assert.equal(
     data.penutup,
@@ -1822,3 +1828,101 @@ test('buildPenelitianContentData formats Skripsi (S1), Tesis (S2), Disertasi (S3
   );
   assert.deepEqual(customJob.penelitiRows[3], ['Pekerjaan', 'Dosen / Peneliti']);
 });
+
+test('formatCompactIncomingNoReg strips 6-digit date segments cleanly', () => {
+  assert.equal(formatCompactIncomingNoReg('MSK-261230-001'), 'MSK-001');
+  assert.equal(formatCompactIncomingNoReg('MTS-261230-012'), 'MTS-012');
+  assert.equal(formatCompactIncomingNoReg('MSK-001'), 'MSK-001');
+  assert.equal(formatCompactIncomingNoReg('001'), '001');
+  assert.equal(formatCompactIncomingNoReg(''), '');
+});
+
+test('Super Admin and Admin Terbatas RBAC helpers enforce permission scoping and hide system menus', () => {
+  // normalizeAdminPermissions dedupes, drops unknown values, preserves canonical order
+  assert.deepEqual(
+    normalizeAdminPermissions(['hapus_data', 'invalid_perm', 'disposisi_surat', 'hapus_data']),
+    ['disposisi_surat', 'hapus_data']
+  );
+  assert.deepEqual(normalizeAdminPermissions(undefined), []);
+
+  const superAdminSession = {
+    uid: 'u1',
+    email: 'super@man2.sch.id',
+    emailVerified: true,
+    displayName: 'Super Admin',
+    photoURL: null,
+    role: 'admin' as const,
+    staffName: 'Super Admin',
+  };
+  const bootstrappedSession = {
+    ...superAdminSession,
+    email: 'deeraa384@gmail.com',
+    role: 'admin_terbatas' as const,
+    permissions: [],
+  };
+  const limitedPrintOnly = {
+    ...superAdminSession,
+    email: 'terbatas@man2.sch.id',
+    role: 'admin_terbatas' as const,
+    permissions: ['buat_cetak_surat' as const],
+  };
+  const limitedDisposeOnly = {
+    ...superAdminSession,
+    email: 'disposisi@man2.sch.id',
+    role: 'admin_terbatas' as const,
+    permissions: ['disposisi_surat' as const],
+  };
+  const limitedEmpty = {
+    ...superAdminSession,
+    email: 'kosong@man2.sch.id',
+    role: 'admin_terbatas' as const,
+    permissions: [],
+  };
+  const pejabatSession = {
+    ...superAdminSession,
+    email: 'pejabat@man2.sch.id',
+    role: 'pejabat' as const,
+    staffName: 'Wakamad Humas',
+  };
+
+  // hasAdminPermission
+  assert.equal(hasAdminPermission(superAdminSession, 'hapus_data'), true);
+  assert.equal(hasAdminPermission(bootstrappedSession, 'hapus_data'), true);
+  assert.equal(hasAdminPermission(limitedPrintOnly, 'buat_cetak_surat'), true);
+  assert.equal(hasAdminPermission(limitedPrintOnly, 'hapus_data'), false);
+  assert.equal(hasAdminPermission(limitedPrintOnly, 'disposisi_surat'), false);
+  assert.equal(hasAdminPermission(pejabatSession, 'disposisi_surat'), false);
+  assert.equal(hasAdminPermission(null, 'kelola_surat'), false);
+
+  // canAccessAdminTab: Admin Terbatas NEVER sees akun or ttd
+  assert.equal(canAccessAdminTab(superAdminSession, 'akun'), true);
+  assert.equal(canAccessAdminTab(superAdminSession, 'ttd'), true);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'akun'), false);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'ttd'), false);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'admin'), false);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'req-admin'), true);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'balasan-admin'), true);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'template'), true);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'cuti-admin'), true);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'dumas-admin'), false);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'profil'), true);
+
+  assert.equal(canAccessAdminTab(limitedDisposeOnly, 'admin'), true);
+  assert.equal(canAccessAdminTab(limitedDisposeOnly, 'req-admin'), false);
+  assert.equal(canAccessAdminTab(limitedDisposeOnly, 'template'), false);
+  assert.equal(canAccessAdminTab(limitedDisposeOnly, 'akun'), false);
+  assert.equal(canAccessAdminTab(limitedDisposeOnly, 'ttd'), false);
+
+  // getDefaultAdminTab
+  assert.equal(getDefaultAdminTab(superAdminSession), 'admin');
+  assert.equal(getDefaultAdminTab(limitedDisposeOnly), 'admin');
+  assert.equal(getDefaultAdminTab(limitedPrintOnly), 'req-admin');
+  assert.equal(getDefaultAdminTab(limitedEmpty), 'profil');
+  assert.equal(getDefaultAdminTab(pejabatSession), 'pejabat');
+
+  // getStaffRoleLabel
+  assert.equal(getStaffRoleLabel('admin'), 'Super Admin');
+  assert.equal(getStaffRoleLabel('admin_terbatas'), 'Admin Terbatas');
+  assert.equal(getStaffRoleLabel('pejabat'), 'Pejabat');
+});
+

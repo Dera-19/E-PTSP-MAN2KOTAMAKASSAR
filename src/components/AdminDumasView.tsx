@@ -27,6 +27,8 @@ interface Props {
   onUpdateStatus: (id: string, status: RequestStatus) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
+  canVerifyStatus?: boolean;
+  canDelete?: boolean;
 }
 
 const DUMAS_STATUS_OPTIONS: Array<{ value: RequestStatus; label: string }> = [
@@ -53,6 +55,8 @@ export function AdminDumasView({
   onUpdateStatus,
   onDelete,
   onToast,
+  canVerifyStatus = true,
+  canDelete = true,
 }: Props) {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
@@ -304,35 +308,36 @@ export function AdminDumasView({
                       <span>WA</span>
                     </a>
 
-                    {confirmDeleteId === req.id ? (
-                      <div className="inline-flex items-center gap-1">
+                    {canDelete &&
+                      (confirmDeleteId === req.id ? (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={deletingId === req.id}
+                            onClick={() => handleConfirmDelete(req.id)}
+                            className="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                          >
+                            {deletingId === req.id ? '...' : 'Hapus'}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
                         <button
                           type="button"
-                          disabled={deletingId === req.id}
-                          onClick={() => handleConfirmDelete(req.id)}
-                          className="px-2.5 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
+                          onClick={() => setConfirmDeleteId(req.id)}
+                          aria-label="Hapus aduan"
+                          title="Hapus aduan"
+                          className="p-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition-colors cursor-pointer"
                         >
-                          {deletingId === req.id ? '...' : 'Hapus'}
+                          <Trash2 className="w-3.5 h-3.5" />
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteId(null)}
-                          className="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-semibold cursor-pointer"
-                        >
-                          Batal
-                        </button>
-                      </div>
-                    ) : (
-                      <button
-                        type="button"
-                        onClick={() => setConfirmDeleteId(req.id)}
-                        aria-label="Hapus aduan"
-                        title="Hapus aduan"
-                        className="p-2 rounded-xl bg-rose-50 hover:bg-rose-600 text-rose-600 hover:text-white transition-colors cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                      ))}
                   </div>
                 </div>
               </div>
@@ -431,9 +436,9 @@ export function AdminDumasView({
                           ? 'Selesai / Sudah Dicetak'
                           : 'Menunggu Diproses'
                     }
-                    disabled={savingId === activeReq.id}
+                    disabled={!canVerifyStatus || savingId === activeReq.id}
                     onChange={(e) => handleChangeStatus(activeReq, e.target.value as RequestStatus)}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white disabled:bg-slate-100 disabled:text-slate-500 text-xs font-semibold text-slate-800 focus:outline-none focus:border-emerald-600"
                   >
                     {DUMAS_STATUS_OPTIONS.map((opt) => (
                       <option key={opt.value} value={opt.value}>

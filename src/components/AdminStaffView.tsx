@@ -1,6 +1,20 @@
 import React, { useState } from 'react';
-import { Eye, EyeOff, Trash2, UserPlus } from 'lucide-react';
 import {
+  CheckSquare,
+  Eye,
+  EyeOff,
+  Pencil,
+  Shield,
+  ShieldAlert,
+  Square,
+  Trash2,
+  UserPlus,
+  X,
+} from 'lucide-react';
+import {
+  ADMIN_PERMISSION_IDS,
+  ADMIN_PERMISSIONS,
+  AdminPermission,
   BOOTSTRAPPED_ADMIN_EMAIL,
   DEFAULT_TUJUAN_DISPOSISI,
   FIELD_LIMITS,
@@ -8,13 +22,24 @@ import {
   StaffProfile,
   StaffRole,
 } from '../types';
-import { emailToStaffId } from '../lib/letterLogic';
+import { emailToStaffId, getStaffRoleLabel, normalizeAdminPermissions } from '../lib/letterLogic';
 
 interface Props {
   staffList: StaffMember[];
   profilesMap?: Record<string, StaffProfile>;
-  onAddStaff: (email: string, name: string, role: StaffRole, password?: string) => Promise<boolean>;
-  onUpdateRole?: (staff: StaffMember, role: StaffRole) => Promise<void>;
+  onAddStaff: (
+    email: string,
+    name: string,
+    role: StaffRole,
+    password?: string,
+    permissions?: AdminPermission[]
+  ) => Promise<boolean>;
+  onUpdateAccess: (
+    staff: StaffMember,
+    name: string,
+    role: StaffRole,
+    permissions: AdminPermission[]
+  ) => Promise<boolean>;
   onDeleteStaff: (staff: StaffMember) => Promise<void>;
 }
 
@@ -26,13 +51,104 @@ const ROLE_SUGGESTIONS = [
   'Pembina Klub',
   'Guru Mapel',
   'Admin PTSP 2',
+  'Staf Loket PTSP',
+  'Staf Arsip & Penomoran',
 ];
+
+function PermissionChecklist({
+  selected,
+  onChange,
+  idPrefix,
+}: {
+  selected: AdminPermission[];
+  onChange: (next: AdminPermission[]) => void;
+  idPrefix: string;
+}) {
+  const toggle = (id: AdminPermission) => {
+    const next = selected.includes(id)
+      ? selected.filter((item) => item !== id)
+      : [...selected, id];
+    onChange(normalizeAdminPermissions(next));
+  };
+
+  return (
+    <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <p className="text-xs font-bold text-amber-950 flex items-center gap-1.5">
+            <ShieldAlert className="w-3.5 h-3.5 text-amber-700" />
+            Daftar Hak Akses Admin Terbatas
+          </p>
+          <p className="text-[11px] text-amber-800/90 mt-0.5">
+            Menu dan tombol yang tidak dicentang akan otomatis disembunyikan dan diblokir.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 text-[11px] font-semibold">
+          <button
+            type="button"
+            onClick={() => onChange([...ADMIN_PERMISSION_IDS])}
+            className="text-emerald-700 hover:text-emerald-900 underline underline-offset-2 cursor-pointer"
+          >
+            Centang Semua
+          </button>
+          <span className="text-amber-300">|</span>
+          <button
+            type="button"
+            onClick={() => onChange([])}
+            className="text-slate-600 hover:text-slate-900 underline underline-offset-2 cursor-pointer"
+          >
+            Kosongkan
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-2">
+        {ADMIN_PERMISSIONS.map((perm) => {
+          const checked = selected.includes(perm.id);
+          const inputId = `${idPrefix}-${perm.id}`;
+          return (
+            <label
+              key={perm.id}
+              htmlFor={inputId}
+              className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer select-none ${
+                checked
+                  ? 'bg-white border-emerald-300 text-slate-900'
+                  : 'bg-white/60 border-amber-200/80 text-slate-700 hover:bg-white'
+              }`}
+            >
+              <input
+                id={inputId}
+                type="checkbox"
+                checked={checked}
+                onChange={() => toggle(perm.id)}
+                className="sr-only"
+              />
+              {checked ? (
+                <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+              )}
+              <span className="min-w-0 leading-snug">
+                <span className="block text-xs font-bold">{perm.label}</span>
+                <span className="block text-[11px] text-slate-500 mt-0.5">{perm.description}</span>
+              </span>
+            </label>
+          );
+        })}
+      </div>
+
+      <p className="text-[11px] text-amber-900 font-medium">
+        Catatan keamanan: Admin Terbatas tidak dapat mengakses menu Manajemen Admin maupun Pengaturan TTD/Sistem.
+      </p>
+    </div>
+  );
+}
 
 export function AdminStaffView({
   staffList,
   profilesMap = {},
   onAddStaff,
-  onUpdateRole,
+  onUpdateAccess,
   onDeleteStaff,
 }: Props) {
   const adminMainProfile = profilesMap[emailToStaffId(BOOTSTRAPPED_ADMIN_EMAIL)];
@@ -41,8 +157,20 @@ export function AdminStaffView({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [googleOnly, setGoogleOnly] = useState(false);
-  const [role, setRole] = useState<StaffRole>('pejabat');
+  const [role, setRole] = useState<StaffRole>('admin_terbatas');
+  const [permissions, setPermissions] = useState<AdminPermission[]>(['kelola_surat']);
   const [saving, setSaving] = useState(false);
+
+  // Edit modal state
+  const [editingStaff, setEditingStaff] = useState<StaffMember | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editRole, setEditRole] = useState<StaffRole>('admin_terbatas');
+  const [editPermissions, setEditPermissions] = useState<AdminPermission[]>([]);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const permLabelMap = Object.fromEntries(
+    ADMIN_PERMISSIONS.map((p) => [p.id, p.label])
+  ) as Record<AdminPermission, string>;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -54,47 +182,108 @@ export function AdminStaffView({
         email.trim(),
         name.trim(),
         role,
-        googleOnly ? undefined : password
+        googleOnly ? undefined : password,
+        role === 'admin_terbatas' ? permissions : []
       );
       if (ok) {
         setName('');
         setEmail('');
         setPassword('');
         setGoogleOnly(false);
-        setRole('pejabat');
+        setRole('admin_terbatas');
+        setPermissions(['kelola_surat']);
       }
     } finally {
       setSaving(false);
     }
   };
 
+  const openEditModal = (staff: StaffMember) => {
+    setEditingStaff(staff);
+    setEditName(staff.name);
+    setEditRole(staff.role);
+    setEditPermissions(
+      staff.role === 'admin_terbatas'
+        ? normalizeAdminPermissions(staff.permissions)
+        : ['kelola_surat']
+    );
+  };
+
+  const closeEditModal = () => {
+    if (savingEdit) return;
+    setEditingStaff(null);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingStaff || !editName.trim()) return;
+    setSavingEdit(true);
+    try {
+      const ok = await onUpdateAccess(
+        editingStaff,
+        editName.trim(),
+        editRole,
+        editRole === 'admin_terbatas' ? editPermissions : []
+      );
+      if (ok) {
+        setEditingStaff(null);
+      }
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  const renderRoleBadge = (r: StaffRole) => {
+    if (r === 'admin') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 border border-emerald-200 text-[11px] font-bold whitespace-nowrap">
+          <Shield className="w-3 h-3" />
+          Super Admin
+        </span>
+      );
+    }
+    if (r === 'admin_terbatas') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-900 border border-amber-200 text-[11px] font-bold whitespace-nowrap">
+          <ShieldAlert className="w-3 h-3" />
+          Admin Terbatas
+        </span>
+      );
+    }
+    return (
+      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold whitespace-nowrap">
+        Pejabat
+      </span>
+    );
+  };
+
   return (
     <div className="py-7 px-4 sm:px-6 max-w-6xl mx-auto view-enter">
       <div className="mb-6">
-        <p className="text-xs font-medium text-emerald-700 mb-1">Manajemen Akses</p>
+        <p className="text-xs font-medium text-emerald-700 mb-1">Manajemen Admin &amp; Hak Akses</p>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
           Kelola Akun Pengelola
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Buat beberapa akun Admin TU, Kepala Madrasah, atau Wakamad menggunakan Email &amp; Password maupun akun Google.
+          Atur akun <strong>Super Admin</strong> (akses penuh), <strong>Admin Terbatas</strong> (hak akses sesuai pilihan centang), dan <strong>Pejabat</strong> (disposisi surat).
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-12 gap-6">
-        <form onSubmit={handleSubmit} className="surface-card rounded-3xl p-6 md:col-span-5 h-fit space-y-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form onSubmit={handleSubmit} className="surface-card rounded-3xl p-6 lg:col-span-5 h-fit space-y-4">
           <div className="pb-3 border-b border-slate-100">
             <h2 className="text-base font-bold text-slate-900 flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-emerald-600" />
               Tambah Akun Pengelola
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Akun baru otomatis didaftarkan ke Firebase Authentication &amp; Firestore tanpa mengeluarkan sesi login Admin Anda.
+              Akun baru otomatis didaftarkan ke sistem tanpa mengeluarkan sesi login Super Admin Anda.
             </p>
           </div>
 
           <div>
             <label htmlFor="staff-name" className="block text-xs font-bold text-slate-700 mb-1.5">
-              Jabatan Pengguna <span className="text-rose-600">*</span>
+              Jabatan / Label Pengguna <span className="text-rose-600">*</span>
             </label>
             <input
               id="staff-name"
@@ -104,7 +293,7 @@ export function AdminStaffView({
               maxLength={FIELD_LIMITS.staffName}
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Cth: Wakamad Humas"
+              placeholder="Cth: Staf Loket PTSP / Wakamad Humas"
               className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
             />
             <datalist id="jabatan-list">
@@ -125,7 +314,7 @@ export function AdminStaffView({
               maxLength={FIELD_LIMITS.email}
               value={email}
               onChange={(e) => setEmail(e.target.value)}
-              placeholder="Cth: humas@man2kotamakassar.sch.id"
+              placeholder="Cth: petugas@man2kotamakassar.sch.id"
               className="w-full px-4 py-2.5 field-input rounded-xl text-sm font-mono"
             />
           </div>
@@ -172,7 +361,7 @@ export function AdminStaffView({
                   </button>
                 </div>
                 <p className="text-[11px] text-slate-400 mt-1">
-                  Password hanya disimpan di Firebase Authentication (tidak di Firestore). Tautan verifikasi dikirim otomatis ke email petugas.
+                  Tautan verifikasi dikirim otomatis ke email petugas setelah akun dibuat.
                 </p>
               </div>
             )}
@@ -180,7 +369,7 @@ export function AdminStaffView({
 
           <div>
             <label htmlFor="staff-role" className="block text-xs font-bold text-slate-700 mb-1.5">
-              Peran Akses <span className="text-rose-600">*</span>
+              Kategori Peran &amp; Hak Akses <span className="text-rose-600">*</span>
             </label>
             <select
               id="staff-role"
@@ -188,10 +377,28 @@ export function AdminStaffView({
               onChange={(e) => setRole(e.target.value as StaffRole)}
               className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
             >
+              <option value="admin_terbatas">Admin Terbatas (Hak Akses Dapat Diatur)</option>
+              <option value="admin">Super Admin (Akses Penuh)</option>
               <option value="pejabat">Pejabat (Disposisi Surat)</option>
-              <option value="admin">Admin PTSP (Akses Penuh)</option>
             </select>
           </div>
+
+          {role === 'admin' && (
+            <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
+              <p className="font-bold">Akses Penuh Super Admin</p>
+              <p className="text-[11px] text-emerald-800 mt-0.5 leading-relaxed">
+                Dapat mengakses seluruh menu, melihat semua data, mengubah pengaturan sistem &amp; TTD, serta menambah, mengedit, atau menghapus akun admin lain.
+              </p>
+            </div>
+          )}
+
+          {role === 'admin_terbatas' && (
+            <PermissionChecklist
+              selected={permissions}
+              onChange={setPermissions}
+              idPrefix="create-perm"
+            />
+          )}
 
           <button
             type="submit"
@@ -202,11 +409,11 @@ export function AdminStaffView({
           </button>
         </form>
 
-        <div className="surface-card rounded-3xl p-6 md:col-span-7">
+        <div className="surface-card rounded-3xl p-6 lg:col-span-7">
           <div className="pb-3 mb-4 border-b border-slate-100">
             <h2 className="text-base font-bold text-slate-900">Daftar Akun Pengelola Aktif</h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Admin utama (<span className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</span>) dan seluruh akun berperan <strong>Admin</strong> memiliki akses penuh ke semua menu pengelola.
+              Akun utama (<span className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</span>) selalu berstatus <strong>Super Admin</strong>. Klik tombol edit untuk mengatur peran dan daftar centang hak akses akun lainnya.
             </p>
           </div>
 
@@ -216,7 +423,7 @@ export function AdminStaffView({
                 <tr>
                   <th className="py-3 px-4 font-semibold">Nama / Jabatan</th>
                   <th className="py-3 px-4 font-semibold">Email</th>
-                  <th className="py-3 px-4 font-semibold">Peran</th>
+                  <th className="py-3 px-4 font-semibold">Peran &amp; Hak Akses</th>
                   <th className="py-3 px-4 font-semibold text-center">Aksi</th>
                 </tr>
               </thead>
@@ -224,7 +431,7 @@ export function AdminStaffView({
                 <tr>
                   <td className="py-3 px-4">
                     <div className="font-semibold text-slate-900">
-                      {adminMainProfile?.namaLengkap || 'Admin Utama'}
+                      {adminMainProfile?.namaLengkap || 'Super Admin Utama'}
                     </div>
                     <div className="text-[11px] text-slate-500">
                       {adminMainProfile?.jabatan || 'Admin Utama'}
@@ -232,13 +439,18 @@ export function AdminStaffView({
                     </div>
                   </td>
                   <td className="py-3 px-4 font-mono text-slate-700">{BOOTSTRAPPED_ADMIN_EMAIL}</td>
-                  <td className="py-3 px-4 text-emerald-700 font-semibold">Admin</td>
+                  <td className="py-3 px-4">
+                    {renderRoleBadge('admin')}
+                    <div className="text-[11px] text-slate-500 mt-1">Seluruh menu &amp; pengaturan sistem</div>
+                  </td>
                   <td className="py-3 px-4 text-center text-slate-400">Tetap</td>
                 </tr>
                 {staffList.map((s) => {
                   const prof = profilesMap[s.id];
+                  const activePerms =
+                    s.role === 'admin_terbatas' ? normalizeAdminPermissions(s.permissions) : [];
                   return (
-                    <tr key={s.id} className="hover:bg-slate-50">
+                    <tr key={s.id} className="hover:bg-slate-50 align-top">
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-900">
                           {prof?.namaLengkap || s.name}
@@ -249,40 +461,170 @@ export function AdminStaffView({
                           {!prof?.namaLengkap && !prof?.jabatan && !prof?.nip ? 'Biodata belum dilengkapi' : ''}
                         </div>
                       </td>
-                      <td className="py-3 px-4 font-mono text-slate-700">{s.email}</td>
-                      <td className="py-3 px-4 font-semibold text-teal-800">
-                        {onUpdateRole ? (
-                          <select
-                            aria-label={`Ubah peran ${s.name}`}
-                            value={s.role}
-                            onChange={(e) => onUpdateRole(s, e.target.value as StaffRole)}
-                            className="px-2 py-1 border border-slate-300 rounded-lg bg-white text-xs font-semibold text-teal-900 cursor-pointer"
-                          >
-                            <option value="pejabat">Pejabat</option>
-                            <option value="admin">Admin (Penuh)</option>
-                          </select>
-                        ) : (
-                          s.role === 'admin' ? 'Admin (Penuh)' : 'Pejabat'
+                      <td className="py-3 px-4 font-mono text-slate-700 break-all">{s.email}</td>
+                      <td className="py-3 px-4">
+                        {renderRoleBadge(s.role)}
+                        {s.role === 'admin' && (
+                          <div className="text-[11px] text-slate-500 mt-1">Akses penuh semua menu</div>
+                        )}
+                        {s.role === 'pejabat' && (
+                          <div className="text-[11px] text-slate-500 mt-1">Panel disposisi surat masuk</div>
+                        )}
+                        {s.role === 'admin_terbatas' && (
+                          <div className="mt-1.5 flex flex-wrap gap-1">
+                            {activePerms.length > 0 ? (
+                              activePerms.map((pid) => (
+                                <span
+                                  key={pid}
+                                  className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-medium"
+                                >
+                                  {permLabelMap[pid]}
+                                </span>
+                              ))
+                            ) : (
+                              <span className="text-[11px] text-rose-600 font-medium">
+                                Belum ada akses dipilih (hanya profil)
+                              </span>
+                            )}
+                          </div>
                         )}
                       </td>
-                    <td className="py-3 px-4 text-center">
-                      <button
-                        type="button"
-                        onClick={() => onDeleteStaff(s)}
-                        aria-label={`Hapus akun ${s.name}`}
-                        className="p-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      <td className="py-3 px-4">
+                        <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(s)}
+                            aria-label={`Edit hak akses ${s.name}`}
+                            title="Edit peran & hak akses"
+                            className="p-1.5 bg-amber-50 hover:bg-amber-500 text-amber-800 hover:text-white border border-amber-200 rounded-lg cursor-pointer transition-colors"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDeleteStaff(s)}
+                            aria-label={`Hapus akun ${s.name}`}
+                            title="Hapus akun"
+                            className="p-1.5 bg-rose-50 hover:bg-rose-600 text-rose-700 hover:text-white border border-rose-200 rounded-lg cursor-pointer transition-colors"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
                 })}
+                {staffList.length === 0 && (
+                  <tr>
+                    <td colSpan={4} className="py-8 px-4 text-center text-slate-400">
+                      Belum ada akun pengelola tambahan yang terdaftar.
+                    </td>
+                  </tr>
+                )}
               </tbody>
             </table>
           </div>
         </div>
       </div>
+
+      {/* Modal Edit Peran & Hak Akses */}
+      {editingStaff && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="edit-staff-title"
+        >
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-lg max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+              <div>
+                <h3 id="edit-staff-title" className="text-base font-extrabold text-slate-900">
+                  Edit Peran &amp; Hak Akses
+                </h3>
+                <p className="text-xs font-mono text-slate-500 mt-0.5 break-all">
+                  {editingStaff.email}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={closeEditModal}
+                aria-label="Tutup"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveEdit} className="flex flex-col flex-1 min-h-0">
+              <div className="p-6 space-y-4 overflow-y-auto flex-1">
+                <div>
+                  <label htmlFor="edit-staff-name" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Jabatan / Label Pengguna <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    id="edit-staff-name"
+                    type="text"
+                    required
+                    list="jabatan-list"
+                    maxLength={FIELD_LIMITS.staffName}
+                    value={editName}
+                    onChange={(e) => setEditName(e.target.value)}
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label htmlFor="edit-staff-role" className="block text-xs font-bold text-slate-700 mb-1.5">
+                    Kategori Peran ({getStaffRoleLabel(editRole)})
+                  </label>
+                  <select
+                    id="edit-staff-role"
+                    value={editRole}
+                    onChange={(e) => setEditRole(e.target.value as StaffRole)}
+                    className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
+                  >
+                    <option value="admin_terbatas">Admin Terbatas (Hak Akses Dapat Diatur)</option>
+                    <option value="admin">Super Admin (Akses Penuh)</option>
+                    <option value="pejabat">Pejabat (Disposisi Surat)</option>
+                  </select>
+                </div>
+
+                {editRole === 'admin' && (
+                  <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
+                    Akun ini akan memiliki akses penuh ke seluruh menu, data, pengaturan sistem, dan Manajemen Admin.
+                  </div>
+                )}
+
+                {editRole === 'admin_terbatas' && (
+                  <PermissionChecklist
+                    selected={editPermissions}
+                    onChange={setEditPermissions}
+                    idPrefix="edit-perm"
+                  />
+                )}
+              </div>
+
+              <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={closeEditModal}
+                  disabled={savingEdit}
+                  className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingEdit || !editName.trim()}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

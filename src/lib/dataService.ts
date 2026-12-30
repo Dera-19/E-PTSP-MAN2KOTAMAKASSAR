@@ -14,6 +14,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import {
+  AdminPermission,
   CustomTemplate,
   CutiConfig,
   DEFAULT_TTD_CONFIG,
@@ -53,6 +54,7 @@ import {
   isMutasiMasuk,
   maskApplicantName,
   mergeDataUrlChunks,
+  normalizeAdminPermissions,
   normalizeCutiConfig,
   normalizeTrackingCode,
   normalizeTtdConfig,
@@ -187,22 +189,35 @@ export function subscribeStaff(
   );
 }
 
-export async function createStaffMember(email: string, name: string, role: StaffRole): Promise<StaffMember> {
+export async function createStaffMember(
+  email: string,
+  name: string,
+  role: StaffRole,
+  permissions?: AdminPermission[]
+): Promise<StaffMember> {
   const cleanEmail = truncate(email.toLowerCase(), FIELD_LIMITS.email);
   const id = emailToStaffId(cleanEmail);
   const cleanName = truncate(name, FIELD_LIMITS.staffName);
+  const cleanPermissions = role === 'admin_terbatas' ? normalizeAdminPermissions(permissions) : [];
   const path = `staff/${id}`;
   const payload = {
     id,
     email: cleanEmail,
     name: cleanName,
     role,
+    ...(role === 'admin_terbatas' ? { permissions: cleanPermissions } : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   };
   try {
     await setDoc(doc(db, 'staff', id), payload);
-    return { id, email: cleanEmail, name: cleanName, role };
+    return {
+      id,
+      email: cleanEmail,
+      name: cleanName,
+      role,
+      ...(role === 'admin_terbatas' ? { permissions: cleanPermissions } : {}),
+    };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
   }
@@ -211,13 +226,16 @@ export async function createStaffMember(email: string, name: string, role: Staff
 export async function updateStaffMemberRole(
   id: string,
   name: string,
-  role: StaffRole
+  role: StaffRole,
+  permissions?: AdminPermission[]
 ): Promise<void> {
   const path = `staff/${id}`;
+  const cleanPermissions = role === 'admin_terbatas' ? normalizeAdminPermissions(permissions) : [];
   try {
     await updateDoc(doc(db, 'staff', id), {
       name: truncate(name, FIELD_LIMITS.staffName),
       role,
+      permissions: cleanPermissions,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {

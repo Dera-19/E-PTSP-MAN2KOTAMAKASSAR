@@ -456,7 +456,7 @@ export function TeacherShareView({ token }: Props) {
                       maxLength={500}
                       value={alasan}
                       onChange={(e) => setAlasan(e.target.value)}
-                      placeholder="Tuliskan alasan singkat (mis. jadwal bentrok, siswa belum siap, dll.)..."
+                      placeholder="Tuliskan alasan singkat (mis. jadwal bentrok, murid belum siap, dll.)..."
                       className="w-full px-3.5 py-2.5 field-input rounded-xl text-sm"
                     />
                   </div>
