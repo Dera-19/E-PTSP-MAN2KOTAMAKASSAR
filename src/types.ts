@@ -617,15 +617,40 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Keterangan Aktif Siswa',
   'Surat Keterangan Kelas XII',
   'Surat Keterangan Lulus',
+  'Surat Keterangan Berkelakuan Baik',
   'Surat Keterangan Tidak Terbit SKHU',
+  'Surat Keterangan Kesalahan Penulisan Ijazah',
   'Surat Keterangan Telah Melakukan Penelitian',
   'Surat Keterangan Telah Melakukan PPL',
-  'Surat Rekomendasi',
-  'Surat Izin Mengikuti Lomba atau Kegiatan',
-  'Surat Izin Keluar Madrasah',
+  'Surat Rekomendasi Lomba Siswa',
+  'Surat Izin Mengikuti Lomba / Kegiatan Siswa',
+  'Surat Izin Keluar Madrasah Siswa',
   'Surat Balasan Kegiatan',
   'Surat Tugas Guru/Pegawai',
 ] as const;
+
+export const KESALAHAN_IJAZAH_JENIS_LABEL = 'Surat Keterangan Kesalahan Penulisan Ijazah';
+
+export const KESALAHAN_IJAZAH_FIELD_OPTIONS = [
+  'Nama',
+  'Tempat Lahir',
+  'Tanggal Lahir',
+  'Tempat/Tanggal Lahir',
+  'Nama Orang Tua',
+  'NISN',
+  'Lainnya',
+] as const;
+
+export interface KesalahanIjazahRow {
+  yangSalah: string;
+  yangBenar: string;
+  keterangan: string;
+}
+
+export interface KesalahanIjazahMeta {
+  jenisKesalahan: string;
+  rows: KesalahanIjazahRow[];
+}
 
 export const SURAT_TUGAS_JENIS_LABEL = 'Surat Tugas Guru/Pegawai';
 

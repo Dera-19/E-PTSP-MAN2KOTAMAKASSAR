@@ -60,7 +60,7 @@ export function Sidebar({
 
   const publicItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = [
     { id: 'home', label: 'Beranda', shortLabel: 'Beranda', Icon: Home },
-    { id: 'user', label: 'Pengiriman Surat/Proposal', shortLabel: 'Kirim', Icon: Send },
+    { id: 'user', label: 'Kirim Surat', shortLabel: 'Kirim', Icon: Send },
     { id: 'req-user', label: 'Permohonan Surat', shortLabel: 'Mohon', Icon: FileSignature },
     { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', shortLabel: 'Legalisasi', Icon: BadgeCheck },
     { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', shortLabel: 'Akreditasi', Icon: Award },

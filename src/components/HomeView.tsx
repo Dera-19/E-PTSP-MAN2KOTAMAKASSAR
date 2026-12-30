@@ -38,7 +38,7 @@ interface ServiceCardItem {
 const SERVICES: ServiceCardItem[] = [
   {
     id: 'user',
-    title: 'Layanan Pengiriman Surat / Proposal',
+    title: 'Kirim-Surat',
     tag: 'surat-masuk',
     description:
       'Kirim surat resmi, undangan, atau proposal kegiatan dari instansi luar langsung ke Tata Usaha madrasah.',
@@ -49,7 +49,7 @@ const SERVICES: ServiceCardItem[] = [
   },
   {
     id: 'req-user',
-    title: 'Layanan Permohonan Surat',
+    title: 'Ajukan Surat',
     tag: 'surat-keluar',
     description:
       'Ajukan surat keterangan aktif, lulus, penelitian, PPL, rekomendasi, izin lomba, atau balasan kegiatan.',

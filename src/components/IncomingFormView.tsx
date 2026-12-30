@@ -200,7 +200,7 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
           <p className="text-xs font-medium text-lime-200 mb-1.5">
             Layanan Surat Masuk Digital · MAN 2 Kota Makassar
           </p>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Pengiriman Surat/Proposal</h1>
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Kirim Surat</h1>
           <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5">
             Lengkapi identitas pengirim dan unggah file surat resmi (PDF, JPG, atau PNG maksimal 500 KB).
           </p>

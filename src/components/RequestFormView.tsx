@@ -4,6 +4,9 @@ import {
   BUILTIN_JENIS_SURAT,
   CustomTemplate,
   FIELD_LIMITS,
+  KESALAHAN_IJAZAH_FIELD_OPTIONS,
+  KESALAHAN_IJAZAH_JENIS_LABEL,
+  KesalahanIjazahRow,
   MAX_UPLOAD_BYTES,
   SURAT_TUGAS_JENIS_LABEL,
   SuratTugasPegawaiRow,
@@ -15,6 +18,7 @@ import {
   composeTtl,
   detectTemplateFields,
   encodeCustomFieldsMeta,
+  encodeKesalahanIjazahMeta,
   encodeSuratTugasMeta,
   getDefaultKodeForJenis,
   getKodeBulanTahunSekarang,
@@ -87,7 +91,47 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
   const [tugasWaktu, setTugasWaktu] = useState('');
   const [tugasTempat, setTugasTempat] = useState('');
 
+  const [ijazahJenisKesalahan, setIjazahJenisKesalahan] = useState('Nama');
+  const [ijazahJenisKesalahanLainnya, setIjazahJenisKesalahanLainnya] = useState('');
+  const [ijazahRows, setIjazahRows] = useState<KesalahanIjazahRow[]>([
+    {
+      yangSalah: '',
+      yangBenar: '',
+      keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
+    },
+  ]);
+
   const isSuratTugas = jenisRaw === SURAT_TUGAS_JENIS_LABEL;
+  const isKesalahanIjazah = jenisRaw === KESALAHAN_IJAZAH_JENIS_LABEL;
+
+  const updateIjazahRow = (
+    idx: number,
+    field: keyof KesalahanIjazahRow,
+    val: string
+  ) => {
+    setIjazahRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row))
+    );
+  };
+
+  const addIjazahRow = () => {
+    setIjazahRows((prev) =>
+      prev.length >= 10
+        ? prev
+        : [
+            ...prev,
+            {
+              yangSalah: '',
+              yangBenar: '',
+              keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
+            },
+          ]
+    );
+  };
+
+  const removeIjazahRow = (idx: number) => {
+    setIjazahRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
 
   const updateTugasDateRange = (tm: string, ts: string) => {
     setTugasTglMulai(tm);
@@ -247,14 +291,22 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         break;
       case 'Surat Keterangan Lulus':
         cfg.lblNama = 'Nama Lengkap Siswa';
-        cfg.lblIdentitas = 'NISN / No. Peserta';
+        cfg.lblIdentitas = 'NISN';
+        cfg.reqIdentitas = true;
+        cfg.namaOrtu = true;
+        cfg.ttl = true;
+        cfg.reqTtl = true;
+        cfg.tahunAjaran = true;
+        break;
+      case 'Surat Keterangan Berkelakuan Baik':
+        cfg.lblNama = 'Nama Lengkap Siswa';
+        cfg.lblIdentitas = 'NISN';
         cfg.reqIdentitas = true;
         cfg.ttl = true;
         cfg.reqTtl = true;
-        cfg.namaOrtu = true;
+        cfg.alamat = true;
+        cfg.reqAlamat = true;
         cfg.tahunAjaran = true;
-        cfg.keperluan = true;
-        cfg.reqKeperluan = true;
         break;
       case 'Surat Keterangan Tidak Terbit SKHU':
         cfg.lblNama = 'Nama Lengkap Siswa';
@@ -264,6 +316,15 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.reqTtl = true;
         cfg.namaOrtu = true;
         cfg.tahunAjaran = true;
+        break;
+      case KESALAHAN_IJAZAH_JENIS_LABEL:
+        cfg.lblNama = 'Nama Lengkap Siswa / Alumni';
+        cfg.lblIdentitas = 'NISN';
+        cfg.reqIdentitas = true;
+        cfg.ttl = true;
+        cfg.reqTtl = true;
+        cfg.namaOrtu = true;
+        cfg.bukti = true;
         break;
       case 'Surat Keterangan Telah Melakukan Penelitian':
         cfg.lblNama = 'Nama Lengkap Peneliti';
@@ -299,7 +360,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.tglPenelitian = true;
         cfg.bukti = true;
         break;
-      case 'Surat Rekomendasi':
+      case 'Surat Rekomendasi Lomba Siswa':
         cfg.lblNama = 'Nama Perwakilan / Pemohon';
         cfg.identitas = false;
         cfg.siswaRekomendasi = true;
@@ -314,7 +375,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.lblKeperluan = 'Nama Kegiatan / Lomba';
         cfg.reqKeperluan = true;
         break;
-      case 'Surat Izin Mengikuti Lomba atau Kegiatan':
+      case 'Surat Izin Mengikuti Lomba / Kegiatan Siswa':
         cfg.lblNama = 'Nama Guru / Pembina Pendamping';
         cfg.identitas = false;
         cfg.siswaRekomendasi = true;
@@ -329,7 +390,7 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         cfg.lblKeperluan = 'Nama Kegiatan / Lomba';
         cfg.reqKeperluan = true;
         break;
-      case 'Surat Izin Keluar Madrasah':
+      case 'Surat Izin Keluar Madrasah Siswa':
         cfg.lblIdentitas = 'NISN / NIP';
         cfg.reqIdentitas = true;
         cfg.kelas = true;
@@ -436,6 +497,15 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
     setTugasHariTanggal('');
     setTugasWaktu('');
     setTugasTempat('');
+    setIjazahJenisKesalahan('Nama');
+    setIjazahJenisKesalahanLainnya('');
+    setIjazahRows([
+      {
+        yangSalah: '',
+        yangBenar: '',
+        keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
+      },
+    ]);
     if (fileInputRef.current) fileInputRef.current.value = '';
   };
 
@@ -475,6 +545,28 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       return;
     }
 
+    if (isKesalahanIjazah) {
+      const resolvedJenis =
+        ijazahJenisKesalahan === 'Lainnya'
+          ? ijazahJenisKesalahanLainnya.trim()
+          : ijazahJenisKesalahan.trim();
+      if (!resolvedJenis) {
+        onToast('Silakan isi bagian yang salah penulisannya pada Ijazah.', 'warning');
+        return;
+      }
+      const validIjazahRows = ijazahRows
+        .map((r) => ({
+          yangSalah: r.yangSalah.trim(),
+          yangBenar: r.yangBenar.trim(),
+          keterangan: r.keterangan.trim(),
+        }))
+        .filter((r) => r.yangSalah && r.yangBenar);
+      if (validIjazahRows.length === 0) {
+        onToast('Isi minimal 1 baris data Yang Salah dan Yang Benar.', 'warning');
+        return;
+      }
+    }
+
     if (!kontak.trim()) {
       onToast('Nomor WhatsApp pemohon wajib diisi.', 'warning');
       return;
@@ -508,6 +600,18 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
         }))
         .filter((r) => r.nama);
 
+      const resolvedJenisKesalahan =
+        (ijazahJenisKesalahan === 'Lainnya'
+          ? ijazahJenisKesalahanLainnya.trim()
+          : ijazahJenisKesalahan.trim()) || 'Nama';
+      const cleanIjazahRows = ijazahRows
+        .map((r) => ({
+          yangSalah: r.yangSalah.trim(),
+          yangBenar: r.yangBenar.trim(),
+          keterangan: r.keterangan.trim() || '-',
+        }))
+        .filter((r) => r.yangSalah || r.yangBenar);
+
       const kodeReg = await createLetterRequest(
         {
           id,
@@ -539,13 +643,18 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                 waktu: tugasWaktu.trim(),
                 tempat: tugasTempat.trim(),
               })
-            : selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
-              ? encodeCustomFieldsMeta({
-                  nisn: customNisn,
-                  nip: customNip,
-                  pangkatGolongan: customPangkatGol,
+            : isKesalahanIjazah
+              ? encodeKesalahanIjazahMeta({
+                  jenisKesalahan: resolvedJenisKesalahan,
+                  rows: cleanIjazahRows,
                 })
-              : siswaRekomendasi.trim(),
+              : selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
+                ? encodeCustomFieldsMeta({
+                    nisn: customNisn,
+                    nip: customNip,
+                    pangkatGolongan: customPangkatGol,
+                  })
+                : siswaRekomendasi.trim(),
           tglPenelitian: isSuratTugas ? tugasHariTanggal.trim().slice(0, 160) : tglPenelitian.trim(),
           lombaHariTanggal:
             jenisRaw === 'Surat Balasan Kegiatan' || isSuratTugas ? '' : lombaPreview,
@@ -557,7 +666,9 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
           alamat: isSuratTugas ? tugasTempat.trim().slice(0, FIELD_LIMITS.alamat) : alamat.trim(),
           keperluan: isSuratTugas
             ? tugasMenimbang.trim().slice(0, FIELD_LIMITS.keperluan)
-            : keperluan.trim(),
+            : isKesalahanIjazah
+              ? resolvedJenisKesalahan.slice(0, FIELD_LIMITS.keperluan)
+              : keperluan.trim(),
           kontak: kontak.trim(),
           buktiName,
           buktiType,
@@ -1565,10 +1676,153 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                 </div>
               )}
 
+              {isKesalahanIjazah && (
+                <div className="space-y-4 p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40">
+                  <div>
+                    <div className="text-xs font-bold text-emerald-950">
+                      Rincian Kesalahan Penulisan pada Ijazah <span className="text-rose-600">*</span>
+                    </div>
+                    <p className="text-[11px] text-slate-600 mt-0.5">
+                      Data di bawah akan dicetak menjadi tabel resmi 3 kolom (<strong>YANG SALAH</strong>, <strong>YANG BENAR</strong>, <strong>KETERANGAN</strong>).
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label htmlFor="ijazah-jenis-kesalahan" className="block text-xs font-bold text-slate-700 mb-1.5">
+                        Bagian yang Salah Penulisan <span className="text-rose-600">*</span>
+                      </label>
+                      <select
+                        id="ijazah-jenis-kesalahan"
+                        value={ijazahJenisKesalahan}
+                        onChange={(e) => setIjazahJenisKesalahan(e.target.value)}
+                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
+                      >
+                        {KESALAHAN_IJAZAH_FIELD_OPTIONS.map((opt) => (
+                          <option key={opt} value={opt}>{opt}</option>
+                        ))}
+                      </select>
+                    </div>
+                    {ijazahJenisKesalahan === 'Lainnya' && (
+                      <div>
+                        <label htmlFor="ijazah-jenis-lainnya" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Sebutkan Bagian yang Salah <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="ijazah-jenis-lainnya"
+                          type="text"
+                          required
+                          maxLength={100}
+                          value={ijazahJenisKesalahanLainnya}
+                          onChange={(e) => setIjazahJenisKesalahanLainnya(e.target.value)}
+                          placeholder="Cth: Nomor Seri Ijazah"
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800">Tabel Perbaikan Data</span>
+                      <button
+                        type="button"
+                        onClick={addIjazahRow}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Tambah Baris
+                      </button>
+                    </div>
+
+                    {ijazahRows.map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5"
+                      >
+                        {ijazahRows.length > 1 && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-emerald-800">
+                              Perbaikan #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removeIjazahRow(idx)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                          <div>
+                            <label
+                              htmlFor={`ijazah-salah-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-700 mb-1"
+                            >
+                              Yang Salah (di Ijazah) <span className="text-rose-600">*</span>
+                            </label>
+                            <textarea
+                              id={`ijazah-salah-${idx}`}
+                              rows={2}
+                              required
+                              maxLength={250}
+                              value={row.yangSalah}
+                              onChange={(e) => updateIjazahRow(idx, 'yangSalah', e.target.value)}
+                              placeholder="Cth: MUH AKRAM ZAKI IRFAN"
+                              className="w-full px-3 py-2 field-input rounded-lg text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`ijazah-benar-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-700 mb-1"
+                            >
+                              Yang Benar (Seharusnya) <span className="text-rose-600">*</span>
+                            </label>
+                            <textarea
+                              id={`ijazah-benar-${idx}`}
+                              rows={2}
+                              required
+                              maxLength={250}
+                              value={row.yangBenar}
+                              onChange={(e) => updateIjazahRow(idx, 'yangBenar', e.target.value)}
+                              placeholder="Cth: MUHAMMAD AKRAM ZAKI IRFAN"
+                              className="w-full px-3 py-2 field-input rounded-lg text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`ijazah-ket-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-700 mb-1"
+                            >
+                              Keterangan / Dasar Bukti <span className="text-rose-600">*</span>
+                            </label>
+                            <textarea
+                              id={`ijazah-ket-${idx}`}
+                              rows={2}
+                              required
+                              maxLength={300}
+                              value={row.keterangan}
+                              onChange={(e) => updateIjazahRow(idx, 'keterangan', e.target.value)}
+                              placeholder="Cth: Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga"
+                              className="w-full px-3 py-2 field-input rounded-lg text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {f.bukti && (
                 <div>
                   <label htmlFor="req-bukti" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Dokumen Pendukung / Surat Pengantar (Opsional, maks 500 KB)
+                    {isKesalahanIjazah
+                      ? 'Dokumen Pendukung (Scan Ijazah / Akta / KTP / KK, Opsional, maks 500 KB)'
+                      : 'Dokumen Pendukung / Surat Pengantar (Opsional, maks 500 KB)'}
                   </label>
                   <label
                     htmlFor="req-bukti"

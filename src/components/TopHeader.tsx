@@ -48,7 +48,7 @@ interface SubTabItem {
 
 const PUBLIC_TABS: SubTabItem[] = [
   { id: 'home', label: 'Beranda', Icon: Home },
-  { id: 'user', label: 'Pengiriman Surat/Proposal', Icon: Send },
+  { id: 'user', label: 'Kirim Surat', Icon: Send },
   { id: 'req-user', label: 'Permohonan Surat', Icon: FileSignature },
   { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', Icon: BadgeCheck },
   { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', Icon: Award },
@@ -145,7 +145,7 @@ export function TopHeader({
       case 'home':
         return 'E-PTSP MAN 2 Kota Makassar';
       case 'user':
-        return 'Pengiriman Surat / Proposal';
+        return 'Kirim Surat';
       case 'req-user':
         return 'Permohonan Surat';
       case 'legalisir':
@@ -181,7 +181,7 @@ export function TopHeader({
     }`;
 
   return (
-    <header className="shrink-0 z-40 text-white bg-gradient-to-b from-[#022c22] via-[#04362a] to-[#064e3b] border-b border-emerald-950/60">
+    <header className="sticky top-0 shrink-0 z-40 text-white bg-gradient-to-b from-[#022c22] via-[#04362a] to-[#064e3b] border-b border-emerald-950/60">
       {/* Row 1: Primary Top Navigation */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-4 border-b border-white/10">
         <div className="flex items-center gap-6 min-w-0">
@@ -362,11 +362,11 @@ export function TopHeader({
         </div>
       </div>
 
-      {/* Row 2: Centered Quick Actions on Home / Section Title on Subpages */}
+      {/* Row 2: Static Quick Actions on all public views / Section Title on staff views */}
       {(() => {
-        const isPublicHome = !isLoggedInStaff && activeTab === 'home';
+        const showPublicActionBar = !isLoggedInStaff;
         const showSubTabs = isLoggedInStaff && !(isAdmin && adminGroup === 'public');
-        if (isPublicHome) {
+        if (showPublicActionBar) {
           return (
             <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-center gap-3 flex-wrap">
               <a

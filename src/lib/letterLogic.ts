@@ -14,7 +14,10 @@ import {
   DumasMeta,
   HARI_INDO,
   IncomingLetter,
+  KESALAHAN_IJAZAH_JENIS_LABEL,
   KODE_KATEGORI_DEFAULT,
+  KesalahanIjazahMeta,
+  KesalahanIjazahRow,
   LEGALISASI_MEKANISME_OPTIONS,
   LetterRequest,
   LetterShare,
@@ -655,8 +658,16 @@ export function getDefaultKodeForJenis(jenis: string, customTpl?: CustomTemplate
   if (customTpl && customTpl.kode) return customTpl.kode;
   if (jenis === 'Surat Keterangan Telah Melakukan Penelitian') return 'TL.01.1';
   if (jenis === 'Surat Keterangan Telah Melakukan PPL') return 'TL.01.1';
-  if (jenis === 'Surat Rekomendasi' || jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan') return 'HM.01';
+  if (
+    jenis === 'Surat Rekomendasi' ||
+    jenis === 'Surat Rekomendasi Lomba Siswa' ||
+    jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan' ||
+    jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa'
+  ) {
+    return 'HM.01';
+  }
   if (jenis === 'Surat Balasan Kegiatan') return 'HM.01';
+  if (jenis === KESALAHAN_IJAZAH_JENIS_LABEL) return 'PP.006';
   if (jenis === SURAT_TUGAS_JENIS_LABEL) return 'KP.01.2';
   return 'PP.00.6';
 }
@@ -1415,7 +1426,6 @@ export function buildKelasXIIContentData(req: LetterRequest, ttdConfig?: Partial
 export function buildLulusContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
   const pejabat = getPejabatKepalaConfig(ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
-  const keperluan = (req.keperluan || '').trim().replace(/[.,;]+$/, '') || '-';
   return {
     pembuka: 'Yang bertanda tangan di bawah ini:',
     pejabatRows: [
@@ -1425,13 +1435,136 @@ export function buildLulusContentData(req: LetterRequest, ttdConfig?: Partial<Tt
       ['Jabatan', pejabat.jabatan],
     ] as [string, string][],
     siswaRows: [
-      ['Nama Lengkap', req.nama || '-'],
-      ['NISN / No. Peserta', req.identitas || '-'],
-      ['Tempat, Tanggal Lahir', req.ttl || '-'],
+      ['Nama', req.nama || '-'],
       ['Nama Orang Tua', req.namaOrtu || '-'],
+      ['Tempat,tanggal lahir', req.ttl || '-'],
+      ['NISN', req.identitas || '-'],
+      ['NPSN', '40320484'],
     ] as [string, string][],
-    isiUtama: `Yang bersangkutan telah dinyatakan LULUS dari Madrasah Aliyah Negeri 2 Kota Makassar Tahun Pelajaran ${tahunPelajaran}. Surat keterangan ini diberikan untuk keperluan ${keperluan}.`,
-    penutup: 'Demikian surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.',
+    isiUtama: `Berdasarkan hasil rapat kelulusan, yang bersangkutan di atas dinyatakan LULUS dari MAN 2 Kota Makassar pada tahun pelajaran ${tahunPelajaran}.`,
+    penutup: 'Demikian surat keterangan ini diberikan untuk dipergunakan seperlunya.',
+  };
+}
+
+export function buildBerkelakuanBaikContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
+  const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
+  return {
+    pembuka: 'Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar :',
+    pejabatRows: [
+      ['Nama', pejabat.nama],
+      ['NIP', pejabat.nip],
+      ['Pangkat,gol.ruang', pejabat.pangkat],
+      ['Jabatan', pejabat.jabatan],
+    ] as [string, string][],
+    siswaRows: [
+      ['Nama', req.nama || '-'],
+      ['Tempat/tanggal lahir', req.ttl || '-'],
+      ['NISN', req.identitas || '-'],
+      ['Alamat', req.alamat || '-'],
+    ] as [string, string][],
+    isiUtama: `Benar adalah siswa Madrasah Aliyah Negeri 2 Kota Makassar Tahun Pelajaran ${tahunPelajaran} dengan berdasarkan keterangan dan laporan, sepanjang pengetahuan kami, yang bersangkutan \u201CBerkelakuan Baik\u201D dan tidak terlibat suatu kegiatan yang dilarang pemerintah.`,
+    penutup: 'Demikian surat keterangan ini diberikan untuk dipergunakan seperlunya.',
+  };
+}
+
+// ==================== SURAT KETERANGAN KESALAHAN PENULISAN IJAZAH ====================
+export const KESALAHAN_IJAZAH_META_PREFIX = 'IJAZAHMETA:';
+
+export function isKesalahanIjazahJenis(jenis?: string | null): boolean {
+  return String(jenis || '').trim().toLowerCase() === KESALAHAN_IJAZAH_JENIS_LABEL.toLowerCase();
+}
+
+export function encodeKesalahanIjazahMeta(meta: KesalahanIjazahMeta): string {
+  const maxEncodedLen = 4000;
+  const jenisKesalahan = truncate(meta.jenisKesalahan || 'Nama', 100) || 'Nama';
+  let rows: KesalahanIjazahRow[] = (Array.isArray(meta.rows) ? meta.rows : [])
+    .map((row) => ({
+      yangSalah: truncate(row.yangSalah, 250),
+      yangBenar: truncate(row.yangBenar, 250),
+      keterangan: truncate(row.keterangan, 300),
+    }))
+    .filter((row) => row.yangSalah || row.yangBenar || row.keterangan)
+    .slice(0, 10);
+
+  const encode = () =>
+    `${KESALAHAN_IJAZAH_META_PREFIX}${JSON.stringify({ jenisKesalahan, rows })}`;
+  let encoded = encode();
+
+  while (encoded.length > maxEncodedLen && rows.length > 1) {
+    rows = rows.slice(0, -1);
+    encoded = encode();
+  }
+
+  if (encoded.length > maxEncodedLen && rows.length === 1) {
+    rows = [
+      {
+        yangSalah: truncate(rows[0].yangSalah, 180),
+        yangBenar: truncate(rows[0].yangBenar, 180),
+        keterangan: truncate(rows[0].keterangan, 220),
+      },
+    ];
+    encoded = encode();
+  }
+
+  return encoded;
+}
+
+export function parseKesalahanIjazahMeta(source?: Partial<LetterRequest> | null): KesalahanIjazahMeta {
+  const raw = String(source?.siswaRekomendasi || '').trim();
+  let parsed: Partial<KesalahanIjazahMeta> = {};
+  if (raw.startsWith(KESALAHAN_IJAZAH_META_PREFIX)) {
+    try {
+      const obj = JSON.parse(raw.slice(KESALAHAN_IJAZAH_META_PREFIX.length));
+      if (obj && typeof obj === 'object') parsed = obj as Partial<KesalahanIjazahMeta>;
+    } catch {
+      parsed = {};
+    }
+  }
+  const rows: KesalahanIjazahRow[] = Array.isArray(parsed.rows)
+    ? parsed.rows
+        .map((row) => ({
+          yangSalah: String(row?.yangSalah || '').trim(),
+          yangBenar: String(row?.yangBenar || '').trim(),
+          keterangan: String(row?.keterangan || '').trim(),
+        }))
+        .filter((row) => row.yangSalah || row.yangBenar || row.keterangan)
+    : [];
+
+  return {
+    jenisKesalahan:
+      String(parsed.jenisKesalahan || source?.keperluan || 'Nama').trim() || 'Nama',
+    rows: rows.length > 0 ? rows : [{ yangSalah: '-', yangBenar: '-', keterangan: '-' }],
+  };
+}
+
+export function buildKesalahanIjazahContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null
+) {
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
+  const meta = parseKesalahanIjazahMeta(req);
+  const jenisKesalahan = meta.jenisKesalahan || 'Nama';
+
+  return {
+    pembuka: 'Yang bertanda tangan di bawah ini :',
+    pejabatRows: [
+      ['Nama', pejabat.nama],
+      ['NIP', pejabat.nip],
+      ['Pangkat/Gol.Ruang', pejabat.pangkat],
+      ['Jabatan', pejabat.jabatan],
+    ] as [string, string][],
+    subheadingSiswa: 'Menerangkan Bahwa :',
+    siswaRows: [
+      ['Nama', req.nama || '-'],
+      ['Tempat /tanggal lahir', req.ttl || '-'],
+      ['Nama Orang Tua', req.namaOrtu || '-'],
+      ['NISN', req.identitas || '-'],
+    ] as [string, string][],
+    jenisKesalahan,
+    kalimatKesalahan: `Benar terjadi kesalahan penulisan ${jenisKesalahan} pada Ijazah dengan perbaikan sebagai berikut :`,
+    rows: meta.rows,
+    penutup: 'Demikian surat keterangan ini diberikan untuk digunakan sebagaimana mestinya.',
   };
 }
 
@@ -1887,14 +2020,21 @@ export function buildLetterBodyContent(
         ? 'SURAT IZIN / PERSETUJUAN KEGIATAN'
         : jenis === 'Surat Keterangan Telah Melakukan Penelitian'
           ? 'KETERANGAN PENELITIAN'
-          : jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan'
+          : jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan' ||
+              jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa'
             ? 'SURAT IZIN'
-            : jenis === 'Surat Keterangan Tidak Terbit SKHU' ||
-                jenis === 'Surat Keterangan Kelas XII' ||
-                jenis === 'Surat Keterangan Lulus' ||
-                jenis === 'Surat Keterangan Aktif Siswa'
-              ? 'SURAT KETERANGAN'
-              : jenis.toUpperCase();
+            : jenis === 'Surat Rekomendasi' || jenis === 'Surat Rekomendasi Lomba Siswa'
+              ? 'SURAT REKOMENDASI'
+              : jenis === 'Surat Izin Keluar Madrasah' ||
+                  jenis === 'Surat Izin Keluar Madrasah Siswa'
+                ? 'SURAT IZIN KELUAR MADRASAH'
+                : jenis === 'Surat Keterangan Tidak Terbit SKHU' ||
+                    jenis === 'Surat Keterangan Kelas XII' ||
+                    jenis === 'Surat Keterangan Lulus' ||
+                    jenis === 'Surat Keterangan Aktif Siswa' ||
+                    jenis === KESALAHAN_IJAZAH_JENIS_LABEL
+                  ? 'SURAT KETERANGAN'
+                  : jenis.toUpperCase();
 
   return {
     judul: defaultJudul,

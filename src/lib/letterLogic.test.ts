@@ -4,9 +4,12 @@ import {
   applyTemplatePlaceholders,
   buildAktifSiswaContentData,
   buildBalasanKegiatanContentData,
+  buildBerkelakuanBaikContentData,
   buildGuruWaMessage,
+  buildKesalahanIjazahContentData,
   buildLetterBodyContent,
   buildLombaShareUrl,
+  buildLulusContentData,
   buildPenelitianContentData,
   buildSuratTugasContentData,
   buildTrackingKey,
@@ -22,6 +25,7 @@ import {
   encodeCutiMeta,
   encodeCustomFieldsMeta,
   encodeDumasMeta,
+  encodeKesalahanIjazahMeta,
   encodeMutasiMeta,
   encodeSuratTugasMeta,
   formatAdminForwardMessage,
@@ -1576,4 +1580,126 @@ test('Legalisasi Sertifikat Akreditasi Madrasah uses legalisasi workflow with ta
   assert.match(getLegalisasiStageText(1, pickup), /sertifikat akreditasi/i);
   assert.match(getLegalisasiCatatanPublik(2, pickup), /sertifikat akreditasi/i);
   assert.equal(getLegalisasiCatatanPublik(2, kurir), '');
+});
+
+test('buildLulusContentData matches official Surat Keterangan Lulus PDF format', () => {
+  const data = buildLulusContentData(
+    {
+      ...baseRequest,
+      jenis: 'Surat Keterangan Lulus',
+      nama: 'Nailul Izzah',
+      namaOrtu: 'Suaib Habsyi',
+      ttl: 'Makassar, 31 Juli 2008',
+      identitas: '0081777109',
+      tahunAjaran: '2025/2026',
+    },
+    DEFAULT_TTD_CONFIG
+  );
+  assert.deepEqual(data.siswaRows, [
+    ['Nama', 'Nailul Izzah'],
+    ['Nama Orang Tua', 'Suaib Habsyi'],
+    ['Tempat,tanggal lahir', 'Makassar, 31 Juli 2008'],
+    ['NISN', '0081777109'],
+    ['NPSN', '40320484'],
+  ]);
+  assert.equal(
+    data.isiUtama,
+    'Berdasarkan hasil rapat kelulusan, yang bersangkutan di atas dinyatakan LULUS dari MAN 2 Kota Makassar pada tahun pelajaran 2025/2026.'
+  );
+  assert.equal(
+    data.penutup,
+    'Demikian surat keterangan ini diberikan untuk dipergunakan seperlunya.'
+  );
+});
+
+test('buildBerkelakuanBaikContentData matches official Surat Keterangan Berkelakuan Baik PDF format', () => {
+  const req = {
+    ...baseRequest,
+    jenis: 'Surat Keterangan Berkelakuan Baik',
+    nama: 'Muhammad Rizky',
+    ttl: 'Makassar, 10 Mei 2008',
+    identitas: '0081234567',
+    alamat: 'Jl. Sultan Alauddin No. 105 Makassar',
+    tahunAjaran: '2025/2026',
+  };
+  assert.equal(getDefaultKodeForJenis(req.jenis), 'PP.00.6');
+  assert.equal(isDownloadableKeluarJenis(req.jenis), true);
+  assert.equal(buildLetterBodyContent(req, []).judul, 'SURAT KETERANGAN BERKELAKUAN BAIK');
+
+  const data = buildBerkelakuanBaikContentData(req, DEFAULT_TTD_CONFIG);
+  assert.equal(
+    data.pembuka,
+    'Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar :'
+  );
+  assert.deepEqual(data.siswaRows, [
+    ['Nama', 'Muhammad Rizky'],
+    ['Tempat/tanggal lahir', 'Makassar, 10 Mei 2008'],
+    ['NISN', '0081234567'],
+    ['Alamat', 'Jl. Sultan Alauddin No. 105 Makassar'],
+  ]);
+  assert.equal(
+    data.isiUtama,
+    'Benar adalah siswa Madrasah Aliyah Negeri 2 Kota Makassar Tahun Pelajaran 2025/2026 dengan berdasarkan keterangan dan laporan, sepanjang pengetahuan kami, yang bersangkutan \u201CBerkelakuan Baik\u201D dan tidak terlibat suatu kegiatan yang dilarang pemerintah.'
+  );
+  assert.equal(
+    data.penutup,
+    'Demikian surat keterangan ini diberikan untuk dipergunakan seperlunya.'
+  );
+});
+
+test('buildKesalahanIjazahContentData matches official Surat Keterangan Kesalahan Penulisan Ijazah PDF format', () => {
+  const jenis = 'Surat Keterangan Kesalahan Penulisan Ijazah';
+  assert.equal(getDefaultKodeForJenis(jenis), 'PP.006');
+  assert.equal(isDownloadableKeluarJenis(jenis), true);
+
+  const encoded = encodeKesalahanIjazahMeta({
+    jenisKesalahan: 'Nama',
+    rows: [
+      {
+        yangSalah: 'MUH AKRAM ZAKI IRFAN',
+        yangBenar: 'MUHAMMAD AKRAM ZAKI IRFAN',
+        keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
+      },
+    ],
+  });
+  assert.ok(encoded.length <= 4000);
+
+  const req = {
+    ...baseRequest,
+    jenis,
+    nama: 'Muhammad Akram Zaki Irfan',
+    ttl: 'Makassar, 28 Mei 2004',
+    namaOrtu: 'Muh. Dirman',
+    identitas: '0041444806',
+    keperluan: 'Nama',
+    siswaRekomendasi: encoded,
+  };
+  assert.equal(buildLetterBodyContent(req, []).judul, 'SURAT KETERANGAN');
+
+  const data = buildKesalahanIjazahContentData(req, DEFAULT_TTD_CONFIG);
+  assert.equal(data.pembuka, 'Yang bertanda tangan di bawah ini :');
+  assert.equal(data.subheadingSiswa, 'Menerangkan Bahwa :');
+  assert.equal(data.pejabatRows[2][0], 'Pangkat/Gol.Ruang');
+  assert.deepEqual(data.siswaRows, [
+    ['Nama', 'Muhammad Akram Zaki Irfan'],
+    ['Tempat /tanggal lahir', 'Makassar, 28 Mei 2004'],
+    ['Nama Orang Tua', 'Muh. Dirman'],
+    ['NISN', '0041444806'],
+  ]);
+  assert.equal(data.jenisKesalahan, 'Nama');
+  assert.equal(
+    data.kalimatKesalahan,
+    'Benar terjadi kesalahan penulisan Nama pada Ijazah dengan perbaikan sebagai berikut :'
+  );
+  assert.deepEqual(data.rows, [
+    {
+      yangSalah: 'MUH AKRAM ZAKI IRFAN',
+      yangBenar: 'MUHAMMAD AKRAM ZAKI IRFAN',
+      keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
+    },
+  ]);
+  assert.equal(
+    data.penutup,
+    'Demikian surat keterangan ini diberikan untuk digunakan sebagaimana mestinya.'
+  );
 });
