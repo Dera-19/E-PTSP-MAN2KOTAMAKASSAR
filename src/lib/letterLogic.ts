@@ -2649,12 +2649,27 @@ export function computeCutiDaysIndo(startIso: string, endIso: string): string {
 export const DUMAS_META_PREFIX = 'DUMASMETA:';
 
 export function encodeDumasMeta(meta: Pick<DumasMeta, 'tanggalAduan' | 'kejadian' | 'saran'>): string {
-  const payload = {
-    tanggalAduan: truncate(meta.tanggalAduan, 40),
-    kejadian: truncate(meta.kejadian, 2400),
-    saran: truncate(meta.saran, 1200),
-  };
-  return truncate(`${DUMAS_META_PREFIX}${JSON.stringify(payload)}`, 4000);
+  const maxEncodedLen = 4000;
+  const tanggalAduan = truncate(meta.tanggalAduan, 40);
+  let kejadian = truncate(meta.kejadian, 2400);
+  let saran = truncate(meta.saran, 1200);
+
+  const encode = () => `${DUMAS_META_PREFIX}${JSON.stringify({ tanggalAduan, kejadian, saran })}`;
+  let encoded = encode();
+
+  while (encoded.length > maxEncodedLen && saran.length > 0) {
+    const excess = encoded.length - maxEncodedLen;
+    saran = saran.slice(0, Math.max(0, saran.length - Math.max(excess, 16))).trimEnd();
+    encoded = encode();
+  }
+
+  while (encoded.length > maxEncodedLen && kejadian.length > 0) {
+    const excess = encoded.length - maxEncodedLen;
+    kejadian = kejadian.slice(0, Math.max(0, kejadian.length - Math.max(excess, 16))).trimEnd();
+    encoded = encode();
+  }
+
+  return encoded;
 }
 
 export function parseDumasMeta(source?: Partial<LetterRequest> | null): DumasMeta {

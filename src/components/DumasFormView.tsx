@@ -119,7 +119,17 @@ export function DumasFormView({ onBack, onSuccess, onToast }: Props) {
       );
     } catch (err) {
       console.error('Failed to submit Dumas:', err);
-      onToast('Gagal mengirim pengaduan. Periksa koneksi Anda lalu coba lagi.', 'error');
+      const code = (err as { code?: string } | null)?.code || '';
+      const msg = String((err as { message?: string } | null)?.message || '').toLowerCase();
+      if (code === 'permission-denied' || msg.includes('permission')) {
+        onToast('Pengaduan ditolak oleh sistem keamanan database. Hubungi admin untuk memeriksa izin pengajuan.', 'error');
+      } else if (code === 'resource-exhausted' || msg.includes('quota')) {
+        onToast('Layanan sedang mencapai batas harian. Silakan coba beberapa saat lagi atau hubungi admin.', 'error');
+      } else if (code === 'unavailable' || msg.includes('offline') || msg.includes('network')) {
+        onToast('Koneksi internet terputus. Periksa jaringan Anda lalu coba kirim ulang.', 'error');
+      } else {
+        onToast('Gagal mengirim pengaduan. Periksa isian dan koneksi Anda lalu coba lagi.', 'error');
+      }
     } finally {
       setSubmitting(false);
     }
