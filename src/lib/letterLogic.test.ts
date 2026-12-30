@@ -92,9 +92,20 @@ import {
   parsePPLStudentsList,
   parseRekomendasiStudentsList,
   resolveDefaultWaTarget,
+  splitDataUrlForFirestore,
+  mergeDataUrlChunks,
   validateGoogleDriveUrl,
 } from './letterLogic';
-import { BUILTIN_JENIS_SURAT, DEFAULT_TTD_CONFIG, IncomingLetter, LetterRequest } from '../types';
+import {
+  BUILTIN_JENIS_SURAT,
+  DATA_URL_CHUNK_SIZE,
+  DEFAULT_TTD_CONFIG,
+  IncomingLetter,
+  LetterRequest,
+  MAX_TOTAL_DATA_URL_CHARS,
+  MAX_UPLOAD_BYTES,
+  UPLOAD_FORMAT_GUIDE,
+} from '../types';
 
 const baseLetter: IncomingLetter = {
   id: 'SM-1',
@@ -1702,4 +1713,34 @@ test('buildKesalahanIjazahContentData matches official Surat Keterangan Kesalaha
     data.penutup,
     'Demikian surat keterangan ini diberikan untuk digunakan sebagaimana mestinya.'
   );
+});
+
+test('1 MB upload constants and Firestore data URL chunk split/merge helpers', () => {
+  assert.equal(MAX_UPLOAD_BYTES, 1024 * 1024);
+  assert.equal(
+    UPLOAD_FORMAT_GUIDE,
+    'Agar tidak gagal unggah, gunakan PDF hasil simpan atau scan (bukan foto kamera langsung).'
+  );
+
+  // Small file fits in single document without chunking
+  const smallPdf = `data:application/pdf;base64,${'A'.repeat(1000)}`;
+  const smallSplit = splitDataUrlForFirestore(smallPdf);
+  assert.equal(smallSplit.chunks, 0);
+  assert.equal(smallSplit.head, smallPdf);
+  assert.equal(smallSplit.tail, '');
+
+  // Full 1 MB binary PDF base64 (~1,398,132 chars) splits safely into 2 parts
+  const oneMbBase64Len = Math.ceil(MAX_UPLOAD_BYTES / 3) * 4;
+  const oneMbPdf = `data:application/pdf;base64,${'B'.repeat(oneMbBase64Len)}`;
+  assert.ok(oneMbPdf.length <= MAX_TOTAL_DATA_URL_CHARS);
+  const split = splitDataUrlForFirestore(oneMbPdf);
+  assert.equal(split.chunks, 1);
+  assert.equal(split.head.length, DATA_URL_CHUNK_SIZE);
+  assert.ok(split.head.startsWith('data:application/pdf;base64,'));
+  assert.ok(split.tail.length > 0 && split.tail.length <= 750000);
+  assert.equal(mergeDataUrlChunks(split.head, split.tail), oneMbPdf);
+
+  // Over-limit payload rejects cleanly
+  const tooLarge = `data:application/pdf;base64,${'C'.repeat(MAX_TOTAL_DATA_URL_CHARS)}`;
+  assert.throws(() => splitDataUrlForFirestore(tooLarge), /1 MB/);
 });

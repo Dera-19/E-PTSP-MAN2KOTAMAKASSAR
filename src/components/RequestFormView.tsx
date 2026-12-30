@@ -10,9 +10,10 @@ import {
   MAX_UPLOAD_BYTES,
   SURAT_TUGAS_JENIS_LABEL,
   SuratTugasPegawaiRow,
+  UPLOAD_FORMAT_GUIDE,
 } from '../types';
 import { createLetterRequest } from '../lib/dataService';
-import { readFileAsDataURL } from '../lib/documentExport';
+import { prepareUploadFileData } from '../lib/documentExport';
 import {
   composeHariTanggalRange,
   composeTtl,
@@ -441,8 +442,8 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
     }
     if (selected.size > MAX_UPLOAD_BYTES) {
       setBuktiFile(null);
-      setFileError('Ukuran file melebihi batas maksimal 500 KB.');
-      onToast('Ukuran file bukti melebihi batas maksimal 500 KB!', 'error');
+      setFileError('Ukuran file melebihi batas maksimal 1 MB.');
+      onToast(`Ukuran file bukti melebihi batas maksimal 1 MB! ${UPLOAD_FORMAT_GUIDE}`, 'error');
       e.target.value = '';
       return;
     }
@@ -582,9 +583,10 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       let buktiName = '';
       let buktiType = '';
       if (buktiFile) {
-        buktiData = await readFileAsDataURL(buktiFile);
-        buktiName = buktiFile.name;
-        buktiType = buktiFile.type || 'application/octet-stream';
+        const prepared = await prepareUploadFileData(buktiFile);
+        buktiData = prepared.fileData;
+        buktiName = prepared.fileName;
+        buktiType = prepared.fileType;
       }
 
       const now = new Date();
@@ -691,7 +693,11 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
       );
     } catch (err) {
       console.error(err);
-      onToast('Gagal mengajukan permohonan surat. Periksa isian Anda dan coba lagi.', 'error');
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal mengajukan permohonan surat. Periksa isian Anda dan coba lagi.';
+      onToast(msg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -1821,8 +1827,8 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                 <div>
                   <label htmlFor="req-bukti" className="block text-xs font-bold text-slate-700 mb-1.5">
                     {isKesalahanIjazah
-                      ? 'Dokumen Pendukung (Scan Ijazah / Akta / KTP / KK, Opsional, maks 500 KB)'
-                      : 'Dokumen Pendukung / Surat Pengantar (Opsional, maks 500 KB)'}
+                      ? 'Dokumen Pendukung (Scan Ijazah / Akta / KTP / KK, Opsional, maks 1 MB)'
+                      : 'Dokumen Pendukung / Surat Pengantar (Opsional, maks 1 MB)'}
                   </label>
                   <label
                     htmlFor="req-bukti"
@@ -1833,6 +1839,12 @@ export function RequestFormView({ customTemplates, onBack, onSuccess, onToast }:
                       {buktiFile
                         ? `${buktiFile.name} (${Math.max(1, Math.round(buktiFile.size / 1024))} KB)`
                         : fileError || 'Klik untuk memilih file bukti (PDF / JPG / PNG)'}
+                    </span>
+                    <span className="text-[11px] text-slate-500 text-center mt-1">
+                      Format PDF / JPG / PNG · Maksimal 1 MB
+                    </span>
+                    <span className="text-[11px] text-amber-800 font-medium text-center mt-1 max-w-md leading-snug">
+                      {UPLOAD_FORMAT_GUIDE}
                     </span>
                     <input
                       ref={fileInputRef}

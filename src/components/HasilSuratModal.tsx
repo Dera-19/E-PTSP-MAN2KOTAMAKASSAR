@@ -9,9 +9,19 @@ import {
   Sparkles,
   X,
 } from 'lucide-react';
-import { LetterRequest, MAX_DATA_URL_CHARS, MAX_UPLOAD_BYTES } from '../types';
+import {
+  LetterRequest,
+  MAX_TOTAL_DATA_URL_CHARS,
+  MAX_UPLOAD_BYTES,
+  UPLOAD_FORMAT_GUIDE,
+} from '../types';
 import { formatJenisDisplay, isRequestEffectivelyDone } from '../lib/letterLogic';
-import { downloadDataUrl, readFileAsDataURL } from '../lib/documentExport';
+import {
+  compressImageFileToDataUrl,
+  downloadDataUrl,
+  normalizePdfDataUrl,
+  readFileAsDataURL,
+} from '../lib/documentExport';
 
 interface HasilSuratModalProps {
   request: LetterRequest | null;
@@ -36,63 +46,6 @@ interface HasilSuratModalProps {
 
 const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
 const ALLOWED_PDF_TYPE = 'application/pdf';
-
-function normalizePdfDataUrl(rawUrl: string): string {
-  const commaIdx = rawUrl.indexOf(',');
-  if (commaIdx === -1) return '';
-  const body = rawUrl.slice(commaIdx + 1).replace(/\s+/g, '');
-  return body ? `data:application/pdf;base64,${body}` : '';
-}
-
-function compressImageToDataUrl(file: File): Promise<{ dataUrl: string; mime: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
-    reader.onload = () => {
-      const rawUrl = String(reader.result || '');
-      const normalizedMime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
-      if (
-        rawUrl.length <= MAX_DATA_URL_CHARS &&
-        /^data:image\/(jpeg|jpg|png|webp);base64,/.test(rawUrl)
-      ) {
-        resolve({ dataUrl: rawUrl, mime: normalizedMime });
-        return;
-      }
-      const img = new Image();
-      img.onerror = () => reject(new Error('Format gambar tidak dapat diproses.'));
-      img.onload = () => {
-        const maxSide = 1400;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Browser tidak mendukung pemrosesan gambar.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        let quality = 0.82;
-        let out = canvas.toDataURL('image/jpeg', quality);
-        while (out.length > MAX_DATA_URL_CHARS && quality > 0.45) {
-          quality -= 0.12;
-          out = canvas.toDataURL('image/jpeg', quality);
-        }
-        if (out.length > MAX_DATA_URL_CHARS) {
-          reject(
-            new Error('Ukuran gambar masih terlalu besar setelah dikompresi. Gunakan file yang lebih kecil.')
-          );
-          return;
-        }
-        resolve({ dataUrl: out, mime: 'image/jpeg' });
-      };
-      img.src = rawUrl;
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 export function HasilSuratModal({
   request,
@@ -149,7 +102,7 @@ export function HasilSuratModal({
       if (isSelectedPdf) {
         if (selected.size > MAX_UPLOAD_BYTES) {
           onToast(
-            `Ukuran file PDF maksimal ${Math.round(MAX_UPLOAD_BYTES / 1024)} KB. Kompres PDF terlebih dahulu.`,
+            `Ukuran file PDF maksimal 1 MB. ${UPLOAD_FORMAT_GUIDE}`,
             'error'
           );
           e.target.value = '';
@@ -157,8 +110,8 @@ export function HasilSuratModal({
         }
         const rawUrl = await readFileAsDataURL(selected);
         const normalized = normalizePdfDataUrl(rawUrl);
-        if (!normalized || normalized.length > MAX_DATA_URL_CHARS) {
-          onToast('Ukuran PDF melebihi batas penyimpanan. Gunakan file PDF yang lebih kecil.', 'error');
+        if (!normalized || normalized.length > MAX_TOTAL_DATA_URL_CHARS) {
+          onToast(`Ukuran PDF melebihi batas penyimpanan maksimal 1 MB. ${UPLOAD_FORMAT_GUIDE}`, 'error');
           e.target.value = '';
           return;
         }
@@ -166,7 +119,12 @@ export function HasilSuratModal({
         setFileName(selected.name);
         setFileType(ALLOWED_PDF_TYPE);
       } else {
-        const { dataUrl, mime } = await compressImageToDataUrl(selected);
+        if (selected.size > MAX_UPLOAD_BYTES) {
+          onToast(`Ukuran file gambar maksimal 1 MB. ${UPLOAD_FORMAT_GUIDE}`, 'error');
+          e.target.value = '';
+          return;
+        }
+        const { dataUrl, mime } = await compressImageFileToDataUrl(selected);
         setFileData(dataUrl);
         setFileName(selected.name);
         setFileType(mime);
@@ -318,7 +276,10 @@ export function HasilSuratModal({
                     Klik untuk memilih file surat jadi
                   </span>
                   <span className="text-[11px] text-slate-500 text-center mt-0.5">
-                    PDF maks. 500 KB, atau gambar JPG/PNG/WEBP (otomatis dikompresi).
+                    PDF / JPG / PNG / WEBP · Maksimal 1 MB (gambar otomatis dikompresi).
+                  </span>
+                  <span className="text-[11px] text-amber-800 font-medium text-center mt-1 max-w-sm leading-snug">
+                    {UPLOAD_FORMAT_GUIDE}
                   </span>
                 </>
               )}

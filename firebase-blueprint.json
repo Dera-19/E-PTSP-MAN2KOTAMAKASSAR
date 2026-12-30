@@ -55,6 +55,7 @@
         "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
         "fileType": { "type": "string", "minLength": 1, "maxLength": 100 },
         "fileData": { "type": "string", "maxLength": 750000 },
+        "fileDataChunks": { "type": "integer", "description": "0 when complete in parent doc, 1 when overflow tail is stored in /fileChunks/file_1." },
         "tujuan": { "type": "string", "minLength": 2, "maxLength": 100 },
         "status": { "type": "string", "minLength": 2, "maxLength": 140 },
         "keputusanStatus": { "type": "string", "enum": ["NONE", "DISETUJUI", "DITOLAK"] },
@@ -143,6 +144,7 @@
         "buktiName": { "type": "string", "maxLength": 180 },
         "buktiType": { "type": "string", "maxLength": 100 },
         "buktiData": { "type": "string", "maxLength": 750000 },
+        "buktiDataChunks": { "type": "integer", "description": "0 when complete in parent doc, 1 when overflow tail is stored in /fileChunks/bukti_1." },
         "jumlahRangkap": { "type": "string", "maxLength": 20 },
         "mekanismePengambilan": { "type": "string", "maxLength": 80 },
         "buktiKirimName": { "type": "string", "maxLength": 180 },
@@ -152,6 +154,7 @@
         "hasilSuratName": { "type": "string", "maxLength": 180 },
         "hasilSuratType": { "type": "string", "maxLength": 100 },
         "hasilSuratData": { "type": "string", "maxLength": 750000 },
+        "hasilSuratDataChunks": { "type": "integer", "description": "0 when complete in parent doc, 1 when overflow tail is stored in /fileChunks/hasil_1." },
         "tanggalPengajuan": { "type": "string", "minLength": 3, "maxLength": 40 },
         "tanggalCetak": { "type": "string", "minLength": 3, "maxLength": 40 },
         "timestamp": { "type": "number" },
@@ -281,6 +284,7 @@
         "hasilSuratName": { "type": "string", "maxLength": 180 },
         "hasilSuratType": { "type": "string", "maxLength": 100 },
         "hasilSuratData": { "type": "string", "maxLength": 750000 },
+        "hasilSuratDataChunks": { "type": "integer", "description": "0 when complete in parent doc, 1 when overflow tail is stored in /fileChunks/hasil_1." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -347,10 +351,24 @@
         "fileName": { "type": "string", "maxLength": 180 },
         "fileType": { "type": "string", "maxLength": 100 },
         "fileData": { "type": "string", "maxLength": 750000 },
+        "fileDataChunks": { "type": "integer", "description": "0 when complete in parent doc, 1 when overflow tail is stored in /fileChunks/file_1." },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["token", "letterId", "fileName", "fileType", "fileData", "createdAt", "updatedAt"]
+    },
+    "FileChunk": {
+      "title": "FileChunk",
+      "description": "Overflow base64 tail chunk stored in a subcollection so PDF uploads up to 1 MB stay safely under Firestore's 1 MiB per-document cap.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["file_1", "bukti_1", "hasil_1"] },
+        "parentId": { "type": "string", "minLength": 2, "maxLength": 128 },
+        "data": { "type": "string", "minLength": 1, "maxLength": 750000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "parentId", "data", "createdAt", "updatedAt"]
     },
     "DailyCounter": {
       "title": "DailyCounter",
@@ -379,9 +397,17 @@
       "schema": { "$ref": "#/entities/IncomingLetter" },
       "description": "Incoming letters submitted publicly and tracked through leadership disposition."
     },
+    "/letters/{letterId}/fileChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/FileChunk" },
+      "description": "Overflow tail chunk (file_1) for incoming letter attachments between ~512 KB and 1 MB."
+    },
     "/requests/{reqId}": {
       "schema": { "$ref": "#/entities/LetterRequest" },
       "description": "Outgoing letter requests managed and printed by Admin TU."
+    },
+    "/requests/{reqId}/fileChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/FileChunk" },
+      "description": "Overflow tail chunks (bukti_1, hasil_1) for outgoing letter request attachments up to 1 MB."
     },
     "/templates/{templateId}": {
       "schema": { "$ref": "#/entities/CustomTemplate" },
@@ -395,6 +421,10 @@
       "schema": { "$ref": "#/entities/TrackingRecord" },
       "description": "Privacy-preserving non-PII public tracking items grouped strictly by 4-digit WhatsApp suffix (top-level bucket listing denied)."
     },
+    "/tracking_by_wa/{waLast4}/items/{itemId}/fileChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/FileChunk" },
+      "description": "Overflow tail chunk (hasil_1) for downloadable final letter PDFs up to 1 MB in Lacak Layanan."
+    },
     "/letterShares/{shareToken}": {
       "schema": { "$ref": "#/entities/LetterShare" },
       "description": "Unguessable token-gated metadata for teacher WA links and confirmation status updates."
@@ -402,6 +432,10 @@
     "/letterShareFiles/{shareToken}": {
       "schema": { "$ref": "#/entities/LetterShareFile" },
       "description": "Unguessable token-gated document attachment fetched lazily by the teacher share view."
+    },
+    "/letterShareFiles/{shareToken}/fileChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/FileChunk" },
+      "description": "Overflow tail chunk (file_1) for teacher share attachments up to 1 MB."
     },
     "/dailyCounters/{counterId}": {
       "schema": { "$ref": "#/entities/DailyCounter" },

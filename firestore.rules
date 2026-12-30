@@ -77,6 +77,20 @@ service cloud.firestore {
       return val is string && val.size() >= minLen && val.size() <= maxLen;
     }
 
+    function isValidChunkCount(val) {
+      return val is int && val >= 0 && val <= 1;
+    }
+
+    function isValidFileChunk(data, chunkId, parentId) {
+      return data.keys().hasAll(['id', 'parentId', 'data', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'parentId', 'data', 'createdAt', 'updatedAt'])
+        && data.id == chunkId
+        && data.parentId == parentId
+        && isReqString(data.data, 1, 750000)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
     // ==================== VALIDATION BLUEPRINTS ====================
     function isValidStaffCreate(data) {
       return data.keys().hasAll(['id', 'email', 'name', 'role', 'createdAt', 'updatedAt'])
@@ -199,6 +213,7 @@ service cloud.firestore {
         && isReqString(data.fileName, 1, 180)
         && isReqString(data.fileType, 1, 100)
         && isOptString(data.fileData, 750000)
+        && (!('fileDataChunks' in data) || isValidChunkCount(data.fileDataChunks))
         && isReqString(data.tujuan, 2, 100)
         && isReqString(data.status, 2, 140)
         && data.keputusanStatus in ['NONE', 'DISETUJUI', 'DITOLAK']
@@ -299,7 +314,7 @@ service cloud.firestore {
           'keputusanCatatan', 'balasanAdminOleh', 'balasanAdminPesan', 'balasanAdminTanggal',
           'riwayat', 'instansi', 'kategoriSurat', 'kategoriSuratLainnya',
           'bidangLomba', 'bidangLombaLainnya', 'tingkatLomba', 'batasPendaftaran',
-          'driveLink', 'kelasTujuan', 'alamatPemohon', 'namaOrtu',
+          'driveLink', 'kelasTujuan', 'alamatPemohon', 'namaOrtu', 'fileDataChunks',
           'createdAt', 'updatedAt'
         ])
         && isValidLetterBase(data)
@@ -381,12 +396,13 @@ service cloud.firestore {
 
     function isValidLetterShareFile(data) {
       return data.keys().hasAll(['token', 'letterId', 'fileName', 'fileType', 'fileData', 'createdAt', 'updatedAt'])
-        && data.keys().hasOnly(['token', 'letterId', 'fileName', 'fileType', 'fileData', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['token', 'letterId', 'fileName', 'fileType', 'fileData', 'fileDataChunks', 'createdAt', 'updatedAt'])
         && isValidShareToken(data.token)
         && isValidId(data.letterId)
         && isOptString(data.fileName, 180)
         && isOptString(data.fileType, 100)
         && isOptString(data.fileData, 750000)
+        && (!('fileDataChunks' in data) || isValidChunkCount(data.fileDataChunks))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -425,6 +441,7 @@ service cloud.firestore {
         && isOptString(data.buktiName, 180)
         && isOptString(data.buktiType, 100)
         && isOptString(data.buktiData, 750000)
+        && (!('buktiDataChunks' in data) || isValidChunkCount(data.buktiDataChunks))
         && isReqString(data.tanggalPengajuan, 3, 40)
         && isReqString(data.tanggalCetak, 3, 40)
         && data.timestamp is number
@@ -454,6 +471,7 @@ service cloud.firestore {
           isOptString(data.hasilSuratData, 750000)
           && (data.hasilSuratData == '' || data.hasilSuratData.matches('^data:(application/pdf|image/(jpeg|jpg|png|webp));base64,.*'))
         ))
+        && (!('hasilSuratDataChunks' in data) || isValidChunkCount(data.hasilSuratDataChunks))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -475,7 +493,7 @@ service cloud.firestore {
           'siswaRekomendasi', 'tglPenelitian', 'lombaHariTanggal', 'lombaJamMulai',
           'lombaJamSelesai', 'izinHariTanggal', 'jamKeluar', 'jamKembali', 'alamat',
           'keperluan', 'kontak', 'buktiName', 'buktiType', 'buktiData',
-          'jumlahRangkap', 'mekanismePengambilan',
+          'jumlahRangkap', 'mekanismePengambilan', 'buktiDataChunks',
           'tanggalPengajuan', 'tanggalCetak', 'timestamp', 'status', 'createdAt', 'updatedAt'
         ])
         && isValidRequestBase(data)
@@ -632,6 +650,7 @@ service cloud.firestore {
           isOptString(data.hasilSuratData, 750000)
           && (data.hasilSuratData == '' || data.hasilSuratData.matches('^data:(application/pdf|image/(jpeg|jpg|png|webp));base64,.*'))
         ))
+        && (!('hasilSuratDataChunks' in data) || isValidChunkCount(data.hasilSuratDataChunks))
         && data.createdAt is timestamp
         && data.updatedAt == request.time;
     }
@@ -755,6 +774,20 @@ service cloud.firestore {
             ]))
         );
       allow delete: if isValidId(letterId) && isAdmin();
+
+      match /fileChunks/{chunkId} {
+        allow get: if isValidId(letterId) && chunkId == 'file_1' && isStaff();
+        allow list: if false;
+        allow create: if isValidId(letterId)
+          && chunkId == 'file_1'
+          && isValidFileChunk(incoming(), chunkId, letterId)
+          && incoming().createdAt == request.time
+          && !exists(/databases/$(database)/documents/letters/$(letterId))
+          && existsAfter(/databases/$(database)/documents/letters/$(letterId))
+          && getAfter(/databases/$(database)/documents/letters/$(letterId)).data.fileDataChunks == 1;
+        allow update: if false;
+        allow delete: if isValidId(letterId) && chunkId == 'file_1' && isAdmin();
+      }
     }
 
     // Outgoing letter requests (Permintaan Surat Keluar)
@@ -768,9 +801,32 @@ service cloud.firestore {
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'noUrut', 'kodeKlasifikasi', 'bulanTahun', 'tanggalCetak', 'status',
           'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
-          'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'updatedAt'
+          'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'hasilSuratDataChunks', 'updatedAt'
         ]);
       allow delete: if isValidId(reqId) && isAdmin();
+
+      match /fileChunks/{chunkId} {
+        allow get: if isValidId(reqId) && chunkId in ['bukti_1', 'hasil_1'] && isAdmin();
+        allow list: if false;
+        allow create: if isValidId(reqId)
+          && isValidFileChunk(incoming(), chunkId, reqId)
+          && incoming().createdAt == request.time
+          && (
+            (chunkId == 'bukti_1'
+              && !exists(/databases/$(database)/documents/requests/$(reqId))
+              && existsAfter(/databases/$(database)/documents/requests/$(reqId))
+              && getAfter(/databases/$(database)/documents/requests/$(reqId)).data.buktiDataChunks == 1) ||
+            (chunkId == 'hasil_1'
+              && isAdmin()
+              && existsAfter(/databases/$(database)/documents/requests/$(reqId)))
+          );
+        allow update: if isValidId(reqId)
+          && chunkId == 'hasil_1'
+          && isAdmin()
+          && isValidFileChunk(incoming(), chunkId, reqId)
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(reqId) && chunkId in ['bukti_1', 'hasil_1'] && isAdmin();
+      }
     }
 
     // Custom letter templates (no PII; public read for form dropdown)
@@ -829,7 +885,7 @@ service cloud.firestore {
               'tahap1At', 'tahap2At', 'tahap3At', 'tahap4At', 'tahapRiwayat',
               'jumlahRangkap', 'mekanismePengambilan',
               'buktiKirimName', 'buktiKirimType', 'buktiKirimData', 'nomorResi',
-              'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'updatedAt'
+              'hasilSuratName', 'hasilSuratType', 'hasilSuratData', 'hasilSuratDataChunks', 'updatedAt'
             ])) ||
             (isStaff() && incoming().diff(existing()).affectedKeys().hasOnly([
               'tujuan', 'status', 'updatedLabel', 'catatanPublik', 'timestamp',
@@ -837,6 +893,25 @@ service cloud.firestore {
             ]))
           );
         allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && isAdmin();
+
+        match /fileChunks/{chunkId} {
+          allow get: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && chunkId == 'hasil_1';
+          allow list: if false;
+          allow create: if isValidWaLast4(waLast4)
+            && isValidTrackingCode(itemId)
+            && chunkId == 'hasil_1'
+            && isAdmin()
+            && isValidFileChunk(incoming(), chunkId, itemId)
+            && incoming().createdAt == request.time
+            && existsAfter(/databases/$(database)/documents/tracking_by_wa/$(waLast4)/items/$(itemId));
+          allow update: if isValidWaLast4(waLast4)
+            && isValidTrackingCode(itemId)
+            && chunkId == 'hasil_1'
+            && isAdmin()
+            && isValidFileChunk(incoming(), chunkId, itemId)
+            && incoming().createdAt == existing().createdAt;
+          allow delete: if isValidWaLast4(waLast4) && isValidTrackingCode(itemId) && chunkId == 'hasil_1' && isAdmin();
+        }
       }
     }
 
@@ -879,6 +954,23 @@ service cloud.firestore {
         && incoming().letterId == existing().letterId
         && incoming().createdAt == existing().createdAt;
       allow delete: if isValidShareToken(shareToken) && isAdmin();
+
+      match /fileChunks/{chunkId} {
+        allow get: if isValidShareToken(shareToken) && chunkId == 'file_1';
+        allow list: if false;
+        allow create: if isValidShareToken(shareToken)
+          && chunkId == 'file_1'
+          && (isAdmin() || isDispositionLeader())
+          && isValidFileChunk(incoming(), chunkId, shareToken)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/letterShareFiles/$(shareToken));
+        allow update: if isValidShareToken(shareToken)
+          && chunkId == 'file_1'
+          && (isAdmin() || isDispositionLeader())
+          && isValidFileChunk(incoming(), chunkId, shareToken)
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidShareToken(shareToken) && chunkId == 'file_1' && isAdmin();
+      }
     }
 
     // Atomic daily sequential registration counters (zero PII; strict +1 increment only)

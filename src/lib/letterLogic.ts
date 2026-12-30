@@ -21,7 +21,9 @@ import {
   LEGALISASI_MEKANISME_OPTIONS,
   LetterRequest,
   LetterShare,
+  DATA_URL_CHUNK_SIZE,
   MAX_DATA_URL_CHARS,
+  MAX_TOTAL_DATA_URL_CHARS,
   MUTASI_MASUK_KATEGORI,
   RiwayatDisposisiEntry,
   RiwayatEntry,
@@ -76,6 +78,31 @@ export function truncate(str: unknown, maxLen: number): string {
 
 export function dataUrlSizeOk(dataUrl: string): boolean {
   return typeof dataUrl === 'string' && dataUrl.length <= MAX_DATA_URL_CHARS;
+}
+
+export function splitDataUrlForFirestore(dataUrl: string): {
+  head: string;
+  tail: string;
+  chunks: 0 | 1;
+} {
+  const value = typeof dataUrl === 'string' ? dataUrl : '';
+  if (!value || value.length <= DATA_URL_CHUNK_SIZE) {
+    return { head: value, tail: '', chunks: 0 };
+  }
+  if (value.length > MAX_TOTAL_DATA_URL_CHARS) {
+    throw new Error(
+      'Ukuran file melebihi batas penyimpanan maksimal 1 MB. Gunakan PDF hasil simpan atau scan (bukan foto kamera langsung).'
+    );
+  }
+  return {
+    head: value.slice(0, DATA_URL_CHUNK_SIZE),
+    tail: value.slice(DATA_URL_CHUNK_SIZE),
+    chunks: 1,
+  };
+}
+
+export function mergeDataUrlChunks(head: string, tail?: string | null): string {
+  return `${head || ''}${tail || ''}`;
 }
 
 export function getTanggalHariIniIndo(now: Date = new Date()): string {

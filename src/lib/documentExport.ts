@@ -2,13 +2,17 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
   CustomTemplate,
+  DATA_URL_CHUNK_SIZE,
   IncomingLetter,
   KESALAHAN_IJAZAH_JENIS_LABEL,
   LetterRequest,
   MAX_DATA_URL_CHARS,
+  MAX_TOTAL_DATA_URL_CHARS,
+  MAX_UPLOAD_BYTES,
   SignatoryKey,
   SURAT_TUGAS_JENIS_LABEL,
   TtdConfig,
+  UPLOAD_FORMAT_GUIDE,
 } from '../types';
 import {
   applyTemplatePlaceholders,
@@ -53,6 +57,128 @@ export function readFileAsDataURL(file: File): Promise<string> {
     reader.onerror = () => reject(reader.error || new Error('Gagal membaca file.'));
     reader.readAsDataURL(file);
   });
+}
+
+const COMPRESSIBLE_IMAGE_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+export function normalizePdfDataUrl(rawUrl: string): string {
+  const commaIdx = rawUrl.indexOf(',');
+  if (commaIdx === -1) return '';
+  const body = rawUrl.slice(commaIdx + 1).replace(/\s+/g, '');
+  return body ? `data:application/pdf;base64,${body}` : '';
+}
+
+export function compressImageFileToDataUrl(
+  file: File,
+  options?: { maxSide?: number; maxChars?: number }
+): Promise<{ dataUrl: string; mime: string }> {
+  const maxChars = options?.maxChars ?? DATA_URL_CHUNK_SIZE;
+  const primaryMaxSide = options?.maxSide ?? 1400;
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
+    reader.onload = () => {
+      const rawUrl = String(reader.result || '');
+      const normalizedMime = file.type === 'image/jpg' ? 'image/jpeg' : file.type || 'image/jpeg';
+      if (
+        rawUrl.length <= maxChars &&
+        /^data:image\/(jpeg|jpg|png|webp);base64,/.test(rawUrl)
+      ) {
+        resolve({ dataUrl: rawUrl, mime: normalizedMime });
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => reject(new Error('Format gambar tidak dapat diproses.'));
+      img.onload = () => {
+        const tryCompress = (maxSide: number): string => {
+          const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+          const width = Math.max(1, Math.round(img.width * scale));
+          const height = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            throw new Error('Browser tidak mendukung pemrosesan gambar.');
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          let quality = 0.82;
+          let out = canvas.toDataURL('image/jpeg', quality);
+          while (out.length > maxChars && quality > 0.4) {
+            quality -= 0.12;
+            out = canvas.toDataURL('image/jpeg', quality);
+          }
+          return out;
+        };
+        try {
+          let out = tryCompress(primaryMaxSide);
+          if (out.length > maxChars && primaryMaxSide > 1000) {
+            out = tryCompress(1000);
+          }
+          if (out.length > maxChars) {
+            reject(
+              new Error(`Ukuran gambar masih terlalu besar setelah dikompresi. ${UPLOAD_FORMAT_GUIDE}`)
+            );
+            return;
+          }
+          resolve({ dataUrl: out, mime: 'image/jpeg' });
+        } catch (err) {
+          reject(err);
+        }
+      };
+      img.src = rawUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export async function prepareUploadFileData(
+  file: File
+): Promise<{ fileData: string; fileType: string; fileName: string }> {
+  if (file.size > MAX_UPLOAD_BYTES) {
+    throw new Error(`Ukuran file melebihi batas maksimal 1 MB. ${UPLOAD_FORMAT_GUIDE}`);
+  }
+  const lowerType = String(file.type || '').toLowerCase();
+  const isPdf = lowerType === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+  const isImage = COMPRESSIBLE_IMAGE_TYPES.has(lowerType);
+
+  if (isPdf) {
+    const rawUrl = await readFileAsDataURL(file);
+    const normalized = normalizePdfDataUrl(rawUrl);
+    if (!normalized) {
+      throw new Error('File PDF tidak dapat dibaca atau kosong.');
+    }
+    if (normalized.length > MAX_TOTAL_DATA_URL_CHARS) {
+      throw new Error(`Ukuran PDF melebihi batas penyimpanan maksimal 1 MB. ${UPLOAD_FORMAT_GUIDE}`);
+    }
+    return {
+      fileData: normalized,
+      fileType: 'application/pdf',
+      fileName: file.name,
+    };
+  }
+
+  if (isImage) {
+    const { dataUrl, mime } = await compressImageFileToDataUrl(file, {
+      maxSide: 1400,
+      maxChars: DATA_URL_CHUNK_SIZE,
+    });
+    return {
+      fileData: dataUrl,
+      fileType: mime,
+      fileName: file.name,
+    };
+  }
+
+  const rawUrl = await readFileAsDataURL(file);
+  if (rawUrl.length > MAX_TOTAL_DATA_URL_CHARS) {
+    throw new Error(`Ukuran file melebihi batas penyimpanan maksimal 1 MB. ${UPLOAD_FORMAT_GUIDE}`);
+  }
+  return {
+    fileData: rawUrl,
+    fileType: file.type || 'application/octet-stream',
+    fileName: file.name,
+  };
 }
 
 export function dataUrlToBytes(dataUrl: string): { bytes: Uint8Array; mime: string } | null {

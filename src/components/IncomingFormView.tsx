@@ -1,8 +1,8 @@
 import React, { useRef, useState } from 'react';
 import { CalendarRange, CloudUpload, Loader2, Send, Trophy } from 'lucide-react';
-import { FIELD_LIMITS, MAX_UPLOAD_BYTES } from '../types';
+import { FIELD_LIMITS, MAX_UPLOAD_BYTES, UPLOAD_FORMAT_GUIDE } from '../types';
 import { createIncomingLetter } from '../lib/dataService';
-import { readFileAsDataURL } from '../lib/documentExport';
+import { prepareUploadFileData } from '../lib/documentExport';
 import { formatIsoDateIndo, getTanggalHariIniIndo, truncate } from '../lib/letterLogic';
 
 interface Props {
@@ -68,8 +68,8 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
     }
     if (selected.size > MAX_UPLOAD_BYTES) {
       setFile(null);
-      setFileError('Ukuran file melebihi batas maksimal 500 KB.');
-      onToast('Ukuran file melebihi batas maksimal 500 KB!', 'error');
+      setFileError('Ukuran file melebihi batas maksimal 1 MB.');
+      onToast(`Ukuran file melebihi batas maksimal 1 MB! ${UPLOAD_FORMAT_GUIDE}`, 'error');
       e.target.value = '';
       return;
     }
@@ -111,7 +111,7 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
 
     setSubmitting(true);
     try {
-      const fileData = await readFileAsDataURL(file);
+      const prepared = await prepareUploadFileData(file);
       const now = new Date();
       const tglNow = getTanggalHariIniIndo(now);
       const id = `SM-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
@@ -141,9 +141,9 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
           bidangLombaLainnya: '',
           tingkatLomba: '',
           batasPendaftaran: isLomba ? batasPendaftaran : '',
-          fileName: file.name,
-          fileType: file.type || 'application/octet-stream',
-          fileData,
+          fileName: prepared.fileName,
+          fileType: prepared.fileType,
+          fileData: prepared.fileData,
           tujuan: 'Admin TU',
           status: 'Menunggu Verifikasi',
           keputusanStatus: 'NONE',
@@ -187,7 +187,11 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
       );
     } catch (err) {
       console.error(err);
-      onToast('Gagal mengirim surat masuk. Pastikan file valid dan koneksi stabil.', 'error');
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal mengirim surat masuk. Pastikan file valid dan koneksi stabil.';
+      onToast(msg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -202,7 +206,7 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
           </p>
           <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Kirim Surat</h1>
           <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5">
-            Lengkapi identitas pengirim dan unggah file surat resmi (PDF, JPG, atau PNG maksimal 500 KB).
+            Lengkapi identitas pengirim dan unggah file surat resmi (PDF, JPG, atau PNG maksimal 1 MB).
           </p>
         </div>
 
@@ -367,7 +371,10 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
                   : fileError || 'Klik untuk memilih file dokumen surat'}
               </span>
               <span className="text-[11px] text-slate-500 mt-1">
-                Format PDF / JPG / PNG · Maksimal 500 KB
+                Format PDF / JPG / PNG · Maksimal 1 MB
+              </span>
+              <span className="text-[11px] text-amber-800 font-medium text-center mt-1 max-w-md leading-snug">
+                {UPLOAD_FORMAT_GUIDE}
               </span>
               <input
                 ref={fileInputRef}

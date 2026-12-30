@@ -1,6 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { CloudUpload, ImageIcon, Loader2, PackageCheck, X } from 'lucide-react';
-import { FIELD_LIMITS, LetterRequest, MAX_DATA_URL_CHARS } from '../types';
+import {
+  DATA_URL_CHUNK_SIZE,
+  FIELD_LIMITS,
+  LetterRequest,
+  MAX_UPLOAD_BYTES,
+} from '../types';
+import { compressImageFileToDataUrl } from '../lib/documentExport';
 import { parseLegalisasiMeta } from '../lib/letterLogic';
 
 interface ProofModalProps {
@@ -19,51 +25,6 @@ interface ProofModalProps {
 }
 
 const ALLOWED_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
-
-function compressImageToDataUrl(file: File): Promise<{ dataUrl: string; mime: string }> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onerror = () => reject(new Error('Gagal membaca file gambar.'));
-    reader.onload = () => {
-      const rawUrl = String(reader.result || '');
-      const normalizedMime = file.type === 'image/jpg' ? 'image/jpeg' : file.type;
-      if (rawUrl.length <= MAX_DATA_URL_CHARS && /^data:image\/(jpeg|jpg|png|webp);base64,/.test(rawUrl)) {
-        resolve({ dataUrl: rawUrl, mime: normalizedMime });
-        return;
-      }
-      const img = new Image();
-      img.onerror = () => reject(new Error('Format gambar tidak dapat diproses.'));
-      img.onload = () => {
-        const maxSide = 1280;
-        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
-        const width = Math.max(1, Math.round(img.width * scale));
-        const height = Math.max(1, Math.round(img.height * scale));
-        const canvas = document.createElement('canvas');
-        canvas.width = width;
-        canvas.height = height;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) {
-          reject(new Error('Browser tidak mendukung pemrosesan gambar.'));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, width, height);
-        let quality = 0.82;
-        let out = canvas.toDataURL('image/jpeg', quality);
-        while (out.length > MAX_DATA_URL_CHARS && quality > 0.45) {
-          quality -= 0.12;
-          out = canvas.toDataURL('image/jpeg', quality);
-        }
-        if (out.length > MAX_DATA_URL_CHARS) {
-          reject(new Error('Ukuran gambar masih terlalu besar setelah dikompresi. Gunakan foto yang lebih kecil.'));
-          return;
-        }
-        resolve({ dataUrl: out, mime: 'image/jpeg' });
-      };
-      img.src = rawUrl;
-    };
-    reader.readAsDataURL(file);
-  });
-}
 
 export function LegalisasiProofModal({ request, onClose, onSave, onToast }: ProofModalProps) {
   const [nomorResi, setNomorResi] = useState('');
@@ -102,9 +63,17 @@ export function LegalisasiProofModal({ request, onClose, onSave, onToast }: Proo
       e.target.value = '';
       return;
     }
+    if (selected.size > MAX_UPLOAD_BYTES) {
+      onToast('Ukuran foto bukti pengiriman maksimal 1 MB.', 'error');
+      e.target.value = '';
+      return;
+    }
     setProcessing(true);
     try {
-      const { dataUrl, mime } = await compressImageToDataUrl(selected);
+      const { dataUrl, mime } = await compressImageFileToDataUrl(selected, {
+        maxSide: 1280,
+        maxChars: DATA_URL_CHUNK_SIZE,
+      });
       setPreviewData(dataUrl);
       setFileName(selected.name);
       setFileType(mime);
@@ -219,7 +188,7 @@ export function LegalisasiProofModal({ request, onClose, onSave, onToast }: Proo
                     Klik untuk memilih foto bukti pengiriman
                   </span>
                   <span className="text-[11px] text-slate-500 text-center mt-0.5">
-                    Format JPG, PNG, atau WEBP. Foto besar akan dikompresi otomatis.
+                    Format JPG, PNG, atau WEBP · Maksimal 1 MB (otomatis dikompresi).
                   </span>
                 </>
               )}

@@ -119,6 +119,7 @@ export interface IncomingLetter {
   fileName: string;
   fileType: string;
   fileData: string;
+  fileDataChunks?: number;
   tujuan: string;
   status: string;
   keputusanStatus: KeputusanStatus;
@@ -201,6 +202,7 @@ export interface LetterShareFile {
   fileName: string;
   fileType: string;
   fileData: string;
+  fileDataChunks?: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -239,6 +241,7 @@ export interface LetterRequest {
   buktiName: string;
   buktiType: string;
   buktiData: string;
+  buktiDataChunks?: number;
   jumlahRangkap?: string;
   mekanismePengambilan?: string;
   buktiKirimName?: string;
@@ -248,6 +251,7 @@ export interface LetterRequest {
   hasilSuratName?: string;
   hasilSuratType?: string;
   hasilSuratData?: string;
+  hasilSuratDataChunks?: number;
   tanggalPengajuan: string;
   tanggalCetak: string;
   timestamp: number;
@@ -326,6 +330,7 @@ export interface TrackingRecord {
   hasilSuratName?: string;
   hasilSuratType?: string;
   hasilSuratData?: string;
+  hasilSuratDataChunks?: number;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -349,9 +354,13 @@ export interface AuthSession {
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'deeraa384@gmail.com';
 export const NARAHUBUNG_WA = '085111032276';
 
-// Safe client upload limit so base64 data URL stays under 750,000 chars and Firestore 1 MiB document cap
-export const MAX_UPLOAD_BYTES = 500 * 1024;
+// Client upload limit: 1 MB raw binary. Data URLs > DATA_URL_CHUNK_SIZE split safely into 1 overflow Firestore chunk doc.
+export const MAX_UPLOAD_BYTES = 1024 * 1024;
 export const MAX_DATA_URL_CHARS = 750000;
+export const DATA_URL_CHUNK_SIZE = 700000;
+export const MAX_TOTAL_DATA_URL_CHARS = 1450000;
+export const UPLOAD_FORMAT_GUIDE =
+  'Agar tidak gagal unggah, gunakan PDF hasil simpan atau scan (bukan foto kamera langsung).';
 
 export const FIELD_LIMITS = {
   id: 128,

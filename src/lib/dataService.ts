@@ -11,6 +11,7 @@ import {
   serverTimestamp,
   setDoc,
   updateDoc,
+  writeBatch,
 } from 'firebase/firestore';
 import {
   CustomTemplate,
@@ -51,13 +52,83 @@ import {
   isLegalisasiJenis,
   isMutasiMasuk,
   maskApplicantName,
+  mergeDataUrlChunks,
   normalizeCutiConfig,
   normalizeTrackingCode,
   normalizeTtdConfig,
   parseLegalisasiMeta,
   PublicServiceCode,
+  splitDataUrlForFirestore,
   truncate,
 } from './letterLogic';
+
+// ==================== DATA URL CHUNK HELPERS (1 MB SUPPORT) ====================
+const chunkTailCache = new Map<string, string>();
+
+function getUpdatedMs(val: unknown): string {
+  if (!val) return '0';
+  if (typeof val === 'object' && val !== null && 'toMillis' in val && typeof (val as { toMillis?: unknown }).toMillis === 'function') {
+    return String((val as { toMillis: () => number }).toMillis());
+  }
+  return String(val);
+}
+
+async function readChunkTail(parentPath: string, chunkId: string, updatedHint?: unknown): Promise<string> {
+  const cacheKey = `${parentPath}/fileChunks/${chunkId}:${getUpdatedMs(updatedHint)}`;
+  const cached = chunkTailCache.get(cacheKey);
+  if (cached !== undefined) return cached;
+  try {
+    const snap = await getDoc(doc(db, parentPath, 'fileChunks', chunkId));
+    if (!snap.exists()) return '';
+    const data = String((snap.data() as { data?: unknown })?.data || '');
+    if (data) {
+      if (chunkTailCache.size > 80) {
+        chunkTailCache.clear();
+      }
+      chunkTailCache.set(cacheKey, data);
+    }
+    return data;
+  } catch {
+    return '';
+  }
+}
+
+async function safeDeleteChunk(parentPath: string, chunkId: string): Promise<void> {
+  try {
+    await deleteDoc(doc(db, parentPath, 'fileChunks', chunkId));
+  } catch {
+    // Non-fatal if chunk doc does not exist
+  }
+}
+
+async function upsertOrDeleteChunk(
+  parentPath: string,
+  parentId: string,
+  chunkId: string,
+  tail: string,
+  chunks: 0 | 1
+): Promise<void> {
+  const chunkRef = doc(db, parentPath, 'fileChunks', chunkId);
+  if (chunks === 1 && tail) {
+    const existingChunk = await getDoc(chunkRef);
+    if (existingChunk.exists()) {
+      await updateDoc(chunkRef, {
+        data: tail,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(chunkRef, {
+        id: chunkId,
+        parentId: truncate(parentId, FIELD_LIMITS.id),
+        data: tail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } else {
+    await safeDeleteChunk(parentPath, chunkId);
+  }
+}
 
 // ==================== STAFF RBAC ====================
 function isTransientOfflineError(error: unknown): boolean {
@@ -269,6 +340,7 @@ export async function createIncomingLetter(
     options?.serviceCode || (isMutasi ? 'MTS' : 'MSK');
   const dateKey = getRegDateKey(options?.date || new Date(letter.timestamp));
   const counterId = getDailyCounterDocId(serviceCode, dateKey);
+  const fileSplit = splitDataUrlForFirestore(letter.fileData);
   const basePayload: Record<string, unknown> = {
     id: truncate(letter.id, FIELD_LIMITS.id),
     noSuratAsli: truncate(letter.noSuratAsli, FIELD_LIMITS.noSuratAsli),
@@ -279,7 +351,8 @@ export async function createIncomingLetter(
     perihal: truncate(letter.perihal, FIELD_LIMITS.perihal),
     fileName: truncate(letter.fileName, FIELD_LIMITS.fileName),
     fileType: truncate(letter.fileType, FIELD_LIMITS.fileType),
-    fileData: letter.fileData,
+    fileData: fileSplit.head,
+    ...(fileSplit.chunks === 1 ? { fileDataChunks: 1 } : {}),
     tujuan: 'Admin TU',
     status: 'Menunggu Verifikasi',
     keputusanStatus: 'NONE',
@@ -345,6 +418,16 @@ export async function createIncomingLetter(
         ...basePayload,
         noSurat: truncate(generatedCode, FIELD_LIMITS.noSurat),
       });
+      if (fileSplit.chunks === 1 && fileSplit.tail) {
+        const chunkRef = doc(db, 'letters', letter.id, 'fileChunks', 'file_1');
+        tx.set(chunkRef, {
+          id: 'file_1',
+          parentId: truncate(letter.id, FIELD_LIMITS.id),
+          data: fileSplit.tail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
       return generatedCode;
     });
 
@@ -374,13 +457,28 @@ export function subscribeIncomingLetters(
 ) {
   const path = 'letters';
   const q = query(collection(db, path), limit(200));
+  let seq = 0;
   return onSnapshot(
     q,
     (snap) => {
+      const currentSeq = ++seq;
       const list = snap.docs
         .map((d) => ({ ...(d.data() as IncomingLetter), id: d.id }))
         .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      onData(list);
+      const hasChunked = list.some((item) => item.fileDataChunks === 1);
+      if (!hasChunked) {
+        onData(list);
+        return;
+      }
+      Promise.all(
+        list.map(async (item) => {
+          if (item.fileDataChunks !== 1) return item;
+          const tail = await readChunkTail(`letters/${item.id}`, 'file_1', item.updatedAt);
+          return tail ? { ...item, fileData: mergeDataUrlChunks(item.fileData, tail) } : item;
+        })
+      ).then((resolved) => {
+        if (currentSeq === seq) onData(resolved);
+      });
     },
     (error) => {
       onError(error);
@@ -576,6 +674,7 @@ export async function saveLembarDisposisi(
 export async function deleteIncomingLetter(id: string): Promise<void> {
   const path = `letters/${id}`;
   try {
+    await safeDeleteChunk(path, 'file_1');
     await deleteDoc(doc(db, 'letters', id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -595,6 +694,7 @@ export async function createLetterRequest(
   const counterId = getDailyCounterDocId(serviceCode, dateKey);
   const legMeta = isLegalisasi ? parseLegalisasiMeta(req) : null;
   const initialReqStatus: RequestStatus = isLegalisasi ? 'Menunggu Verifikasi' : 'Menunggu Diproses';
+  const buktiSplit = splitDataUrlForFirestore(req.buktiData);
   const basePayload: Record<string, unknown> = {
     id: truncate(req.id, FIELD_LIMITS.id),
     noUrut: truncate(req.noUrut, FIELD_LIMITS.noUrut),
@@ -627,7 +727,8 @@ export async function createLetterRequest(
     kontak: truncate(req.kontak, FIELD_LIMITS.kontak),
     buktiName: truncate(req.buktiName, FIELD_LIMITS.fileName),
     buktiType: truncate(req.buktiType, FIELD_LIMITS.fileType),
-    buktiData: req.buktiData,
+    buktiData: buktiSplit.head,
+    ...(buktiSplit.chunks === 1 ? { buktiDataChunks: 1 } : {}),
     tanggalPengajuan: truncate(req.tanggalPengajuan, FIELD_LIMITS.tanggal),
     tanggalCetak: truncate(req.tanggalCetak, FIELD_LIMITS.tanggal),
     timestamp: req.timestamp,
@@ -666,6 +767,16 @@ export async function createLetterRequest(
         ...basePayload,
         kodeReg: truncate(generatedCode, FIELD_LIMITS.kodeReg),
       });
+      if (buktiSplit.chunks === 1 && buktiSplit.tail) {
+        const chunkRef = doc(db, 'requests', req.id, 'fileChunks', 'bukti_1');
+        tx.set(chunkRef, {
+          id: 'bukti_1',
+          parentId: truncate(req.id, FIELD_LIMITS.id),
+          data: buktiSplit.tail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
       return generatedCode;
     });
 
@@ -698,13 +809,39 @@ export function subscribeLetterRequests(
 ) {
   const path = 'requests';
   const q = query(collection(db, path), limit(200));
+  let seq = 0;
   return onSnapshot(
     q,
     (snap) => {
+      const currentSeq = ++seq;
       const list = snap.docs
         .map((d) => ({ ...(d.data() as LetterRequest), id: d.id }))
         .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
-      onData(list);
+      const hasChunked = list.some(
+        (item) => item.buktiDataChunks === 1 || item.hasilSuratDataChunks === 1
+      );
+      if (!hasChunked) {
+        onData(list);
+        return;
+      }
+      Promise.all(
+        list.map(async (item) => {
+          let next = item;
+          if (item.buktiDataChunks === 1) {
+            const tail = await readChunkTail(`requests/${item.id}`, 'bukti_1', item.updatedAt);
+            if (tail) next = { ...next, buktiData: mergeDataUrlChunks(next.buktiData, tail) };
+          }
+          if (item.hasilSuratDataChunks === 1 && next.hasilSuratData) {
+            const tail = await readChunkTail(`requests/${item.id}`, 'hasil_1', item.updatedAt);
+            if (tail) {
+              next = { ...next, hasilSuratData: mergeDataUrlChunks(next.hasilSuratData, tail) };
+            }
+          }
+          return next;
+        })
+      ).then((resolved) => {
+        if (currentSeq === seq) onData(resolved);
+      });
     },
     (error) => {
       onError(error);
@@ -750,6 +887,7 @@ export async function updateLetterRequestStatus(
     status,
     updatedAt: serverTimestamp(),
   };
+  let hasilSplit: { head: string; tail: string; chunks: 0 | 1 } | null = null;
   if (proof) {
     if (proof.buktiKirimData !== undefined) {
       payload.buktiKirimData = proof.buktiKirimData;
@@ -760,13 +898,38 @@ export async function updateLetterRequestStatus(
       payload.nomorResi = truncate(proof.nomorResi, FIELD_LIMITS.nomorResi);
     }
     if (proof.hasilSuratData !== undefined) {
-      payload.hasilSuratData = proof.hasilSuratData;
+      hasilSplit = splitDataUrlForFirestore(proof.hasilSuratData);
+      payload.hasilSuratData = hasilSplit.head;
+      payload.hasilSuratDataChunks = hasilSplit.chunks;
       payload.hasilSuratName = truncate(proof.hasilSuratName || '', FIELD_LIMITS.fileName);
       payload.hasilSuratType = truncate(proof.hasilSuratType || '', FIELD_LIMITS.fileType);
     }
   }
   try {
-    await updateDoc(doc(db, 'requests', id), payload);
+    if (hasilSplit && hasilSplit.chunks === 1 && hasilSplit.tail) {
+      const batch = writeBatch(db);
+      const reqRef = doc(db, 'requests', id);
+      const chunkRef = doc(db, path, 'fileChunks', 'hasil_1');
+      const existingChunk = await getDoc(chunkRef);
+      batch.update(reqRef, payload);
+      if (existingChunk.exists()) {
+        batch.update(chunkRef, { data: hasilSplit.tail, updatedAt: serverTimestamp() });
+      } else {
+        batch.set(chunkRef, {
+          id: 'hasil_1',
+          parentId: truncate(id, FIELD_LIMITS.id),
+          data: hasilSplit.tail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } else {
+      await updateDoc(doc(db, 'requests', id), payload);
+      if (hasilSplit && hasilSplit.chunks === 0) {
+        await safeDeleteChunk(path, 'hasil_1');
+      }
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -781,13 +944,37 @@ export async function updateLetterRequestHasilSurat(
   }
 ): Promise<void> {
   const path = `requests/${id}`;
+  const split = splitDataUrlForFirestore(file.hasilSuratData);
+  const payload = {
+    hasilSuratName: truncate(file.hasilSuratName, FIELD_LIMITS.fileName),
+    hasilSuratType: truncate(file.hasilSuratType, FIELD_LIMITS.fileType),
+    hasilSuratData: split.head,
+    hasilSuratDataChunks: split.chunks,
+    updatedAt: serverTimestamp(),
+  };
   try {
-    await updateDoc(doc(db, 'requests', id), {
-      hasilSuratName: truncate(file.hasilSuratName, FIELD_LIMITS.fileName),
-      hasilSuratType: truncate(file.hasilSuratType, FIELD_LIMITS.fileType),
-      hasilSuratData: file.hasilSuratData,
-      updatedAt: serverTimestamp(),
-    });
+    if (split.chunks === 1 && split.tail) {
+      const batch = writeBatch(db);
+      const reqRef = doc(db, 'requests', id);
+      const chunkRef = doc(db, path, 'fileChunks', 'hasil_1');
+      const existingChunk = await getDoc(chunkRef);
+      batch.update(reqRef, payload);
+      if (existingChunk.exists()) {
+        batch.update(chunkRef, { data: split.tail, updatedAt: serverTimestamp() });
+      } else {
+        batch.set(chunkRef, {
+          id: 'hasil_1',
+          parentId: truncate(id, FIELD_LIMITS.id),
+          data: split.tail,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      }
+      await batch.commit();
+    } else {
+      await updateDoc(doc(db, 'requests', id), payload);
+      await safeDeleteChunk(path, 'hasil_1');
+    }
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
@@ -796,6 +983,8 @@ export async function updateLetterRequestHasilSurat(
 export async function deleteLetterRequest(id: string): Promise<void> {
   const path = `requests/${id}`;
   try {
+    await safeDeleteChunk(path, 'bukti_1');
+    await safeDeleteChunk(path, 'hasil_1');
     await deleteDoc(doc(db, 'requests', id));
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, path);
@@ -1037,9 +1226,22 @@ export async function lookupTrackingByWaLast4(rawWaLast4: string): Promise<Track
   try {
     const q = query(collection(db, 'tracking_by_wa', last4, 'items'), limit(20));
     const snap = await getDocs(q);
-    return snap.docs
+    const items = snap.docs
       .map((d) => ({ ...(d.data() as TrackingRecord), id: d.id }))
       .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0));
+    return await Promise.all(
+      items.map(async (item) => {
+        if (item.hasilSuratDataChunks !== 1 || !item.hasilSuratData) return item;
+        const tail = await readChunkTail(
+          `tracking_by_wa/${last4}/items/${item.id}`,
+          'hasil_1',
+          item.updatedAt
+        );
+        return tail
+          ? { ...item, hasilSuratData: mergeDataUrlChunks(item.hasilSuratData, tail) }
+          : item;
+      })
+    );
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -1106,8 +1308,11 @@ export async function syncTrackingStatus(params: {
   if (params.nomorResi !== undefined) {
     extraAdminFields.nomorResi = truncate(params.nomorResi, FIELD_LIMITS.nomorResi);
   }
+  let hasilSplit: { head: string; tail: string; chunks: 0 | 1 } | null = null;
   if (params.hasilSuratData !== undefined) {
-    extraAdminFields.hasilSuratData = params.hasilSuratData;
+    hasilSplit = splitDataUrlForFirestore(params.hasilSuratData);
+    extraAdminFields.hasilSuratData = hasilSplit.head;
+    extraAdminFields.hasilSuratDataChunks = hasilSplit.chunks;
     extraAdminFields.hasilSuratName = truncate(params.hasilSuratName || '', FIELD_LIMITS.fileName);
     extraAdminFields.hasilSuratType = truncate(params.hasilSuratType || '', FIELD_LIMITS.fileType);
   }
@@ -1143,6 +1348,15 @@ export async function syncTrackingStatus(params: {
         ...extraAdminFields,
         updatedAt: serverTimestamp(),
       });
+      if (hasilSplit) {
+        await upsertOrDeleteChunk(
+          `tracking_by_wa/${last4}/items/${code}`,
+          code,
+          'hasil_1',
+          hasilSplit.tail,
+          hasilSplit.chunks
+        );
+      }
     } else {
       const seedStatus =
         params.kategori === 'MASUK' || params.kategori === 'LEGALISIR'
@@ -1223,6 +1437,15 @@ export async function syncTrackingStatus(params: {
           ...extraAdminFields,
           updatedAt: serverTimestamp(),
         });
+        if (hasilSplit) {
+          await upsertOrDeleteChunk(
+            `tracking_by_wa/${last4}/items/${code}`,
+            code,
+            'hasil_1',
+            hasilSplit.tail,
+            hasilSplit.chunks
+          );
+        }
       }
     }
   } catch {
@@ -1238,6 +1461,7 @@ export async function deleteTrackingByCodeAndWa(
   const last4 = getWaLast4(waPhone);
   if (!code || !last4) return;
   try {
+    await safeDeleteChunk(`tracking_by_wa/${last4}/items/${code}`, 'hasil_1');
     await deleteDoc(doc(db, 'tracking_by_wa', last4, 'items', code));
   } catch {
     // Non-fatal cleanup
@@ -1316,12 +1540,14 @@ export async function publishLetterShareAndForward(
 
     const fileRef = doc(db, 'letterShareFiles', token);
     const existingFile = await getDoc(fileRef);
+    const shareSplit = splitDataUrlForFirestore(letter.fileData || '');
     const filePayload = {
       token,
       letterId: truncate(letter.id, FIELD_LIMITS.id),
       fileName: truncate(letter.fileName, FIELD_LIMITS.fileName),
       fileType: truncate(letter.fileType, FIELD_LIMITS.fileType),
-      fileData: letter.fileData || '',
+      fileData: shareSplit.head,
+      fileDataChunks: shareSplit.chunks,
     };
     if (existingFile.exists()) {
       await updateDoc(fileRef, {
@@ -1335,6 +1561,13 @@ export async function publishLetterShareAndForward(
         updatedAt: serverTimestamp(),
       });
     }
+    await upsertOrDeleteChunk(
+      `letterShareFiles/${token}`,
+      token,
+      'file_1',
+      shareSplit.tail,
+      shareSplit.chunks
+    );
 
     const isAlreadyDone = letter.status === 'Selesai';
     const actionLabel = params.isLeaderDirect
@@ -1436,7 +1669,14 @@ export async function fetchLetterShareFileByToken(token: string): Promise<Letter
   try {
     const snap = await getDoc(doc(db, 'letterShareFiles', clean));
     if (!snap.exists()) return null;
-    return snap.data() as LetterShareFile;
+    const data = snap.data() as LetterShareFile;
+    if (data.fileDataChunks === 1 && data.fileData) {
+      const tail = await readChunkTail(path, 'file_1', data.updatedAt);
+      if (tail) {
+        return { ...data, fileData: mergeDataUrlChunks(data.fileData, tail) };
+      }
+    }
+    return data;
   } catch (error) {
     handleFirestoreError(error, OperationType.GET, path);
   }

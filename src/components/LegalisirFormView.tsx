@@ -5,9 +5,10 @@ import {
   LEGALISASI_AKREDITASI_LABEL,
   LEGALISASI_MEKANISME_OPTIONS,
   MAX_UPLOAD_BYTES,
+  UPLOAD_FORMAT_GUIDE,
 } from '../types';
 import { createLetterRequest } from '../lib/dataService';
-import { readFileAsDataURL } from '../lib/documentExport';
+import { prepareUploadFileData } from '../lib/documentExport';
 import {
   composeTtl,
   getKodeBulanTahunSekarang,
@@ -79,8 +80,8 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
     }
     if (selected.size > MAX_UPLOAD_BYTES) {
       setFile(null);
-      setFileError('Ukuran file melebihi batas maksimal 500 KB.');
-      onToast(`Ukuran file scan ${docLabel.toLowerCase()} melebihi batas maksimal 500 KB!`, 'error');
+      setFileError('Ukuran file melebihi batas maksimal 1 MB.');
+      onToast(`Ukuran file scan ${docLabel.toLowerCase()} melebihi batas maksimal 1 MB! ${UPLOAD_FORMAT_GUIDE}`, 'error');
       e.target.value = '';
       return;
     }
@@ -161,7 +162,8 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
 
     setSubmitting(true);
     try {
-      const buktiData = file ? await readFileAsDataURL(file) : '';
+      const prepared = file ? await prepareUploadFileData(file) : null;
+      const buktiData = prepared ? prepared.fileData : '';
       const now = new Date();
       const tglNow = getTanggalHariIniIndo(now);
       const id = `LG-${now.getTime()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
@@ -213,8 +215,8 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
           alamat: isDelivery ? pengirimanClean : domisiliClean,
           keperluan: keperluanText,
           kontak: kontak.trim(),
-          buktiName: file ? file.name : '',
-          buktiType: file ? file.type || 'application/octet-stream' : '',
+          buktiName: prepared ? prepared.fileName : '',
+          buktiType: prepared ? prepared.fileType : '',
           buktiData,
           jumlahRangkap,
           mekanismePengambilan,
@@ -244,7 +246,11 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
       );
     } catch (err) {
       console.error(err);
-      onToast('Gagal mengirim permohonan legalisasi. Pastikan file valid dan koneksi stabil.', 'error');
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Gagal mengirim permohonan legalisasi. Pastikan file valid dan koneksi stabil.';
+      onToast(msg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -645,8 +651,11 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
                     </span>
                     <span className="text-[11px] text-amber-900/80 text-center mt-1">
                       {isAkreditasi
-                        ? 'Unggah jika Anda memiliki salinan sertifikat akreditasi madrasah yang ingin dilegalisasi. (Maks. 500 KB)'
-                        : `Pastikan scan ${docLabel.toLowerCase()} asli/terlegalisir terlihat jelas dan tidak terpotong. (Maks. 500 KB)`}
+                        ? 'Unggah jika Anda memiliki salinan sertifikat akreditasi madrasah yang ingin dilegalisasi. (Maks. 1 MB)'
+                        : `Pastikan scan ${docLabel.toLowerCase()} asli/terlegalisir terlihat jelas dan tidak terpotong. (Maks. 1 MB)`}
+                    </span>
+                    <span className="text-[11px] text-amber-900 font-medium text-center mt-1 max-w-md leading-snug">
+                      {UPLOAD_FORMAT_GUIDE}
                     </span>
                     <input
                       ref={fileInputRef}
