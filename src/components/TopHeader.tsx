@@ -400,7 +400,7 @@ export function TopHeader({
                   </span>
                   <span className="hidden sm:inline text-white/25" aria-hidden="true">|</span>
                   <span className="tabular-nums whitespace-nowrap">
-                    <span className="text-emerald-200/85">Senin–Sabtu</span>{' '}
+                    <span className="text-emerald-200/85">Senin–Kamis</span>{' '}
                     <strong className="font-semibold text-white">07.30–15.30 WITA</strong>
                   </span>
                   <span className="text-white/25" aria-hidden="true">·</span>
