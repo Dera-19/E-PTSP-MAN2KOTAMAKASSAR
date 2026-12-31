@@ -6,6 +6,7 @@ import {
   buildBalasanKegiatanContentData,
   buildBerkelakuanBaikContentData,
   buildGuruWaMessage,
+  buildIzinKeluarContentData,
   buildKesalahanIjazahContentData,
   buildLetterBodyContent,
   buildLombaShareUrl,
@@ -29,9 +30,11 @@ import {
   encodeCutiMeta,
   encodeCustomFieldsMeta,
   encodeDumasMeta,
+  encodeIzinKeluarMeta,
   encodeKesalahanIjazahMeta,
   encodeMutasiMeta,
   encodeSuratTugasMeta,
+  formatSlashDateIndo,
   formatAdminForwardMessage,
   formatCompactIncomingNoReg,
   formatCompactTrackingTime,
@@ -77,6 +80,7 @@ import {
   isCutiJenis,
   isDownloadableKeluarJenis,
   isDumasJenis,
+  isIzinKeluarJenis,
   isKepalaMadrasahRole,
   isKurirPengambilan,
   isLegalisasiJenis,
@@ -99,6 +103,7 @@ import {
   parseCutiMeta,
   parseCustomFieldsMeta,
   parseDumasMeta,
+  parseIzinKeluarMeta,
   parseMutasiMeta,
   parsePPLStudentsList,
   parseRekomendasiStudentsList,
@@ -2048,3 +2053,84 @@ test('Super Admin and Admin Terbatas RBAC helpers enforce permission scoping and
   assert.equal(getStaffRoleLabel('penerima'), 'Penerima');
 });
 
+test('Izin Keluar Meninggalkan Kelas/Madrasah helpers format exact letter fields and admin tab RBAC', () => {
+  assert.equal(isIzinKeluarJenis('Surat Izin Keluar Madrasah Murid'), true);
+  assert.equal(isIzinKeluarJenis('Surat Izin Keluar Madrasah Siswa'), true);
+  assert.equal(isIzinKeluarJenis('Surat Keterangan Aktif Murid'), false);
+
+  assert.equal(formatSlashDateIndo('2025-07-21'), '21/07/2025');
+  assert.equal(formatSlashDateIndo('21/07/2025'), '21/07/2025');
+
+  const encoded = encodeIzinKeluarMeta({
+    transport: 'Mobil',
+    atasPermintaan: 'Orang Tua',
+    tanggalSurat: '2025-07-21',
+    waliKelas: 'Dewi Rahmah',
+    guruMapel: 'Muhammad Iqbal',
+    mataPelajaran: 'Bhs Arab',
+  });
+  const parsed = parseIzinKeluarMeta({ siswaRekomendasi: encoded });
+  assert.equal(parsed.transport, 'Mobil');
+  assert.equal(parsed.atasPermintaan, 'Orang Tua');
+  assert.equal(parsed.tanggalSurat, '21/07/2025');
+  assert.equal(parsed.waliKelas, 'Dewi Rahmah');
+  assert.equal(parsed.guruMapel, 'Muhammad Iqbal');
+  assert.equal(parsed.mataPelajaran, 'Bhs Arab');
+
+  const req = {
+    id: 'RQ-IZIN-1',
+    jenis: 'Surat Izin Keluar Madrasah Murid',
+    nama: 'Muh. Al-Fadil Muhaimin',
+    identitas: '',
+    kelas: 'X.D Informatika',
+    keperluan: 'Keperluan Keluarga',
+    jamKeluar: '13.00',
+    izinHariTanggal: '21/07/2025',
+    siswaRekomendasi: encoded,
+  } as LetterRequest;
+  const content = buildIzinKeluarContentData(req);
+  assert.equal(content.judul, 'SURAT KETERANGAN IZIN MENINGGALKAN KELAS/MADRASAH');
+  assert.equal(content.subheading, 'Bahwa siswa');
+  assert.equal(content.penutup, 'Benar telah diizinkan pulang/ keluar.');
+  assert.equal(content.tanggalSurat, '21/07/2025');
+  assert.equal(content.rows.length, 7);
+  assert.deepEqual(content.rows[0], ['Nama', 'Muh. Al-Fadil Muhaimin']);
+  assert.deepEqual(content.rows[1], ['NIS', '']);
+  assert.deepEqual(content.rows[2], ['Kelas/ Jurusan', 'X.D Informatika']);
+  assert.deepEqual(content.rows[3], ['Keperluan', 'Keperluan Keluarga']);
+  assert.deepEqual(content.rows[4], ['Transport', 'Mobil']);
+  assert.deepEqual(content.rows[5], ['Jam Keluar', '13.00']);
+  assert.deepEqual(content.rows[6], ['Atas Permintaan', 'Orang Tua']);
+  assert.equal(content.waliKelas, 'Dewi Rahmah');
+  assert.equal(content.guruMapel, 'Muhammad Iqbal');
+  assert.equal(content.mataPelajaran, 'Bhs Arab');
+  assert.equal(content.pemintaIzin, 'Muh. Al-Fadil Muhaimin');
+
+  const body = buildLetterBodyContent(req, []);
+  assert.equal(body.judul, 'SURAT KETERANGAN IZIN MENINGGALKAN KELAS/MADRASAH');
+
+  const superAdmin = {
+    uid: 'u1',
+    email: 'super@man2.sch.id',
+    emailVerified: true,
+    displayName: 'Super Admin',
+    photoURL: null,
+    role: 'admin' as const,
+    staffName: 'Super Admin',
+  };
+  const limitedPrintOnly = {
+    ...superAdmin,
+    email: 'terbatas@man2.sch.id',
+    role: 'admin_terbatas' as const,
+    permissions: ['buat_cetak_surat' as const],
+  };
+  const limitedDisposeOnly = {
+    ...superAdmin,
+    email: 'disposisi@man2.sch.id',
+    role: 'admin_terbatas' as const,
+    permissions: ['disposisi_surat' as const],
+  };
+  assert.equal(canAccessAdminTab(superAdmin, 'izin-keluar-admin'), true);
+  assert.equal(canAccessAdminTab(limitedPrintOnly, 'izin-keluar-admin'), true);
+  assert.equal(canAccessAdminTab(limitedDisposeOnly, 'izin-keluar-admin'), false);
+});

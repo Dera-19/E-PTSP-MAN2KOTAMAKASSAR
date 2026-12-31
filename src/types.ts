@@ -22,6 +22,7 @@ export type AppTab =
   | 'admin'
   | 'req-admin'
   | 'balasan-admin'
+  | 'izin-keluar-admin'
   | 'cuti-admin'
   | 'dumas-admin'
   | 'pmbm-admin'
@@ -756,6 +757,32 @@ export interface KesalahanIjazahMeta {
 
 export const SURAT_TUGAS_JENIS_LABEL = 'Surat Tugas Guru/Pegawai';
 export const SURAT_TUGAS_TANPA_DASAR_JENIS_LABEL = 'Surat Tugas Guru/Pegawai (Tanpa Dasar Surat)';
+
+export const IZIN_KELUAR_TRANSPORT_OPTIONS = [
+  'Mobil',
+  'Motor',
+  'Ojek Online',
+  'Dijemput Orang Tua',
+  'Jalan Kaki',
+  'Lainnya',
+] as const;
+
+export const IZIN_KELUAR_ATAS_PERMINTAAN_OPTIONS = [
+  'Orang Tua',
+  'Wali',
+  'Murid Sendiri',
+  'Wali Kelas / Guru BK',
+  'Lainnya',
+] as const;
+
+export interface IzinKeluarMeta {
+  transport: string;
+  atasPermintaan: string;
+  tanggalSurat: string;
+  waliKelas?: string;
+  guruMapel?: string;
+  mataPelajaran?: string;
+}
 
 export interface SuratTugasPegawaiRow {
   nama: string;

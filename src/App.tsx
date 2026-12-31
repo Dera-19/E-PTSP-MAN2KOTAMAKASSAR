@@ -103,6 +103,7 @@ import {
   isDispositionAuthorized,
   isDownloadableKeluarJenis,
   isDumasJenis,
+  isIzinKeluarJenis,
   isLegalisasiJenis,
   isLetterReadyForPejabatDisposition,
   isLetterWaitingAdminForward,
@@ -139,6 +140,7 @@ import { AdminInboxView } from './components/AdminInboxView';
 import { AdminRequestsView } from './components/AdminRequestsView';
 import { AdminCutiView } from './components/AdminCutiView';
 import { AdminDumasView } from './components/AdminDumasView';
+import { AdminIzinKeluarView } from './components/AdminIzinKeluarView';
 import { AdminPmbmView } from './components/AdminPmbmView';
 import { AdminStaffView } from './components/AdminStaffView';
 import { AdminTemplatesView } from './components/AdminTemplatesView';
@@ -373,6 +375,7 @@ function EptspApp() {
   const canReadRequests =
     isAdmin &&
     (canAccessAdminTab(session, 'req-admin') ||
+      canAccessAdminTab(session, 'izin-keluar-admin') ||
       canAccessAdminTab(session, 'cuti-admin') ||
       canAccessAdminTab(session, 'dumas-admin'));
   const canManagePmbm = canAccessAdminTab(session, 'pmbm-admin');
@@ -415,6 +418,7 @@ function EptspApp() {
       'admin',
       'req-admin',
       'balasan-admin',
+      'izin-keluar-admin',
       'cuti-admin',
       'dumas-admin',
       'pmbm-admin',
@@ -718,6 +722,7 @@ function EptspApp() {
         'admin',
         'req-admin',
         'balasan-admin',
+        'izin-keluar-admin',
         'cuti-admin',
         'dumas-admin',
         'pmbm-admin',
@@ -921,7 +926,14 @@ function EptspApp() {
       return c !== 'SELESAI' && c !== 'DITOLAK' && l.status !== STATUS_DITERUSKAN_LANGSUNG_WA;
     }).length;
     const reqPending = requests.filter(
-      (r) => !isCutiJenis(r.jenis) && !isDumasJenis(r.jenis) && !isRequestEffectivelyDone(r)
+      (r) =>
+        !isCutiJenis(r.jenis) &&
+        !isDumasJenis(r.jenis) &&
+        !isIzinKeluarJenis(r.jenis) &&
+        !isRequestEffectivelyDone(r)
+    ).length;
+    const izinKeluarPending = requests.filter(
+      (r) => isIzinKeluarJenis(r.jenis) && !isRequestDone(r.status)
     ).length;
     const cutiPending = requests.filter(
       (r) => isCutiJenis(r.jenis) && !isRequestDone(r.status)
@@ -941,10 +953,19 @@ function EptspApp() {
     const notificationTotal = isAdmin
       ? (canAccessAdminTab(session, 'admin') ? incomingPending : 0) +
         (canAccessAdminTab(session, 'req-admin') ? reqPending : 0) +
+        (canAccessAdminTab(session, 'izin-keluar-admin') ? izinKeluarPending : 0) +
         (canAccessAdminTab(session, 'cuti-admin') ? cutiPending : 0) +
         (canAccessAdminTab(session, 'dumas-admin') ? dumasPending : 0)
       : pejabatPending;
-    return { incomingPending, reqPending, cutiPending, dumasPending, pejabatPending, notificationTotal };
+    return {
+      incomingPending,
+      reqPending,
+      izinKeluarPending,
+      cutiPending,
+      dumasPending,
+      pejabatPending,
+      notificationTotal,
+    };
   }, [mergedLetters, requests, isAdmin, isPejabat, isPenerima, session]);
 
   // Action handlers
@@ -2112,6 +2133,7 @@ function EptspApp() {
             onLogout={handleLogout}
             badgeIncoming={badges.incomingPending}
             badgeRequests={badges.reqPending}
+            badgeIzinKeluar={badges.izinKeluarPending}
             badgeCuti={badges.cutiPending}
             badgeDumas={badges.dumasPending}
             badgePejabat={badges.pejabatPending}
@@ -2129,6 +2151,7 @@ function EptspApp() {
           onLogout={handleLogout}
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
+          badgeIzinKeluar={badges.izinKeluarPending}
           badgeCuti={badges.cutiPending}
           badgePejabat={badges.pejabatPending}
           badgeNotification={badges.notificationTotal}
@@ -2362,6 +2385,21 @@ function EptspApp() {
             />
           )}
 
+          {activeTab === 'izin-keluar-admin' && isAdmin && canAccessAdminTab(session, 'izin-keluar-admin') && (
+            <AdminIzinKeluarView
+              requests={requests}
+              loading={dataLoading}
+              ttdConfig={ttdConfig}
+              customTemplates={templates}
+              onUpdateStatus={handleUpdateReqStatus}
+              onDelete={handleDeleteReq}
+              onToast={addToast}
+              canVerifyStatus={canVerifikasiStatus}
+              canCreatePrint={canBuatCetakSurat}
+              canDelete={canHapusData}
+            />
+          )}
+
           {activeTab === 'cuti-admin' && isAdmin && canAccessAdminTab(session, 'cuti-admin') && (
             <AdminCutiView
               requests={requests}
@@ -2517,6 +2555,7 @@ function EptspApp() {
           session={session}
           badgeIncoming={badges.incomingPending}
           badgeRequests={badges.reqPending}
+          badgeIzinKeluar={badges.izinKeluarPending}
           badgeCuti={badges.cutiPending}
           badgeDumas={badges.dumasPending}
           badgePejabat={badges.pejabatPending}

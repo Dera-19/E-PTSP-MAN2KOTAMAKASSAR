@@ -27,6 +27,8 @@ import {
   BUILTIN_JENIS_SURAT,
   CustomTemplate,
   FIELD_LIMITS,
+  IZIN_KELUAR_ATAS_PERMINTAAN_OPTIONS,
+  IZIN_KELUAR_TRANSPORT_OPTIONS,
   KESALAHAN_IJAZAH_FIELD_OPTIONS,
   KESALAHAN_IJAZAH_JENIS_LABEL,
   KesalahanIjazahRow,
@@ -44,12 +46,23 @@ import {
   composeTtl,
   detectTemplateFields,
   encodeCustomFieldsMeta,
+  encodeIzinKeluarMeta,
   encodeKesalahanIjazahMeta,
   encodeSuratTugasMeta,
+  formatSlashDateIndo,
   getDefaultKodeForJenis,
   getKodeBulanTahunSekarang,
   getTanggalHariIniIndo,
+  isIzinKeluarJenis,
 } from '../lib/letterLogic';
+
+function getTodayIsoLocal(): string {
+  const d = new Date();
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
 
 interface Props {
   customTemplates: CustomTemplate[];
@@ -169,6 +182,15 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
   const [izinTgl, setIzinTgl] = useState('');
   const [jamKeluar, setJamKeluar] = useState('');
   const [jamKembali, setJamKembali] = useState('');
+  const [izinTransport, setIzinTransport] = useState<string>(IZIN_KELUAR_TRANSPORT_OPTIONS[0]);
+  const [izinTransportLain, setIzinTransportLain] = useState('');
+  const [izinAtasPermintaan, setIzinAtasPermintaan] = useState<string>(IZIN_KELUAR_ATAS_PERMINTAAN_OPTIONS[0]);
+  const [izinAtasPermintaanLain, setIzinAtasPermintaanLain] = useState('');
+  const [izinTanggalSurat, setIzinTanggalSurat] = useState<string>(() => getTodayIsoLocal());
+  const [izinJamKeluarTime, setIzinJamKeluarTime] = useState('');
+  const [izinWaliKelas, setIzinWaliKelas] = useState('');
+  const [izinGuruMapel, setIzinGuruMapel] = useState('');
+  const [izinMapel, setIzinMapel] = useState('');
 
   const [alamat, setAlamat] = useState('');
   const [keperluan, setKeperluan] = useState('');
@@ -210,6 +232,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
 
   const isSuratTugasTanpaDasar = jenisRaw === SURAT_TUGAS_TANPA_DASAR_JENIS_LABEL;
   const isSuratTugas = jenisRaw === SURAT_TUGAS_JENIS_LABEL || isSuratTugasTanpaDasar;
+  const isIzinKeluar = isIzinKeluarJenis(jenisRaw);
   const isKesalahanIjazah = jenisRaw === KESALAHAN_IJAZAH_JENIS_LABEL;
   const isPplListRows = jenisRaw === 'Surat Keterangan Telah Melakukan PPL';
   const isStudentListRows =
@@ -561,14 +584,12 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         break;
       case 'Surat Izin Keluar Madrasah Murid':
       case 'Surat Izin Keluar Madrasah Siswa':
-        cfg.lblIdentitas = 'NISN / NIP';
-        cfg.reqIdentitas = true;
-        cfg.kelas = true;
-        cfg.reqKelas = true;
-        cfg.tglIzin = true;
-        cfg.jamIzin = true;
-        cfg.keperluan = true;
-        cfg.reqKeperluan = true;
+        cfg.identitas = false;
+        cfg.kelas = false;
+        cfg.tglIzin = false;
+        cfg.jamIzin = false;
+        cfg.keperluan = false;
+        cfg.bukti = false;
         break;
       case 'Surat Balasan Kegiatan':
         cfg.lblNama = 'Nama Pemohon / Ketua Rombongan';
@@ -655,6 +676,15 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
     setIzinTgl('');
     setJamKeluar('');
     setJamKembali('');
+    setIzinTransport(IZIN_KELUAR_TRANSPORT_OPTIONS[0]);
+    setIzinTransportLain('');
+    setIzinAtasPermintaan(IZIN_KELUAR_ATAS_PERMINTAAN_OPTIONS[0]);
+    setIzinAtasPermintaanLain('');
+    setIzinTanggalSurat(getTodayIsoLocal());
+    setIzinJamKeluarTime('');
+    setIzinWaliKelas('');
+    setIzinGuruMapel('');
+    setIzinMapel('');
     setAlamat('');
     setKeperluan('');
     setKontak('');
@@ -718,6 +748,40 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
       }
       if (!tugasHariTanggal.trim() || !tugasWaktu.trim() || !tugasTempat.trim()) {
         onToast('Hari/tanggal, waktu, dan tempat pelaksanaan wajib diisi.', 'warning');
+        return;
+      }
+    } else if (isIzinKeluar) {
+      const resolvedTransport =
+        izinTransport === 'Lainnya' ? izinTransportLain.trim() : izinTransport.trim();
+      const resolvedAtasPermintaan =
+        izinAtasPermintaan === 'Lainnya' ? izinAtasPermintaanLain.trim() : izinAtasPermintaan.trim();
+      const resolvedJam = (izinJamKeluarTime || jamKeluar).trim();
+      if (!nama.trim()) {
+        onToast('Nama lengkap murid wajib diisi.', 'warning');
+        return;
+      }
+      if (!kelas.trim()) {
+        onToast('Kelas / Jurusan wajib diisi.', 'warning');
+        return;
+      }
+      if (!keperluan.trim()) {
+        onToast('Keperluan izin keluar wajib diisi.', 'warning');
+        return;
+      }
+      if (!resolvedTransport) {
+        onToast('Transport wajib dipilih atau diisi.', 'warning');
+        return;
+      }
+      if (!resolvedJam) {
+        onToast('Jam keluar wajib diisi.', 'warning');
+        return;
+      }
+      if (!resolvedAtasPermintaan) {
+        onToast('Atas permintaan wajib dipilih atau diisi.', 'warning');
+        return;
+      }
+      if (!izinTanggalSurat.trim()) {
+        onToast('Tanggal izin keluar wajib diisi.', 'warning');
         return;
       }
     } else if (!nama.trim()) {
@@ -821,6 +885,13 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         }))
         .filter((r) => r.yangSalah || r.yangBenar);
 
+      const resolvedIzinTransport =
+        izinTransport === 'Lainnya' ? izinTransportLain.trim() : izinTransport.trim();
+      const resolvedIzinAtasPermintaan =
+        izinAtasPermintaan === 'Lainnya' ? izinAtasPermintaanLain.trim() : izinAtasPermintaan.trim();
+      const resolvedIzinJam = (izinJamKeluarTime || jamKeluar).trim().replace(':', '.');
+      const resolvedIzinTanggal = formatSlashDateIndo(izinTanggalSurat.trim());
+
       const kodeReg = await createLetterRequest(
         {
           id,
@@ -834,16 +905,16 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
           identitas: isSuratTugas
             ? cleanPegawai[0].nip.slice(0, FIELD_LIMITS.identitas)
             : identitas.trim() || customNisn.trim() || customNip.trim(),
-          namaOrtu: isSuratTugas ? '' : namaOrtu.trim(),
+          namaOrtu: isSuratTugas || isIzinKeluar ? '' : namaOrtu.trim(),
           kelas: isSuratTugas ? '' : kelas.trim(),
           tahunAjaran: tahunAjaran.trim() || '2025/2026',
-          ttl: isSuratTugas ? '' : composeTtl(tempatLahir, tanggalLahir),
-          instansi: isSuratTugas ? 'MAN 2 Kota Makassar' : instansi.trim(),
+          ttl: isSuratTugas || isIzinKeluar ? '' : composeTtl(tempatLahir, tanggalLahir),
+          instansi: isSuratTugas ? 'MAN 2 Kota Makassar' : isIzinKeluar ? '' : instansi.trim(),
           jenjang,
           jenisPpl,
-          prodi: isSuratTugas ? '' : prodi.trim(),
-          noKemenag: isSuratTugas ? '' : noKemenag.trim(),
-          tglKemenag: isSuratTugas ? '' : tglKemenag.trim(),
+          prodi: isSuratTugas || isIzinKeluar ? '' : prodi.trim(),
+          noKemenag: isSuratTugas || isIzinKeluar ? '' : noKemenag.trim(),
+          tglKemenag: isSuratTugas || isIzinKeluar ? '' : tglKemenag.trim(),
           siswaRekomendasi: isSuratTugas
             ? encodeSuratTugasMeta({
                 dasar: isSuratTugasTanpaDasar ? '' : tugasDasar.trim(),
@@ -858,47 +929,56 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                 waktu: tugasWaktu.trim(),
                 tempat: tugasTempat.trim(),
               })
-            : isKesalahanIjazah
-              ? encodeKesalahanIjazahMeta({
-                  jenisKesalahan: resolvedJenisKesalahan,
-                  rows: cleanIjazahRows,
+            : isIzinKeluar
+              ? encodeIzinKeluarMeta({
+                  transport: resolvedIzinTransport,
+                  atasPermintaan: resolvedIzinAtasPermintaan,
+                  tanggalSurat: resolvedIzinTanggal,
+                  waliKelas: izinWaliKelas.trim(),
+                  guruMapel: izinGuruMapel.trim(),
+                  mataPelajaran: izinMapel.trim(),
                 })
-              : isStudentListRows
-                ? siswaRows
-                    .map((r) => ({
-                      nama: r.nama.replace(/[\t\r\n]+/g, ' ').trim(),
-                      kelas: r.kelas.replace(/[\t\r\n]+/g, ' ').trim(),
-                    }))
-                    .filter((r) => r.nama)
-                    .map((r, idx) => `${idx + 1}\t${r.nama}\t${r.kelas || '-'}`)
-                    .join('\n')
-                    .slice(0, FIELD_LIMITS.siswaRekomendasi)
-                  : isPplListRows
-                    ? pplRows
-                        .map((r) => ({
-                          nama: r.nama.replace(/[\t\r\n]+/g, ' ').trim(),
-                          nim: r.nim.replace(/[\t\r\n]+/g, ' ').trim(),
-                        }))
-                        .filter((r) => r.nama)
-                        .map((r, idx) => `${idx + 1}\t${r.nama}\t${r.nim || '-'}`)
-                        .join('\n')
-                        .slice(0, FIELD_LIMITS.siswaRekomendasi)
-                    : selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
-                      ? encodeCustomFieldsMeta({
-                          nisn: customNisn,
-                          nip: customNip,
-                          pangkatGolongan: customPangkatGol,
-                        })
-                      : siswaRekomendasi.trim(),
-          tglPenelitian: isSuratTugas ? tugasHariTanggal.trim().slice(0, 160) : tglPenelitian.trim(),
+              : isKesalahanIjazah
+                ? encodeKesalahanIjazahMeta({
+                    jenisKesalahan: resolvedJenisKesalahan,
+                    rows: cleanIjazahRows,
+                  })
+                : isStudentListRows
+                  ? siswaRows
+                      .map((r) => ({
+                        nama: r.nama.replace(/[\t\r\n]+/g, ' ').trim(),
+                        kelas: r.kelas.replace(/[\t\r\n]+/g, ' ').trim(),
+                      }))
+                      .filter((r) => r.nama)
+                      .map((r, idx) => `${idx + 1}\t${r.nama}\t${r.kelas || '-'}`)
+                      .join('\n')
+                      .slice(0, FIELD_LIMITS.siswaRekomendasi)
+                    : isPplListRows
+                      ? pplRows
+                          .map((r) => ({
+                            nama: r.nama.replace(/[\t\r\n]+/g, ' ').trim(),
+                            nim: r.nim.replace(/[\t\r\n]+/g, ' ').trim(),
+                          }))
+                          .filter((r) => r.nama)
+                          .map((r, idx) => `${idx + 1}\t${r.nama}\t${r.nim || '-'}`)
+                          .join('\n')
+                          .slice(0, FIELD_LIMITS.siswaRekomendasi)
+                      : selectedCustomTpl && (customNisn.trim() || customNip.trim() || customPangkatGol.trim())
+                        ? encodeCustomFieldsMeta({
+                            nisn: customNisn,
+                            nip: customNip,
+                            pangkatGolongan: customPangkatGol,
+                          })
+                        : siswaRekomendasi.trim(),
+          tglPenelitian: isSuratTugas ? tugasHariTanggal.trim().slice(0, 160) : isIzinKeluar ? '' : tglPenelitian.trim(),
           lombaHariTanggal:
-            jenisRaw === 'Surat Balasan Kegiatan' || isSuratTugas ? '' : lombaPreview,
-          lombaJamMulai: isSuratTugas ? tugasWaktu.trim().slice(0, 40) : lombaJamMulai.trim(),
-          lombaJamSelesai: isSuratTugas ? '' : lombaJamSelesai.trim(),
-          izinHariTanggal: isSuratTugas ? '' : izinPreview,
-          jamKeluar: isSuratTugas ? '' : jamKeluar.trim(),
-          jamKembali: isSuratTugas ? '' : jamKembali.trim(),
-          alamat: isSuratTugas ? tugasTempat.trim().slice(0, FIELD_LIMITS.alamat) : alamat.trim(),
+            jenisRaw === 'Surat Balasan Kegiatan' || isSuratTugas || isIzinKeluar ? '' : lombaPreview,
+          lombaJamMulai: isSuratTugas ? tugasWaktu.trim().slice(0, 40) : isIzinKeluar ? '' : lombaJamMulai.trim(),
+          lombaJamSelesai: isSuratTugas || isIzinKeluar ? '' : lombaJamSelesai.trim(),
+          izinHariTanggal: isSuratTugas ? '' : isIzinKeluar ? resolvedIzinTanggal : izinPreview,
+          jamKeluar: isSuratTugas ? '' : isIzinKeluar ? resolvedIzinJam : jamKeluar.trim(),
+          jamKembali: isSuratTugas || isIzinKeluar ? '' : jamKembali.trim(),
+          alamat: isSuratTugas ? tugasTempat.trim().slice(0, FIELD_LIMITS.alamat) : isIzinKeluar ? '' : alamat.trim(),
           keperluan: isSuratTugas
             ? tugasMenimbang.trim().slice(0, FIELD_LIMITS.keperluan)
             : isKesalahanIjazah
@@ -1432,7 +1512,241 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                 </div>
               )}
 
-              {!isSuratTugas && (
+              {isIzinKeluar && (
+                <div className="space-y-4">
+                  <div className="rounded-2xl border border-rose-200/80 bg-rose-50/40 p-4 sm:p-5 space-y-4">
+                    <div className="flex items-start gap-3">
+                      <span className="w-9 h-9 rounded-xl bg-rose-100 text-rose-700 flex items-center justify-center shrink-0">
+                        <DoorOpen className="w-5 h-5" />
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-bold text-slate-900">
+                          Surat Keterangan Izin Meninggalkan Kelas/Madrasah
+                        </h3>
+                        <p className="text-xs text-slate-600 mt-0.5">
+                          Format tercetak tanpa nomor surat, lengkap dengan baris isian siswa dan kolom tanda tangan 3 pihak (Wali Kelas/Guru BK, Guru Mata Pelajaran, dan Yang Meminta Izin).
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="sm:col-span-2">
+                        <label htmlFor="izin-nama" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Nama Lengkap Murid <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="izin-nama"
+                          type="text"
+                          required
+                          maxLength={FIELD_LIMITS.nama}
+                          value={nama}
+                          onChange={(e) => setNama(e.target.value)}
+                          placeholder="Cth: Muh. Al-Fadil Muhaimin"
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="izin-nis" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          NIS <span className="text-slate-400 font-normal">(opsional)</span>
+                        </label>
+                        <input
+                          id="izin-nis"
+                          type="text"
+                          maxLength={FIELD_LIMITS.identitas}
+                          value={identitas}
+                          onChange={(e) => setIdentitas(e.target.value)}
+                          placeholder="Kosongkan jika belum ada"
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="izin-kelas" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Kelas / Jurusan <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="izin-kelas"
+                          type="text"
+                          required
+                          maxLength={FIELD_LIMITS.kelas}
+                          value={kelas}
+                          onChange={(e) => setKelas(e.target.value)}
+                          placeholder="Cth: X.D Informatika"
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+
+                      <div className="sm:col-span-2">
+                        <label htmlFor="izin-keperluan" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Keperluan <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="izin-keperluan"
+                          type="text"
+                          required
+                          maxLength={FIELD_LIMITS.keperluan}
+                          value={keperluan}
+                          onChange={(e) => setKeperluan(e.target.value)}
+                          placeholder="Cth: Keperluan Keluarga"
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="izin-transport" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Transport <span className="text-rose-600">*</span>
+                        </label>
+                        <select
+                          id="izin-transport"
+                          value={izinTransport}
+                          onChange={(e) => setIzinTransport(e.target.value)}
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                        >
+                          {IZIN_KELUAR_TRANSPORT_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                        {izinTransport === 'Lainnya' && (
+                          <input
+                            type="text"
+                            required
+                            maxLength={100}
+                            value={izinTransportLain}
+                            onChange={(e) => setIzinTransportLain(e.target.value)}
+                            placeholder="Sebutkan jenis transport"
+                            className="mt-2 w-full px-4 py-2 bg-white field-input rounded-xl text-sm"
+                          />
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="izin-jam-keluar" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Jam Keluar <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="izin-jam-keluar"
+                          type="time"
+                          required
+                          value={izinJamKeluarTime}
+                          onChange={(e) => {
+                            setIzinJamKeluarTime(e.target.value);
+                            setJamKeluar(e.target.value.replace(':', '.'));
+                          }}
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm font-mono"
+                        />
+                      </div>
+
+                      <div>
+                        <label htmlFor="izin-atas-permintaan" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Atas Permintaan <span className="text-rose-600">*</span>
+                        </label>
+                        <select
+                          id="izin-atas-permintaan"
+                          value={izinAtasPermintaan}
+                          onChange={(e) => setIzinAtasPermintaan(e.target.value)}
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                        >
+                          {IZIN_KELUAR_ATAS_PERMINTAAN_OPTIONS.map((opt) => (
+                            <option key={opt} value={opt}>
+                              {opt}
+                            </option>
+                          ))}
+                        </select>
+                        {izinAtasPermintaan === 'Lainnya' && (
+                          <input
+                            type="text"
+                            required
+                            maxLength={100}
+                            value={izinAtasPermintaanLain}
+                            onChange={(e) => setIzinAtasPermintaanLain(e.target.value)}
+                            placeholder="Sebutkan atas permintaan siapa"
+                            className="mt-2 w-full px-4 py-2 bg-white field-input rounded-xl text-sm"
+                          />
+                        )}
+                      </div>
+
+                      <div>
+                        <label htmlFor="izin-tanggal-surat" className="block text-xs font-bold text-slate-700 mb-1.5">
+                          Tanggal Izin <span className="text-rose-600">*</span>
+                        </label>
+                        <input
+                          id="izin-tanggal-surat"
+                          type="date"
+                          required
+                          value={izinTanggalSurat}
+                          onChange={(e) => setIzinTanggalSurat(e.target.value)}
+                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                        />
+                        {izinTanggalSurat && (
+                          <p className="text-[11px] text-slate-500 mt-1">
+                            Tercetak: <span className="font-semibold text-slate-700">Makassar, {formatSlashDateIndo(izinTanggalSurat)}</span>
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/70 p-4 sm:p-5 space-y-3">
+                    <div>
+                      <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wide">
+                        Data Pengetahui (Opsional)
+                      </h4>
+                      <p className="text-[11px] text-slate-500 mt-0.5">
+                        Boleh dikosongkan untuk tanda tangan dan pengisian nama basah setelah surat dicetak.
+                      </p>
+                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label htmlFor="izin-wali-kelas" className="block text-xs font-semibold text-slate-700 mb-1">
+                          Wali Kelas / Guru BK
+                        </label>
+                        <input
+                          id="izin-wali-kelas"
+                          type="text"
+                          maxLength={100}
+                          value={izinWaliKelas}
+                          onChange={(e) => setIzinWaliKelas(e.target.value)}
+                          placeholder="Nama Wali Kelas / BK"
+                          className="w-full px-3.5 py-2 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="izin-guru-mapel" className="block text-xs font-semibold text-slate-700 mb-1">
+                          Guru Mata Pelajaran
+                        </label>
+                        <input
+                          id="izin-guru-mapel"
+                          type="text"
+                          maxLength={100}
+                          value={izinGuruMapel}
+                          onChange={(e) => setIzinGuruMapel(e.target.value)}
+                          placeholder="Nama Guru Mapel"
+                          className="w-full px-3.5 py-2 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+                      <div>
+                        <label htmlFor="izin-mapel" className="block text-xs font-semibold text-slate-700 mb-1">
+                          Mata Pelajaran
+                        </label>
+                        <input
+                          id="izin-mapel"
+                          type="text"
+                          maxLength={80}
+                          value={izinMapel}
+                          onChange={(e) => setIzinMapel(e.target.value)}
+                          placeholder="Cth: Bhs Arab"
+                          className="w-full px-3.5 py-2 bg-white field-input rounded-xl text-sm"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {!isSuratTugas && !isIzinKeluar && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className={f.identitas ? '' : 'sm:col-span-2'}>
                   <label htmlFor="req-nama" className="block text-xs font-bold text-slate-700 mb-1.5">

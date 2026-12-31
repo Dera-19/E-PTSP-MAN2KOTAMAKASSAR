@@ -23,6 +23,7 @@ import {
   buildAktifSiswaContentData,
   buildBalasanKegiatanContentData,
   buildBerkelakuanBaikContentData,
+  buildIzinKeluarContentData,
   buildIzinLombaContentData,
   buildKelasXIIContentData,
   buildKesalahanIjazahContentData,
@@ -49,6 +50,7 @@ import {
   getTanggalHariIniIndo,
   hasAdminBalasSelesai,
   hasAtasanAcc,
+  isIzinKeluarJenis,
   isLegalisasiJenis,
   isRequestDone,
   isRequestEffectivelyDone,
@@ -611,19 +613,24 @@ function buildLetterRequestPdfDoc(
   let y = drawKopSuratPDF(doc);
   const meta = buildLetterBodyContent(req, customTemplates);
 
+  const isIzinKeluar = isIzinKeluarJenis(req.jenis);
   doc.setFont('times', 'bold');
-  doc.setFontSize(12.5);
+  doc.setFontSize(isIzinKeluar ? 12 : 12.5);
   doc.text(meta.judul, pageWidth / 2, y, { align: 'center' });
-  const titleW = doc.getTextWidth(meta.judul);
-  doc.setLineWidth(0.4);
-  doc.line((pageWidth - titleW) / 2, y + 1.1, (pageWidth + titleW) / 2, y + 1.1);
-  y += 5.5;
+  if (!isIzinKeluar) {
+    const titleW = doc.getTextWidth(meta.judul);
+    doc.setLineWidth(0.4);
+    doc.line((pageWidth - titleW) / 2, y + 1.1, (pageWidth + titleW) / 2, y + 1.1);
+    y += 5.5;
 
-  doc.setFont('times', 'normal');
-  doc.setFontSize(11.5);
-  const nomorLabel = req.jenis === 'Surat Balasan Kegiatan' ? `Nomor: ${meta.nomorSurat}` : `Nomor : ${meta.nomorSurat}`;
-  doc.text(nomorLabel, pageWidth / 2, y, { align: 'center' });
-  y += 10;
+    doc.setFont('times', 'normal');
+    doc.setFontSize(11.5);
+    const nomorLabel = req.jenis === 'Surat Balasan Kegiatan' ? `Nomor: ${meta.nomorSurat}` : `Nomor : ${meta.nomorSurat}`;
+    doc.text(nomorLabel, pageWidth / 2, y, { align: 'center' });
+    y += 10;
+  } else {
+    y += 10;
+  }
 
   const addParagraph = (text: string, indent = false) => {
     y = drawJustifiedParagraphPDF(doc, text, marginX, y, contentWidth, 5.8, indent ? 10 : 0) + 3;
@@ -902,35 +909,104 @@ function buildLetterRequestPdfDoc(
       y = drawJustifiedParagraphPDF(doc, data.kalimatKegiatan, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.eventRows, y, marginX + 8, marginX + 38, marginX + 42, 5.8) + 3.5;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
-    } else if (
-      jenis === 'Surat Izin Keluar Madrasah' ||
-      jenis === 'Surat Izin Keluar Madrasah Murid' ||
-      jenis === 'Surat Izin Keluar Madrasah Siswa'
-    ) {
-      addParagraph(
-        'Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar memberikan izin keluar lingkungan madrasah kepada:',
-        true
-      );
-      const jamIzinStr = req.jamKeluar
-        ? `${req.jamKeluar}${req.jamKembali ? ` s.d. ${req.jamKembali}` : ''}`
-        : '';
-      y = drawAlignedFieldsPDF(
-        doc,
-        [
-          ['Nama', req.nama],
-          ['NISN / NIP', req.identitas],
-          ['Kelas / Jabatan', req.kelas],
-          ['Hari / Tanggal', req.izinHariTanggal],
-          ['Waktu Izin', jamIzinStr],
-          ['Keperluan', req.keperluan],
-        ],
-        y,
-        marginX + 14,
-        marginX + 52,
-        marginX + 56,
-        5.8
-      ) + 3;
-      addParagraph('Demikian surat izin keluar ini diberikan untuk dipergunakan sebagaimana mestinya.', true);
+    } else if (isIzinKeluarJenis(jenis)) {
+      const data = buildIzinKeluarContentData(req);
+      const labelX = marginX + 6;
+      const colonX = marginX + 43;
+      const valX = marginX + 47;
+      const lineEndX = marginX + 138;
+      const maxValWidth = lineEndX - valX;
+
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11.5);
+      doc.text(data.subheading, labelX, y);
+      doc.text(':', colonX, y);
+      y += 9;
+
+      doc.setLineDashPattern([0.5, 0.8], 0);
+      doc.setLineWidth(0.25);
+
+      data.rows.forEach(([label, val]) => {
+        doc.setFont('times', 'normal');
+        doc.setFontSize(11.5);
+        doc.text(label, labelX, y);
+        doc.text(':', colonX, y);
+        const cleanVal = String(val || '').trim();
+        if (cleanVal) {
+          const wrapped = doc.splitTextToSize(cleanVal, maxValWidth) as string[];
+          wrapped.forEach((line, li) => {
+            doc.text(line, valX, y);
+            doc.line(valX, y + 1.1, lineEndX, y + 1.1);
+            if (li < wrapped.length - 1) y += 6.2;
+          });
+        } else {
+          doc.line(valX, y + 1.1, lineEndX, y + 1.1);
+        }
+        y += 6.8;
+      });
+
+      doc.setLineDashPattern([], 0);
+      y += 5;
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11.5);
+      doc.text(data.penutup, labelX, y);
+      y += 12;
+
+      const dateTextX = pageWidth - marginX - 66;
+      doc.text('Makassar,', dateTextX, y);
+      const tglValX = dateTextX + 19;
+      const tglEndX = pageWidth - marginX - 4;
+      if (data.tanggalSurat) {
+        doc.text(data.tanggalSurat, tglValX + 1, y);
+      }
+      doc.setLineDashPattern([0.5, 0.8], 0);
+      doc.line(tglValX, y + 1.1, tglEndX, y + 1.1);
+      doc.setLineDashPattern([], 0);
+      y += 6.5;
+
+      doc.text('Mengetahui,', labelX, y);
+      y += 7;
+
+      const colW = (contentWidth - 8) / 3;
+      const colCenters = [
+        marginX + 4 + colW * 0.5,
+        marginX + 4 + colW * 1.5,
+        marginX + 4 + colW * 2.5,
+      ];
+      const lineHalf = 22;
+
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11);
+      doc.text('Wali Kelas/Guru BK', colCenters[0], y, { align: 'center' });
+      doc.text('Guru Mata Pelajaran', colCenters[1], y, { align: 'center' });
+      doc.text('Yang Meminta Izin', colCenters[2], y, { align: 'center' });
+
+      if (data.mataPelajaran) {
+        doc.setFont('times', 'italic');
+        doc.setFontSize(10.5);
+        doc.text(data.mataPelajaran, colCenters[1], y + 5.5, { align: 'center' });
+      }
+
+      const sigNameY = y + 26;
+      doc.setFont('times', 'normal');
+      doc.setFontSize(10.5);
+      if (data.waliKelas) {
+        doc.text(data.waliKelas, colCenters[0], sigNameY, { align: 'center', maxWidth: colW - 4 });
+      }
+      if (data.guruMapel) {
+        doc.text(data.guruMapel, colCenters[1], sigNameY, { align: 'center', maxWidth: colW - 4 });
+      }
+      if (data.pemintaIzin) {
+        doc.text(data.pemintaIzin, colCenters[2], sigNameY, { align: 'center', maxWidth: colW - 4 });
+      }
+
+      doc.setLineDashPattern([0.5, 0.8], 0);
+      doc.setLineWidth(0.25);
+      colCenters.forEach((cx) => {
+        doc.line(cx - lineHalf, sigNameY + 1.2, cx + lineHalf, sigNameY + 1.2);
+      });
+      doc.setLineDashPattern([], 0);
+      y = sigNameY + 6;
     } else if (jenis === 'Surat Balasan Kegiatan') {
       const data = buildBalasanKegiatanContentData(req, ttdConfig);
       const labelX = marginX + 6;
@@ -1195,18 +1271,20 @@ function buildLetterRequestPdfDoc(
     }
   }
 
-  drawSignaturePDF(
-    doc,
-    y + 6,
-    roleKey,
-    meta.tglCetak,
-    ttdConfig,
-    req.jenis === 'Surat Balasan Kegiatan'
-      ? 'Kepala Madrasah,'
-      : isSuratTugasJenis(req.jenis)
-        ? 'Kepala'
-        : undefined
-  );
+  if (!isIzinKeluar) {
+    drawSignaturePDF(
+      doc,
+      y + 6,
+      roleKey,
+      meta.tglCetak,
+      ttdConfig,
+      req.jenis === 'Surat Balasan Kegiatan'
+        ? 'Kepala Madrasah,'
+        : isSuratTugasJenis(req.jenis)
+          ? 'Kepala'
+          : undefined
+    );
+  }
   const safeName = (req.nama || 'Pemohon').replace(/[^a-zA-Z0-9_-]/g, '_');
   return {
     doc,
@@ -1377,26 +1455,52 @@ export function exportLetterRequestWord(
       .join('');
     const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${escapeHtml(d.pendamping || '-')}</td></tr><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Murid</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">&nbsp;</td></tr></table>`;
     bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">NO.</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:85pt; border:1px solid #000; padding:4pt;">KELAS</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
-  } else if (
-    jenis === 'Surat Izin Keluar Madrasah' ||
-    jenis === 'Surat Izin Keluar Madrasah Murid' ||
-    jenis === 'Surat Izin Keluar Madrasah Siswa'
-  ) {
-    const jamIzinStr = req.jamKeluar
-      ? `${req.jamKeluar}${req.jamKembali ? ` s.d. ${req.jamKembali}` : ''}`
-      : '';
-    bodyHtml = `<p style="text-indent:28pt; text-align:justify;">Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar memberikan izin keluar lingkungan madrasah kepada:</p>${buildFieldsTableWord(
-      [
-        ['Nama', req.nama],
-        ['NISN / NIP', req.identitas],
-        ['Kelas / Jabatan', req.kelas],
-        ['Hari / Tanggal', req.izinHariTanggal],
-        ['Waktu Izin', jamIzinStr],
-        ['Keperluan', req.keperluan],
-      ],
-      40,
-      150
-    )}<p style="text-indent:28pt; text-align:justify;">Demikian surat izin keluar ini diberikan untuk dipergunakan sebagaimana mestinya.</p>`;
+  } else if (isIzinKeluarJenis(jenis)) {
+    const d = buildIzinKeluarContentData(req);
+    const rowsHtml = d.rows
+      .map(
+        ([label, val]) => `
+        <tr>
+          <td style="width:108pt; padding:2.5pt 0 2.5pt 16pt; vertical-align:bottom;">${escapeHtml(label)}</td>
+          <td style="width:12pt; padding:2.5pt 0; vertical-align:bottom;">:</td>
+          <td style="width:270pt; padding:2.5pt 0; border-bottom:1pt dotted #000; vertical-align:bottom;">${val ? escapeHtml(val) : '&nbsp;'}</td>
+        </tr>`
+      )
+      .join('');
+    bodyHtml = `
+      <table style="border-collapse:collapse; font-size:12pt; margin-bottom:8pt;">
+        <tr>
+          <td style="width:108pt; padding:2pt 0 2pt 16pt;">${escapeHtml(d.subheading)}</td>
+          <td style="width:12pt; padding:2pt 0;">:</td>
+          <td></td>
+        </tr>
+      </table>
+      <table style="border-collapse:collapse; font-size:12pt; margin-bottom:14pt;">${rowsHtml}</table>
+      <p style="margin:6pt 0 24pt 16pt; font-size:12pt;">${escapeHtml(d.penutup)}</p>
+      <div style="text-align:right; font-size:12pt; margin:0 12pt 10pt 0;">
+        Makassar, <span style="display:inline-block; min-width:115pt; border-bottom:1pt dotted #000; text-align:left; padding-left:4pt;">${d.tanggalSurat ? escapeHtml(d.tanggalSurat) : '&nbsp;'}</span>
+      </div>
+      <div style="margin:0 0 12pt 16pt; font-size:12pt;">Mengetahui,</div>
+      <table style="width:100%; border-collapse:collapse; font-size:11.5pt; text-align:center;">
+        <tr>
+          <td style="width:33.3%; vertical-align:top; padding:0 8pt;">
+            <div>Wali Kelas/Guru BK</div>
+            <div style="height:56pt;"></div>
+            <div style="border-bottom:1pt dotted #000; min-height:14pt;">${d.waliKelas ? escapeHtml(d.waliKelas) : '&nbsp;'}</div>
+          </td>
+          <td style="width:33.3%; vertical-align:top; padding:0 8pt;">
+            <div>Guru Mata Pelajaran</div>
+            <div style="font-style:italic; font-size:10.5pt; min-height:14pt;">${d.mataPelajaran ? escapeHtml(d.mataPelajaran) : '&nbsp;'}</div>
+            <div style="height:42pt;"></div>
+            <div style="border-bottom:1pt dotted #000; min-height:14pt;">${d.guruMapel ? escapeHtml(d.guruMapel) : '&nbsp;'}</div>
+          </td>
+          <td style="width:33.3%; vertical-align:top; padding:0 8pt;">
+            <div>Yang Meminta Izin</div>
+            <div style="height:56pt;"></div>
+            <div style="border-bottom:1pt dotted #000; min-height:14pt;">${d.pemintaIzin ? escapeHtml(d.pemintaIzin) : '&nbsp;'}</div>
+          </td>
+        </tr>
+      </table>`;
   } else if (jenis === 'Surat Balasan Kegiatan') {
     const d = buildBalasanKegiatanContentData(req, ttdConfig);
     const rincianTrs = d.rincianRows
@@ -1555,11 +1659,15 @@ export function exportLetterRequestWord(
     <body>
       ${buildKopWord()}
       <div style="text-align:center; margin-bottom:14pt;">
-        <div style="font-size:12.5pt; font-weight:bold; text-decoration:underline;">${escapeHtml(meta.judul)}</div>
-        <div style="font-size:12pt;">${nomorLabelWord}</div>
+        ${
+          isIzinKeluarJenis(jenis)
+            ? `<div style="font-size:12pt; font-weight:bold;">${escapeHtml(meta.judul)}</div>`
+            : `<div style="font-size:12.5pt; font-weight:bold; text-decoration:underline;">${escapeHtml(meta.judul)}</div>
+        <div style="font-size:12pt;">${nomorLabelWord}</div>`
+        }
       </div>
       ${bodyHtml}
-      ${sigBlockHtml}
+      ${isIzinKeluarJenis(jenis) ? '' : sigBlockHtml}
     </body>
     </html>
   `;
@@ -2296,3 +2404,177 @@ export function exportDumasItemWord(
   );
 }
 
+function getIzinKeluarStatusLabelReport(status: string): string {
+  if (isRequestDone(status)) return 'Selesai / Dicetak';
+  if (status === 'Sedang Diproses' || status === 'Sedang Diverifikasi') {
+    return 'Sedang Diproses';
+  }
+  return 'Menunggu Diproses';
+}
+
+export function exportIzinKeluarReportPDF(
+  requests: LetterRequest[],
+  filterSubtitle = 'Semua Data Izin Keluar'
+): void {
+  const ordered = [...requests].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+  const menunggu = ordered.filter(
+    (r) => r.status === 'Menunggu Diproses' || r.status === 'Menunggu Verifikasi'
+  ).length;
+  const selesai = ordered.filter((r) => isRequestDone(r.status)).length;
+  const proses = ordered.length - menunggu - selesai;
+
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  doc.setFontSize(13);
+  doc.setFont('helvetica', 'bold');
+  doc.text('LAPORAN REKAPITULASI SURAT IZIN KELUAR MADRASAH', 14, 14);
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text('MAN 2 Kota Makassar · E-PTSP', 14, 19.5);
+  doc.setFontSize(8.5);
+  doc.setTextColor(75);
+  doc.text(
+    `Cakupan: ${filterSubtitle}  ·  Dicetak: ${getTanggalHariIniIndo()}  ·  Total: ${ordered.length} (Menunggu: ${menunggu}, Diproses: ${proses}, Selesai: ${selesai})`,
+    14,
+    24.5
+  );
+  doc.setTextColor(0);
+
+  autoTable(doc, {
+    startY: 29,
+    styles: { fontSize: 7.8, cellPadding: 2.4, overflow: 'linebreak' },
+    headStyles: { fillColor: [6, 78, 59], textColor: 255, fontStyle: 'bold' },
+    head: [[
+      'No',
+      'Tanggal & Jam',
+      'Nama Murid & NIS',
+      'Kelas / Jurusan',
+      'Keperluan',
+      'Transport',
+      'Atas Permintaan',
+      'Wali/BK & Guru Mapel',
+      'Status',
+    ]],
+    body: ordered.map((r, idx) => {
+      const d = buildIzinKeluarContentData(r);
+      const transport = d.rows.find(([l]) => l === 'Transport')?.[1] || '-';
+      const atasPermintaan = d.rows.find(([l]) => l === 'Atas Permintaan')?.[1] || '-';
+      const pengetahui = [
+        d.waliKelas ? `Wali/BK: ${d.waliKelas}` : '',
+        d.guruMapel || d.mataPelajaran
+          ? `Mapel: ${d.guruMapel || '-'}${d.mataPelajaran ? ` (${d.mataPelajaran})` : ''}`
+          : '',
+      ]
+        .filter(Boolean)
+        .join('\n') || '-';
+      return [
+        String(idx + 1),
+        `${d.tanggalSurat || r.tanggalPengajuan || '-'}${r.jamKeluar ? `\nJam ${r.jamKeluar}` : ''}`,
+        `${r.nama || '-'}\nNIS: ${r.identitas || '-'}`,
+        r.kelas || '-',
+        r.keperluan || '-',
+        transport,
+        atasPermintaan,
+        pengetahui,
+        getIzinKeluarStatusLabelReport(r.status),
+      ];
+    }),
+    columnStyles: {
+      0: { cellWidth: 10, halign: 'center' },
+      1: { cellWidth: 25 },
+      2: { cellWidth: 42 },
+      3: { cellWidth: 28 },
+      4: { cellWidth: 44 },
+      5: { cellWidth: 24 },
+      6: { cellWidth: 27 },
+      7: { cellWidth: 42 },
+      8: { cellWidth: 26 },
+    },
+  });
+  doc.save('Laporan_Izin_Keluar_Madrasah_MAN2MKS.pdf');
+}
+
+export function exportIzinKeluarReportWord(
+  requests: LetterRequest[],
+  filterSubtitle = 'Semua Data Izin Keluar'
+): void {
+  const ordered = [...requests].sort((a, b) => (a.timestamp || 0) - (b.timestamp || 0));
+  const menunggu = ordered.filter(
+    (r) => r.status === 'Menunggu Diproses' || r.status === 'Menunggu Verifikasi'
+  ).length;
+  const selesai = ordered.filter((r) => isRequestDone(r.status)).length;
+  const proses = ordered.length - menunggu - selesai;
+
+  const rowsHtml =
+    ordered.length === 0
+      ? `<tr><td colspan="9" style="text-align:center; padding:12pt;">Belum ada data surat izin keluar madrasah.</td></tr>`
+      : ordered
+          .map((r, idx) => {
+            const d = buildIzinKeluarContentData(r);
+            const transport = d.rows.find(([l]) => l === 'Transport')?.[1] || '-';
+            const atasPermintaan = d.rows.find(([l]) => l === 'Atas Permintaan')?.[1] || '-';
+            const pengetahuiParts = [
+              d.waliKelas ? `Wali/BK: ${escapeHtml(d.waliKelas)}` : '',
+              d.guruMapel || d.mataPelajaran
+                ? `Mapel: ${escapeHtml(d.guruMapel || '-')}${d.mataPelajaran ? ` (${escapeHtml(d.mataPelajaran)})` : ''}`
+                : '',
+            ].filter(Boolean);
+            return `
+              <tr>
+                <td style="text-align:center;">${idx + 1}</td>
+                <td>${escapeHtml(d.tanggalSurat || r.tanggalPengajuan || '-')}${r.jamKeluar ? `<br/>Jam ${escapeHtml(r.jamKeluar)}` : ''}</td>
+                <td><b>${escapeHtml(r.nama || '-')}</b><br/>NIS: ${escapeHtml(r.identitas || '-')}</td>
+                <td>${escapeHtml(r.kelas || '-')}</td>
+                <td>${escapeHtml(r.keperluan || '-')}</td>
+                <td>${escapeHtml(transport)}</td>
+                <td>${escapeHtml(atasPermintaan)}</td>
+                <td>${pengetahuiParts.length ? pengetahuiParts.join('<br/>') : '-'}</td>
+                <td>${escapeHtml(getIzinKeluarStatusLabelReport(r.status))}</td>
+              </tr>
+            `;
+          })
+          .join('');
+
+  const innerHtml = `
+    <div style="text-align:center; margin-bottom:10pt;">
+      <div style="font-size:13pt; font-weight:bold; text-decoration:underline;">LAPORAN REKAPITULASI SURAT IZIN KELUAR MADRASAH</div>
+      <div style="font-size:9.5pt; color:#334155; margin-top:3pt;">
+        Cakupan: ${escapeHtml(filterSubtitle)} &nbsp;|&nbsp; Dicetak: ${escapeHtml(getTanggalHariIniIndo())}
+      </div>
+      <div style="font-size:9.5pt; margin-top:2pt;">
+        Total: <b>${ordered.length}</b> &nbsp;·&nbsp; Menunggu: <b>${menunggu}</b> &nbsp;·&nbsp; Diproses: <b>${proses}</b> &nbsp;·&nbsp; Selesai: <b>${selesai}</b>
+      </div>
+    </div>
+    <table class="rekap">
+      <thead>
+        <tr>
+          <th style="width:26pt; text-align:center;">No</th>
+          <th>Tanggal &amp; Jam</th>
+          <th>Nama Murid &amp; NIS</th>
+          <th>Kelas / Jurusan</th>
+          <th>Keperluan</th>
+          <th>Transport</th>
+          <th>Atas Permintaan</th>
+          <th>Wali/BK &amp; Guru Mapel</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <table style="width:100%; margin-top:20pt; border-collapse:collapse;">
+      <tr>
+        <td style="width:65%;"></td>
+        <td style="text-align:left; font-size:10pt;">
+          Makassar, ${escapeHtml(getTanggalHariIniIndo())}<br/>
+          Admin PTSP,<br/><br/><br/><br/>
+          <b><u>MAN 2 Kota Makassar</u></b>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  downloadBlobFile(
+    '\ufeff' + buildReportWordDocument('Laporan Surat Izin Keluar Madrasah', innerHtml, true),
+    'Laporan_Izin_Keluar_Madrasah_MAN2MKS.doc',
+    'application/msword'
+  );
+}

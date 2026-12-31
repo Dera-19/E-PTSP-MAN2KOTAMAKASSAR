@@ -6,6 +6,7 @@ import {
   BellOff,
   CalendarOff,
   ClipboardList,
+  DoorOpen,
   FilePlus2,
   FileSignature,
   GraduationCap,
@@ -38,6 +39,7 @@ interface Props {
   onLogout: () => void;
   badgeIncoming: number;
   badgeRequests: number;
+  badgeIzinKeluar?: number;
   badgeCuti?: number;
   badgeDumas?: number;
   badgePejabat: number;
@@ -54,6 +56,7 @@ export function Sidebar({
   onLogout,
   badgeIncoming,
   badgeRequests,
+  badgeIzinKeluar = 0,
   badgeCuti = 0,
   badgeDumas = 0,
   badgePejabat,
@@ -89,6 +92,7 @@ export function Sidebar({
     { id: 'admin', label: 'Kotak Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming },
     { id: 'req-admin', label: 'Kelola Permintaan', shortLabel: 'Kelola', Icon: ClipboardList, badge: badgeRequests },
     { id: 'balasan-admin', label: 'Balasan Kegiatan', shortLabel: 'Balasan', Icon: MailCheck },
+    { id: 'izin-keluar-admin', label: 'Izin Keluar', shortLabel: 'Izin', Icon: DoorOpen, badge: badgeIzinKeluar },
     { id: 'cuti-admin', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff, badge: badgeCuti },
     { id: 'dumas-admin', label: 'Aduan Masyarakat', shortLabel: 'Dumas', Icon: MessageSquareWarning, badge: badgeDumas },
     { id: 'pmbm-admin', label: 'PMBM / PPDB', shortLabel: 'PMBM', Icon: GraduationCap },
@@ -399,6 +403,7 @@ export function MobileBottomNav({
   session,
   badgeIncoming,
   badgeRequests,
+  badgeIzinKeluar = 0,
   badgeCuti = 0,
   badgeDumas = 0,
   badgePejabat,
@@ -464,6 +469,17 @@ export function MobileBottomNav({
               {badgeRequests > 0 && (
                 <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
                   {badgeRequests}
+                </span>
+              )}
+            </button>
+          )}
+          {canAccessAdminTab(session, 'izin-keluar-admin') && (
+            <button type="button" onClick={() => onSelectTab('izin-keluar-admin')} className={`relative flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('izin-keluar-admin')}`}>
+              <DoorOpen className="w-4 h-4 mb-0.5" />
+              <span className="text-[9px] whitespace-nowrap">Izin</span>
+              {badgeIzinKeluar > 0 && (
+                <span className="absolute top-0.5 right-1 text-[8px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
+                  {badgeIzinKeluar}
                 </span>
               )}
             </button>

@@ -18,6 +18,7 @@ import {
   DumasMeta,
   HARI_INDO,
   IncomingLetter,
+  IzinKeluarMeta,
   KESALAHAN_IJAZAH_JENIS_LABEL,
   KODE_KATEGORI_DEFAULT,
   KesalahanIjazahMeta,
@@ -865,6 +866,92 @@ export function isDumasJenis(jenis: string): boolean {
     s.includes('aduan masyarakat') ||
     s.includes('pengaduan masyarakat')
   );
+}
+
+export const IZIN_KELUAR_META_PREFIX = 'IZINKELUARMETA:';
+
+export function isIzinKeluarJenis(jenis?: string | null): boolean {
+  const s = String(jenis || '').trim().toLowerCase();
+  return (
+    s === 'surat izin keluar madrasah' ||
+    s === 'surat izin keluar madrasah murid' ||
+    s === 'surat izin keluar madrasah siswa' ||
+    s === 'surat keterangan izin meninggalkan kelas/madrasah' ||
+    s.includes('izin meninggalkan kelas') ||
+    s.includes('izin keluar madrasah')
+  );
+}
+
+export function formatSlashDateIndo(raw?: string | null): string {
+  const s = String(raw || '').trim();
+  if (!s) return '';
+  const isoMatch = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  return s;
+}
+
+export function encodeIzinKeluarMeta(meta: IzinKeluarMeta): string {
+  const payload: IzinKeluarMeta = {
+    transport: truncate(meta.transport, 100),
+    atasPermintaan: truncate(meta.atasPermintaan, 100),
+    tanggalSurat: truncate(formatSlashDateIndo(meta.tanggalSurat), 40),
+    waliKelas: truncate(meta.waliKelas || '', 100),
+    guruMapel: truncate(meta.guruMapel || '', 100),
+    mataPelajaran: truncate(meta.mataPelajaran || '', 80),
+  };
+  return `${IZIN_KELUAR_META_PREFIX}${JSON.stringify(payload)}`;
+}
+
+export function parseIzinKeluarMeta(source?: Partial<LetterRequest> | null): IzinKeluarMeta {
+  const raw = String(source?.siswaRekomendasi || '').trim();
+  let parsed: Partial<IzinKeluarMeta> = {};
+  if (raw.startsWith(IZIN_KELUAR_META_PREFIX)) {
+    try {
+      const obj = JSON.parse(raw.slice(IZIN_KELUAR_META_PREFIX.length));
+      if (obj && typeof obj === 'object') parsed = obj;
+    } catch {
+      parsed = {};
+    }
+  }
+  return {
+    transport: String(parsed.transport || '').trim(),
+    atasPermintaan: String(parsed.atasPermintaan || '').trim(),
+    tanggalSurat: formatSlashDateIndo(
+      String(parsed.tanggalSurat || source?.izinHariTanggal || '').trim()
+    ),
+    waliKelas: String(parsed.waliKelas || '').trim(),
+    guruMapel: String(parsed.guruMapel || '').trim(),
+    mataPelajaran: String(parsed.mataPelajaran || '').trim(),
+  };
+}
+
+export function buildIzinKeluarContentData(req: LetterRequest) {
+  const meta = parseIzinKeluarMeta(req);
+  const jamRaw = String(req.jamKeluar || '').trim();
+  const jamKeluar = jamRaw
+    ? `${jamRaw}${req.jamKembali ? ` s.d. ${String(req.jamKembali).trim()}` : ''}`
+    : '';
+  return {
+    judul: 'SURAT KETERANGAN IZIN MENINGGALKAN KELAS/MADRASAH',
+    subheading: 'Bahwa siswa',
+    rows: [
+      ['Nama', String(req.nama || '').trim()],
+      ['NIS', String(req.identitas || '').trim()],
+      ['Kelas/ Jurusan', String(req.kelas || '').trim()],
+      ['Keperluan', String(req.keperluan || '').trim()],
+      ['Transport', meta.transport],
+      ['Jam Keluar', jamKeluar],
+      ['Atas Permintaan', meta.atasPermintaan],
+    ] as Array<[string, string]>,
+    penutup: 'Benar telah diizinkan pulang/ keluar.',
+    tanggalSurat: meta.tanggalSurat,
+    waliKelas: meta.waliKelas || '',
+    guruMapel: meta.guruMapel || '',
+    mataPelajaran: meta.mataPelajaran || '',
+    pemintaIzin: String(req.nama || '').trim(),
+  };
 }
 
 export function isDownloadableKeluarJenis(jenis: string): boolean {
@@ -2167,10 +2254,8 @@ export function buildLetterBodyContent(
                 jenis === 'Surat Rekomendasi Lomba Murid' ||
                 jenis === 'Surat Rekomendasi Lomba Siswa'
               ? 'SURAT REKOMENDASI'
-              : jenis === 'Surat Izin Keluar Madrasah' ||
-                  jenis === 'Surat Izin Keluar Madrasah Murid' ||
-                  jenis === 'Surat Izin Keluar Madrasah Siswa'
-                ? 'SURAT IZIN KELUAR MADRASAH'
+              : isIzinKeluarJenis(jenis)
+                ? 'SURAT KETERANGAN IZIN MENINGGALKAN KELAS/MADRASAH'
                 : jenis === 'Surat Keterangan Tidak Terbit SKHU' ||
                     jenis === 'Surat Keterangan Kelas XII' ||
                     jenis === 'Surat Keterangan Lulus' ||
@@ -3180,6 +3265,7 @@ export function canAccessAdminTab(
       tab === 'admin' ||
       tab === 'req-admin' ||
       tab === 'balasan-admin' ||
+      tab === 'izin-keluar-admin' ||
       tab === 'cuti-admin' ||
       tab === 'dumas-admin' ||
       tab === 'pmbm-admin' ||
@@ -3212,6 +3298,14 @@ export function canAccessAdminTab(
   }
   if (tab === 'balasan-admin') {
     return hasAdminPermission(session, 'buat_cetak_surat');
+  }
+  if (tab === 'izin-keluar-admin') {
+    return (
+      hasAdminPermission(session, 'kelola_surat') ||
+      hasAdminPermission(session, 'verifikasi_status') ||
+      hasAdminPermission(session, 'buat_cetak_surat') ||
+      hasAdminPermission(session, 'hapus_data')
+    );
   }
   if (tab === 'cuti-admin') {
     return (
@@ -3248,6 +3342,7 @@ export function getDefaultAdminTab(
     'admin',
     'req-admin',
     'balasan-admin',
+    'izin-keluar-admin',
     'cuti-admin',
     'dumas-admin',
     'pmbm-admin',

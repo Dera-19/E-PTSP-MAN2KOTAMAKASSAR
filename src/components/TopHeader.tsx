@@ -7,6 +7,7 @@ import {
   CalendarOff,
   ClipboardList,
   Clock,
+  DoorOpen,
   FilePlus2,
   FileSignature,
   GraduationCap,
@@ -41,6 +42,7 @@ interface TopHeaderProps {
   onLogout: () => void;
   badgeIncoming: number;
   badgeRequests: number;
+  badgeIzinKeluar?: number;
   badgeCuti?: number;
   badgePejabat: number;
   badgeNotification?: number;
@@ -68,7 +70,7 @@ const PUBLIC_TABS: SubTabItem[] = [
 ];
 
 const ADMIN_CONFIG_TAB_IDS: AppTab[] = ['akun', 'template', 'ttd', 'profil'];
-const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'balasan-admin', 'cuti-admin', 'dumas-admin', 'pmbm-admin'];
+const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'balasan-admin', 'izin-keluar-admin', 'cuti-admin', 'dumas-admin', 'pmbm-admin'];
 const PUBLIC_TAB_IDS: AppTab[] = [
   'home',
   'user',
@@ -99,6 +101,7 @@ export function TopHeader({
   onLogout,
   badgeIncoming,
   badgeRequests,
+  badgeIzinKeluar = 0,
   badgeCuti = 0,
   badgePejabat,
   badgeNotification = 0,
@@ -122,6 +125,7 @@ export function TopHeader({
       { id: 'admin', label: 'Kotak Masuk', Icon: Inbox, badge: badgeIncoming },
       { id: 'req-admin', label: 'Kelola Permintaan', Icon: ClipboardList, badge: badgeRequests },
       { id: 'balasan-admin', label: 'Balasan Kegiatan', Icon: MailCheck },
+      { id: 'izin-keluar-admin', label: 'Izin Keluar', Icon: DoorOpen, badge: badgeIzinKeluar },
       { id: 'cuti-admin', label: 'Pengajuan Cuti', Icon: CalendarOff, badge: badgeCuti },
       { id: 'pmbm-admin', label: 'PMBM / PPDB', Icon: GraduationCap },
     ] as SubTabItem[]
@@ -197,6 +201,7 @@ export function TopHeader({
   const pendingTotal = isAdmin
     ? (canAccessAdminTab(session, 'admin') ? badgeIncoming : 0) +
       (canAccessAdminTab(session, 'req-admin') ? badgeRequests : 0) +
+      (canAccessAdminTab(session, 'izin-keluar-admin') ? badgeIzinKeluar : 0) +
       (canAccessAdminTab(session, 'cuti-admin') ? badgeCuti : 0)
     : isPejabat || isPenerima
       ? badgePejabat
