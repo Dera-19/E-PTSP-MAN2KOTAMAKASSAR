@@ -321,6 +321,8 @@ function EptspApp() {
         setActiveTab((prev) => (prev === 'login' || prev === 'home' ? defaultTab : prev));
       } else if (role === 'pejabat') {
         setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'pejabat' : prev));
+      } else if (role === 'penerima') {
+        setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'penerima' : prev));
       }
     };
 
@@ -346,13 +348,14 @@ function EptspApp() {
   const isLimitedAdmin = isLimitedAdminSession(session);
   const isAdmin = isAnyAdminSession(session);
   const isPejabat = staffRole === 'pejabat';
+  const isPenerima = staffRole === 'penerima';
   const canDisposisiSurat = hasAdminPermission(session, 'disposisi_surat');
   const canBuatCetakSurat = hasAdminPermission(session, 'buat_cetak_surat');
   const canPenomoranSurat = hasAdminPermission(session, 'penomoran_surat');
   const canKelolaSurat = hasAdminPermission(session, 'kelola_surat');
   const canVerifikasiStatus = hasAdminPermission(session, 'verifikasi_status');
   const canHapusData = hasAdminPermission(session, 'hapus_data');
-  const canReadLetters = isPejabat || canAccessAdminTab(session, 'admin');
+  const canReadLetters = isPejabat || isPenerima || canAccessAdminTab(session, 'admin');
   const canReadRequests =
     isAdmin &&
     (canAccessAdminTab(session, 'req-admin') ||
@@ -366,7 +369,7 @@ function EptspApp() {
   // Keep signed-in non-bootstrapped staff role & permissions synced live when Super Admin edits them
   useEffect(() => {
     if (!session || !session.emailVerified || session.email === BOOTSTRAPPED_ADMIN_EMAIL) return;
-    if (staffList.length === 0 || (!isAdmin && !isPejabat)) return;
+    if (staffList.length === 0 || (!isAdmin && !isPejabat && !isPenerima)) return;
     const myId = emailToStaffId(session.email);
     const myStaff = staffList.find(
       (s) => s.email.toLowerCase() === session.email.toLowerCase() || s.id === myId
@@ -389,7 +392,7 @@ function EptspApp() {
           : prev
       );
     }
-  }, [staffList, session, isAdmin, isPejabat]);
+  }, [staffList, session, isAdmin, isPejabat, isPenerima]);
 
   // Redirect automatically if current admin tab is no longer permitted
   useEffect(() => {
@@ -409,8 +412,12 @@ function EptspApp() {
       addToast('Hak akses Anda diperbarui. Halaman dialihkan ke menu yang tersedia.', 'warning');
     } else if (isLimitedAdmin && activeTab === 'home') {
       setActiveTab(getDefaultAdminTab(session));
+    } else if (isPenerima && activeTab !== 'penerima' && activeTab !== 'profil') {
+      setActiveTab('penerima');
+    } else if (isPejabat && activeTab === 'penerima') {
+      setActiveTab('pejabat');
     }
-  }, [isAdmin, isLimitedAdmin, activeTab, session, addToast]);
+  }, [isAdmin, isLimitedAdmin, isPejabat, isPenerima, activeTab, session, addToast]);
 
   const mergedLetters = useMemo(
     () =>
@@ -440,7 +447,7 @@ function EptspApp() {
   const sessionEmail = session?.email || '';
 
   useEffect(() => {
-    if (!isAdmin && !isPejabat) return;
+    if (!isAdmin && !isPejabat && !isPenerima) return;
     const unlock = () => unlockNotificationAudio();
     window.addEventListener('pointerdown', unlock, { passive: true });
     window.addEventListener('keydown', unlock, { passive: true });
@@ -448,7 +455,7 @@ function EptspApp() {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, [isAdmin, isPejabat]);
+  }, [isAdmin, isPejabat, isPenerima]);
 
   const handleToggleSound = useCallback(() => {
     const next = !soundEnabledRef.current;
@@ -465,7 +472,7 @@ function EptspApp() {
   }, [addToast]);
 
   useEffect(() => {
-    if (!isAdmin && !isPejabat) {
+    if (!isAdmin && !isPejabat && !isPenerima) {
       setLetters([]);
       setLetterShares({});
       setRequests([]);
@@ -543,7 +550,7 @@ function EptspApp() {
               }
             }
           }
-        } else if (isPejabat) {
+        } else if (isPejabat || isPenerima) {
           const myName = staffNameRef.current;
           const myItems = items.filter((i) => isSuratForPejabat(i, myName));
           if (seenPejabatLetterIdsRef.current === null) {
@@ -558,8 +565,12 @@ function EptspApp() {
               const latest = added[0];
               addToast(
                 added.length === 1
-                  ? `Surat masuk baru perlu didisposisikan: ${latest.perihal || latest.pengirim}`
-                  : `${added.length} surat masuk baru perlu didisposisikan`,
+                  ? isPenerima
+                    ? `Surat baru diteruskan kepada Anda: ${latest.perihal || latest.pengirim}`
+                    : `Surat masuk baru perlu didisposisikan: ${latest.perihal || latest.pengirim}`
+                  : isPenerima
+                    ? `${added.length} surat baru diteruskan kepada Anda`
+                    : `${added.length} surat masuk baru perlu didisposisikan`,
                 'info'
               );
             }
@@ -627,11 +638,11 @@ function EptspApp() {
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [isAdmin, isSuperAdmin, isPejabat, canReadLetters, canReadRequests, addToast]);
+  }, [isAdmin, isSuperAdmin, isPejabat, isPenerima, canReadLetters, canReadRequests, addToast]);
 
   // Fetch the signed-in user's own profile document
   useEffect(() => {
-    if ((!isAdmin && !isPejabat) || !sessionEmail) {
+    if ((!isAdmin && !isPejabat && !isPenerima) || !sessionEmail) {
       setMyProfile(null);
       setProfileLoading(false);
       return;
@@ -651,7 +662,7 @@ function EptspApp() {
     return () => {
       active = false;
     };
-  }, [isAdmin, isPejabat, sessionEmail]);
+  }, [isAdmin, isPejabat, isPenerima, sessionEmail]);
 
   const profilesMap = useMemo(() => {
     const map: Record<string, StaffProfile> = {};
@@ -692,7 +703,11 @@ function EptspApp() {
         setActiveTab('login');
         return;
       }
-      if (tab === 'profil' && !isAdmin && !isPejabat) {
+      if (tab === 'penerima' && !isPenerima) {
+        setActiveTab('login');
+        return;
+      }
+      if (tab === 'profil' && !isAdmin && !isPejabat && !isPenerima) {
         setActiveTab('login');
         return;
       }
@@ -706,10 +721,15 @@ function EptspApp() {
         if (mainRef.current) mainRef.current.scrollTop = 0;
         return;
       }
+      if (tab === 'home' && isPenerima) {
+        setActiveTab('penerima');
+        if (mainRef.current) mainRef.current.scrollTop = 0;
+        return;
+      }
       setActiveTab(tab);
       if (mainRef.current) mainRef.current.scrollTop = 0;
     },
-    [isAdmin, isPejabat, session, addToast]
+    [isAdmin, isPejabat, isPenerima, session, addToast]
   );
 
   const handleEmailSignIn = async (email: string, password: string) => {
@@ -834,6 +854,9 @@ function EptspApp() {
     } else if (role === 'pejabat') {
       setActiveTab('pejabat');
       addToast('Email terverifikasi. Selamat datang di Ruang Disposisi!', 'success');
+    } else if (role === 'penerima') {
+      setActiveTab('penerima');
+      addToast('Email terverifikasi. Selamat datang di Kotak Surat Penerima!', 'success');
     }
   };
 
@@ -869,7 +892,7 @@ function EptspApp() {
       (r) => isDumasJenis(r.jenis) && !isRequestDone(r.status)
     ).length;
     const pejabatPending =
-      isPejabat && session
+      (isPejabat || isPenerima) && session
         ? mergedLetters.filter(
             (l) =>
               isSuratForPejabat(l, session.staffName) &&
@@ -884,7 +907,7 @@ function EptspApp() {
         (canAccessAdminTab(session, 'dumas-admin') ? dumasPending : 0)
       : pejabatPending;
     return { incomingPending, reqPending, cutiPending, dumasPending, pejabatPending, notificationTotal };
-  }, [mergedLetters, requests, isAdmin, isPejabat, session]);
+  }, [mergedLetters, requests, isAdmin, isPejabat, isPenerima, session]);
 
   // Action handlers
   const handleSaveLetterNomor = async (id: string, nomorAngka: string) => {
@@ -1964,7 +1987,7 @@ function EptspApp() {
     addToast('Pengaturan pejabat & TTD dikembalikan ke bawaan.', 'info');
   };
 
-  const isStaffShell = isAdmin || isPejabat;
+  const isStaffShell = isAdmin || isPejabat || isPenerima;
 
   return (
     <div
@@ -2324,7 +2347,29 @@ function EptspApp() {
             />
           )}
 
-          {activeTab === 'profil' && (isAdmin || isPejabat) && session && (
+          {activeTab === 'penerima' && isPenerima && session && (
+            <PejabatView
+              pejabatName={session.staffName}
+              canDispose={false}
+              isWakaOrKtu={false}
+              readOnly={true}
+              letters={mergedLetters}
+              loading={dataLoading}
+              onPreviewDoc={(letter) =>
+                setPreviewDoc({
+                  title: `Surat Masuk: ${letter.nomorMadrasah || letter.noSuratAsli || 'Dokumen'}`,
+                  fileName: letter.fileName,
+                  fileType: letter.fileType,
+                  fileData: letter.fileData,
+                  letterId: letter.id,
+                })
+              }
+              onOpenTindakLanjut={() => {}}
+              onOpenRiwayat={(letter) => setDetailLetterId(letter.id)}
+            />
+          )}
+
+          {activeTab === 'profil' && (isAdmin || isPejabat || isPenerima) && session && (
             <ProfileView
               key={emailToStaffId(session.email)}
               session={session}

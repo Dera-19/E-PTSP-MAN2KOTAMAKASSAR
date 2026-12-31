@@ -40,6 +40,7 @@ interface Props {
   pejabatName: string;
   canDispose: boolean;
   isWakaOrKtu?: boolean;
+  readOnly?: boolean;
   letters: IncomingLetter[];
   loading: boolean;
   onPreviewDoc: (letter: IncomingLetter) => void;
@@ -52,6 +53,7 @@ export function PejabatView({
   pejabatName,
   canDispose,
   isWakaOrKtu = false,
+  readOnly = false,
   letters,
   loading,
   onPreviewDoc,
@@ -79,27 +81,40 @@ export function PejabatView({
   return (
     <div className="py-7 px-4 sm:px-6 max-w-7xl mx-auto view-enter">
       <div className="mb-6">
-        <p className="text-xs font-medium text-teal-700 mb-1">Portal Pimpinan</p>
+        <p className={`text-xs font-medium mb-1 ${readOnly ? 'text-sky-700' : 'text-teal-700'}`}>
+          {readOnly ? 'Kotak Surat Penerima' : 'Portal Pimpinan'}
+        </p>
         <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Akun {formatDisplayRoleOrName(pejabatName)}
+          {readOnly ? formatDisplayRoleOrName(pejabatName) : `Akun ${formatDisplayRoleOrName(pejabatName)}`}
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          {isWakaOrKtu
-            ? 'Pilih tindak lanjut untuk setiap surat masuk: Disposisi / Teruskan, Kirim WA Langsung, atau tandai Sudah Diinfokan / Selesai.'
-            : canDispose
-              ? 'Surat masuk yang diteruskan Admin ke akun Anda. Disposisikan surat kepada Wakamad (Humas/Kesiswaan/Akademik/Sarpras) atau Kepala Tata Usaha (KTU) disertai catatan instruksi.'
-              : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya. Anda juga dapat meneruskan surat kepada pejabat lain.'}
+          {readOnly
+            ? 'Daftar surat yang diteruskan kepada Anda oleh Admin atau Pejabat. Akun ini hanya dapat melihat dan mengunduh dokumen serta riwayat disposisinya.'
+            : isWakaOrKtu
+              ? 'Pilih tindak lanjut untuk setiap surat masuk: Disposisi / Teruskan, Kirim WA Langsung, atau tandai Sudah Diinfokan / Selesai.'
+              : canDispose
+                ? 'Surat masuk yang diteruskan Admin ke akun Anda. Disposisikan surat kepada Wakamad (Humas/Kesiswaan/Akademik/Sarpras) atau Kepala Tata Usaha (KTU) disertai catatan instruksi.'
+                : 'Daftar surat masuk yang diteruskan ke akun Anda beserta hasil dan riwayat disposisinya. Anda juga dapat meneruskan surat kepada pejabat lain.'}
         </p>
       </div>
 
       <div className="surface-card rounded-3xl p-5 sm:p-6">
-        {!canDispose && (
-          <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+        {readOnly ? (
+          <div className="mb-4 p-3.5 rounded-2xl bg-sky-50 border border-sky-200 text-sky-900 text-xs flex items-center gap-2">
+            <Eye className="w-4 h-4 text-sky-600 shrink-0" />
             <span>
-              Akun ini dapat melihat riwayat dan <strong>meneruskan surat</strong>. Pengisian Lembar Disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong>, <strong>Kepala Tata Usaha</strong>, dan <strong>Wakamad</strong>.
+              <strong>Mode Penerima (Hanya Lihat):</strong> Anda hanya melihat surat yang diteruskan kepada <strong>{formatDisplayRoleOrName(pejabatName)}</strong>.
             </span>
           </div>
+        ) : (
+          !canDispose && (
+            <div className="mb-4 p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-center gap-2">
+              <ShieldCheck className="w-4 h-4 text-amber-600 shrink-0" />
+              <span>
+                Akun ini dapat melihat riwayat dan <strong>meneruskan surat</strong>. Pengisian Lembar Disposisi hanya tersedia untuk <strong>Kepala Madrasah</strong>, <strong>Kepala Tata Usaha</strong>, dan <strong>Wakamad</strong>.
+              </span>
+            </div>
+          )
         )}
 
         {canDispose && accWaitingAdmin.length > 0 && (
@@ -119,7 +134,9 @@ export function PejabatView({
                 <th className="py-3.5 px-4 font-semibold">Pengirim</th>
                 <th className="py-3.5 px-4 font-semibold">Perihal &amp; Dokumen</th>
                 <th className="py-3.5 px-4 font-semibold">Status &amp; Riwayat Disposisi</th>
-                <th className="py-3.5 px-4 font-semibold text-center">Tindak Lanjut</th>
+                <th className="py-3.5 px-4 font-semibold text-center">
+                  {readOnly ? 'Detail' : 'Tindak Lanjut'}
+                </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 bg-white">
@@ -280,6 +297,15 @@ export function PejabatView({
                       </td>
                       <td className="py-3 px-4 text-center">
                         <div className="flex flex-col gap-1.5 items-center min-w-[178px]">
+                          {readOnly ? (
+                            isSelesai && (
+                              <span className="inline-flex items-center justify-center gap-1 text-[10px] font-bold text-emerald-700 leading-tight">
+                                <CheckCircle2 className="w-3 h-3 shrink-0" />
+                                Selesai
+                              </span>
+                            )
+                          ) : (
+                            <>
                           {isWakaOrKtu && !isSelesai && readyForDisposition ? (
                             <div className="w-full space-y-1.5">
                               <button
@@ -390,6 +416,8 @@ export function PejabatView({
                                 Terkirim: {l.guruWaSentAt}
                               </span>
                             </div>
+                          )}
+                            </>
                           )}
                           <button
                             type="button"

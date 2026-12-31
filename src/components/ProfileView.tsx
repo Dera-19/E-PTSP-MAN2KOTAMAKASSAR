@@ -67,12 +67,15 @@ export function ProfileView({ session, profile, loading = false, onSaveProfile }
   const ttlPreview = composeTtl(form.tempatLahir, form.tanggalLahir);
   const isSuper = isSuperAdminSession(session);
   const isLimited = isLimitedAdminSession(session);
+  const isPenerima = session.role === 'penerima';
   const isAdmin = isSuper || isLimited;
   const roleLabel = isSuper
     ? 'Super Admin (Akses Penuh)'
     : isLimited
       ? 'Admin Terbatas'
-      : getStaffRoleLabel(session.role);
+      : isPenerima
+        ? 'Penerima (Hanya Lihat)'
+        : getStaffRoleLabel(session.role);
   const activePerms = isLimited ? normalizeAdminPermissions(session.permissions) : [];
 
   const handleChange = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => {
@@ -169,7 +172,17 @@ export function ProfileView({ session, profile, loading = false, onSaveProfile }
           )}
           {!isAdmin && (
             <p className="text-[11px] text-slate-500 mt-1.5">
-              Akun disposisi terhubung ke tujuan surat: <span className="font-semibold text-slate-700">{session.staffName}</span>
+              {isPenerima ? (
+                <>
+                  Akun penerima hanya melihat surat yang diteruskan ke:{' '}
+                  <span className="font-semibold text-slate-700">{session.staffName}</span>
+                </>
+              ) : (
+                <>
+                  Akun disposisi terhubung ke tujuan surat:{' '}
+                  <span className="font-semibold text-slate-700">{session.staffName}</span>
+                </>
+              )}
             </p>
           )}
         </div>

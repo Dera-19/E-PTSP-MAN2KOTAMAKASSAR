@@ -577,6 +577,17 @@ export function composeHariTanggalRange(
   return `${hMulai} s.d. ${hSelesai}, ${tMulaiIndo} s.d. ${tSelesaiIndo}`;
 }
 
+export function composeTanggalRangeNoDay(tglMulai: string, tglSelesai: string): string {
+  if (!tglMulai) return '';
+  const tMulaiIndo = formatIsoDateToIndo(tglMulai);
+  if (!tMulaiIndo) return '';
+  if (!tglSelesai || tglSelesai === tglMulai) {
+    return tMulaiIndo;
+  }
+  const tSelesaiIndo = formatIsoDateToIndo(tglSelesai);
+  return tSelesaiIndo ? `${tMulaiIndo} s.d. ${tSelesaiIndo}` : tMulaiIndo;
+}
+
 export function formatWhatsAppUrl(rawPhone: string, message = ''): string {
   let digits = String(rawPhone || '').replace(/\D/g, '');
   if (!digits) return '#';
@@ -731,6 +742,34 @@ export function formatNomorSuratLengkap(
   const kode = String(req.kodeKlasifikasi || 'PP.00.6').trim() || 'PP.00.6';
   const blnThn = String(req.bulanTahun || getKodeBulanTahunSekarang()).trim();
   return `B-${urut}/Ma.21.12.02/${kode}/${blnThn}`;
+}
+
+export function formatNomorLegalisasi(
+  req: Pick<LetterRequest, 'noUrut' | 'bulanTahun'>
+): string {
+  const digits = String(req.noUrut || '').replace(/\D/g, '');
+  const urut = (digits || '001').padStart(3, '0');
+  const blnThn = String(req.bulanTahun || getKodeBulanTahunSekarang()).trim();
+  return `LEG.${urut}/MA/${blnThn}`;
+}
+
+export function getLatestLegalisasiRequest(
+  requests: Pick<LetterRequest, 'jenis' | 'noUrut' | 'kodeKlasifikasi' | 'bulanTahun'>[]
+): Pick<LetterRequest, 'jenis' | 'noUrut' | 'kodeKlasifikasi' | 'bulanTahun'> | null {
+  let best: Pick<LetterRequest, 'jenis' | 'noUrut' | 'kodeKlasifikasi' | 'bulanTahun'> | null = null;
+  let bestNum = -1;
+  for (const r of requests) {
+    if (!isLegalisasiJenis(r.jenis)) continue;
+    if (r.kodeKlasifikasi !== 'LEGALISASI') continue;
+    const digits = String(r.noUrut || '').replace(/\D/g, '');
+    if (!digits) continue;
+    const num = parseInt(digits, 10);
+    if (!Number.isNaN(num) && num > bestNum) {
+      bestNum = num;
+      best = r;
+    }
+  }
+  return best;
 }
 
 export function normalizeTtdConfig(raw?: Partial<TtdConfig> | null): TtdConfig {
@@ -1346,7 +1385,18 @@ export function buildPenelitianContentData(req: LetterRequest, ttdConfig?: Parti
 export function buildPPLContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
   const pejabat = getPejabatKepalaConfig(ttdConfig);
   const students = parsePPLStudentsList(req);
-  const rawTgl = String(req.tglPenelitian || '').replace(/^tanggal\s+/i, '').trim() || '-';
+  const rawTgl =
+    String(req.tglPenelitian || '')
+      .replace(/^(?:tanggal|tgl\.?)\s+/i, '')
+      .replace(
+        /^(?:senin|selasa|rabu|kamis|jum['’]?at|sabtu|minggu)(?:\s+s\.?d\.?\s+(?:senin|selasa|rabu|kamis|jum['’]?at|sabtu|minggu))?,\s*/i,
+        ''
+      )
+      .replace(
+        /\b(?:senin|selasa|rabu|kamis|jum['’]?at|sabtu|minggu),\s*/gi,
+        ''
+      )
+      .trim() || '-';
   const labelPpl = (req.jenisPpl || 'PPL I').trim();
   const kegiatanLabel =
     labelPpl === 'PPL' ? 'Praktik Pengalaman Lapangan (PPL)' : `Praktik Pengalaman Lapangan (${labelPpl})`;
@@ -3148,6 +3198,7 @@ export function getDefaultAdminTab(
   if (!session) return 'login';
   if (isSuperAdminSession(session)) return 'admin';
   if (session.role === 'pejabat') return 'pejabat';
+  if (session.role === 'penerima') return 'penerima';
   const priority: AppTab[] = [
     'admin',
     'req-admin',
@@ -3167,6 +3218,7 @@ export function getStaffRoleLabel(role?: StaffRole | 'unauthorized' | string): s
   if (role === 'admin') return 'Super Admin';
   if (role === 'admin_terbatas') return 'Admin Terbatas';
   if (role === 'pejabat') return 'Pejabat';
+  if (role === 'penerima') return 'Penerima';
   return 'Tidak Terdaftar';
 }
 

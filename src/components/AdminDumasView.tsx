@@ -1,9 +1,11 @@
 import { useMemo, useState } from 'react';
 import {
+  Archive,
   CheckCircle2,
   Clock,
   Download,
   Eye,
+  FileText,
   Loader2,
   MessageCircle,
   MessageSquareWarning,
@@ -13,12 +15,18 @@ import {
 } from 'lucide-react';
 import { LetterRequest, RequestStatus } from '../types';
 import {
+  formatMonthYearKeyLabel,
   formatWhatsAppUrl,
   isDumasJenis,
   isRequestDone,
   parseDumasMeta,
 } from '../lib/letterLogic';
 import { buildDumasPdfDataUrl, exportDumasPDF } from '../lib/dumasPdf';
+import {
+  exportDumasItemWord,
+  exportDumasReportPDF,
+  exportDumasReportWord,
+} from '../lib/documentExport';
 import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 interface Props {
@@ -64,6 +72,7 @@ export function AdminDumasView({
   const [savingId, setSavingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
 
   const dumasList = useMemo(
     () => requests.filter((r) => isDumasJenis(r.jenis)),
@@ -122,6 +131,15 @@ export function AdminDumasView({
     }
   };
 
+  const handleDownloadWord = (req: LetterRequest) => {
+    try {
+      exportDumasItemWord(req);
+      onToast('Word Formulir Pengaduan Masyarakat berhasil diunduh.', 'success');
+    } catch {
+      onToast('Gagal membuat Word pengaduan.', 'error');
+    }
+  };
+
   const handleConfirmDelete = async (id: string) => {
     setDeletingId(id);
     try {
@@ -145,14 +163,56 @@ export function AdminDumasView({
 
   return (
     <div className="py-7 px-4 sm:px-6 max-w-7xl mx-auto view-enter">
-      <div className="mb-6">
-        <p className="text-xs font-medium text-emerald-700 mb-1">Pengelolaan Pengaduan</p>
-        <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
-          Aduan Masyarakat (Dumas)
-        </h1>
-        <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Kelola laporan dan keluhan masyarakat, tinjau isi pengaduan, perbarui status tindak lanjut, dan unduh PDF sesuai format resmi Formulir Pengaduan Masyarakat.
-        </p>
+      <div className="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <p className="text-xs font-medium text-emerald-700 mb-1">Pengelolaan Pengaduan</p>
+          <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-900 tracking-tight">
+            Aduan Masyarakat (Dumas)
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-500 mt-1">
+            Kelola laporan dan keluhan masyarakat, tinjau isi pengaduan, perbarui status tindak lanjut, dan unduh PDF/Word sesuai format resmi.
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setArchiveOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs whitespace-nowrap cursor-pointer"
+          >
+            <Archive className="w-3.5 h-3.5" />
+            Lihat Arsip Lengkap
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const label =
+                statusFilter === 'ALL'
+                  ? 'Semua Aduan Masyarakat'
+                  : `Status: ${statusFilter}`;
+              exportDumasReportPDF(filtered, label);
+              onToast('Laporan Aduan Masyarakat (PDF) berhasil diunduh.', 'success');
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold shadow-xs whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Laporan PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              const label =
+                statusFilter === 'ALL'
+                  ? 'Semua Aduan Masyarakat'
+                  : `Status: ${statusFilter}`;
+              exportDumasReportWord(filtered, label);
+              onToast('Laporan Aduan Masyarakat (Word) berhasil diunduh.', 'success');
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl text-xs font-bold shadow-xs whitespace-nowrap cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Laporan Word
+          </button>
+        </div>
       </div>
 
       {/* Stat Cards */}
@@ -291,10 +351,19 @@ export function AdminDumasView({
                     <button
                       type="button"
                       onClick={() => handleDownloadPdf(req)}
-                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold transition-colors cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Unduh PDF</span>
+                      <span>PDF</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadWord(req)}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold transition-colors cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Word</span>
                     </button>
 
                     <a
@@ -451,10 +520,18 @@ export function AdminDumasView({
                     <button
                       type="button"
                       onClick={() => handleDownloadPdf(activeReq)}
-                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
-                      <span>Unduh PDF</span>
+                      <span>PDF</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDownloadWord(activeReq)}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold cursor-pointer"
+                    >
+                      <FileText className="w-3.5 h-3.5" />
+                      <span>Word</span>
                     </button>
                     <a
                       href={formatWhatsAppUrl(activeMeta.kontak)}
@@ -488,6 +565,289 @@ export function AdminDumasView({
           </div>
         </div>
       )}
+      {archiveOpen && (
+        <DumasArchiveModal
+          items={dumasList}
+          onClose={() => setArchiveOpen(false)}
+          onOpenDetail={(req) => {
+            setArchiveOpen(false);
+            setActiveReq(req);
+          }}
+          onDownloadPdf={handleDownloadPdf}
+          onDownloadWord={handleDownloadWord}
+          onToast={onToast}
+        />
+      )}
+    </div>
+  );
+}
+
+function getDumasMonthKey(r: LetterRequest): string {
+  const raw = String(r.bulanTahun || '').trim();
+  const m = raw.match(/^(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[2]}-${m[1].padStart(2, '0')}`;
+  return '';
+}
+
+function DumasArchiveModal({
+  items,
+  onClose,
+  onOpenDetail,
+  onDownloadPdf,
+  onDownloadWord,
+  onToast,
+}: {
+  items: LetterRequest[];
+  onClose: () => void;
+  onOpenDetail: (req: LetterRequest) => void;
+  onDownloadPdf: (req: LetterRequest) => void;
+  onDownloadWord: (req: LetterRequest) => void;
+  onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('ALL');
+  const [monthFilter, setMonthFilter] = useState('ALL');
+
+  const monthKeys = useMemo(() => {
+    const set = new Set<string>();
+    items.forEach((r) => {
+      const k = getDumasMonthKey(r);
+      if (k) set.add(k);
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((r) => {
+      const done = isRequestDone(r.status);
+      const isWait = r.status === 'Menunggu Diproses' || r.status === 'Menunggu Verifikasi';
+      if (statusFilter === 'MENUNGGU' && !isWait) return false;
+      if (statusFilter === 'PROSES' && (isWait || done)) return false;
+      if (statusFilter === 'SELESAI' && !done) return false;
+      if (monthFilter !== 'ALL' && getDumasMonthKey(r) !== monthFilter) return false;
+      if (!q) return true;
+      const meta = parseDumasMeta(r);
+      return [
+        r.kodeReg,
+        meta.tanggalAduan,
+        meta.nama,
+        meta.kontak,
+        meta.kejadian,
+        meta.saran,
+        getDumasStatusBadge(r.status).label,
+      ].some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }, [items, search, statusFilter, monthFilter]);
+
+  const summary = useMemo(() => {
+    const menunggu = filtered.filter(
+      (r) => r.status === 'Menunggu Diproses' || r.status === 'Menunggu Verifikasi'
+    ).length;
+    const selesai = filtered.filter((r) => isRequestDone(r.status)).length;
+    return { total: filtered.length, menunggu, proses: filtered.length - menunggu - selesai, selesai };
+  }, [filtered]);
+
+  const filterSubtitle = [
+    monthFilter !== 'ALL' ? formatMonthYearKeyLabel(monthFilter) : 'Semua Bulan',
+    statusFilter !== 'ALL' ? statusFilter : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="dumas-arsip-title"
+      className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+    >
+      <div className="bg-white rounded-3xl shadow-2xl max-w-6xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+        <div className="flex justify-between items-center px-6 py-4 bg-gradient-to-r from-slate-900 to-teal-950 text-white shrink-0">
+          <div>
+            <h2 id="dumas-arsip-title" className="text-base sm:text-lg font-extrabold">
+              Arsip Lengkap Aduan Masyarakat (Dumas)
+            </h2>
+            <p className="text-xs text-teal-100/80 mt-0.5">
+              Telusuri seluruh riwayat pengaduan, filter per bulan/status, lalu unduh laporan PDF atau Word.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup arsip aduan"
+            className="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0">
+          <div className="flex flex-wrap gap-2 items-center justify-between">
+            <div className="flex flex-wrap gap-1.5">
+              {([
+                ['ALL', 'Semua'],
+                ['MENUNGGU', 'Menunggu'],
+                ['PROSES', 'Diproses'],
+                ['SELESAI', 'Selesai'],
+              ] as Array<[StatusFilter, string]>).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setStatusFilter(val)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                    statusFilter === val
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <select
+                aria-label="Filter bulan arsip aduan"
+                value={monthFilter}
+                onChange={(e) => setMonthFilter(e.target.value)}
+                className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
+              >
+                <option value="ALL">Semua Bulan</option>
+                {monthKeys.map((k) => (
+                  <option key={k} value={k}>
+                    {formatMonthYearKeyLabel(k)}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="search"
+                aria-label="Cari arsip aduan"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari pelapor, keluhan, kode..."
+                className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+            <span>Total tampil: <strong className="text-slate-900">{summary.total}</strong></span>
+            <span>Menunggu: <strong className="text-rose-700">{summary.menunggu}</strong></span>
+            <span>Diproses: <strong className="text-amber-700">{summary.proses}</strong></span>
+            <span>Selesai: <strong className="text-emerald-700">{summary.selesai}</strong></span>
+          </div>
+        </div>
+
+        <div className="overflow-y-auto flex-1">
+          <table className="w-full text-left text-xs min-w-[780px]">
+            <thead className="bg-slate-100 text-slate-700 border-b border-slate-200 sticky top-0">
+              <tr>
+                <th className="py-2.5 px-3 font-semibold">Kode &amp; Tgl</th>
+                <th className="py-2.5 px-3 font-semibold">Pelapor &amp; WA</th>
+                <th className="py-2.5 px-3 font-semibold">Kejadian / Keluhan</th>
+                <th className="py-2.5 px-3 font-semibold">Saran / Harapan</th>
+                <th className="py-2.5 px-3 font-semibold">Status</th>
+                <th className="py-2.5 px-3 font-semibold text-center">Unduh</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 bg-white">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                    Tidak ada data arsip aduan yang sesuai filter.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((r) => {
+                  const m = parseDumasMeta(r);
+                  const badge = getDumasStatusBadge(r.status);
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-50 align-top">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="font-mono font-bold text-slate-900">{r.kodeReg}</div>
+                        <div className="text-[11px] text-slate-500">{m.tanggalAduan || r.tanggalPengajuan}</div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-bold text-slate-900">{m.nama || '-'}</div>
+                        <div className="font-mono text-[11px] text-slate-500">{m.kontak || '-'}</div>
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[260px]">
+                        <div className="text-[11px] text-slate-700 line-clamp-3">{m.kejadian || '-'}</div>
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[220px]">
+                        <div className="text-[11px] text-slate-600 line-clamp-2">{m.saran || '-'}</div>
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${badge.cls}`}>
+                          {badge.label}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenDetail(r)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[10px] font-semibold cursor-pointer"
+                          >
+                            Buka
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDownloadPdf(r)}
+                            className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-md text-[10px] font-bold cursor-pointer"
+                          >
+                            PDF
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onDownloadWord(r)}
+                            className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-md text-[10px] font-bold cursor-pointer"
+                          >
+                            Word
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                exportDumasReportPDF(filtered, filterSubtitle);
+                onToast('Laporan Arsip Aduan Masyarakat (PDF) berhasil diunduh.', 'success');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Unduh Laporan PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                exportDumasReportWord(filtered, filterSubtitle);
+                onToast('Laporan Arsip Aduan Masyarakat (Word) berhasil diunduh.', 'success');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Unduh Laporan Word
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

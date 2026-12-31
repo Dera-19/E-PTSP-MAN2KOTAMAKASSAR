@@ -62,7 +62,8 @@ export function Sidebar({
 }: Props) {
   const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
-  const isLoggedInStaff = isAdmin || isPejabat;
+  const isPenerima = session?.role === 'penerima';
+  const isLoggedInStaff = isAdmin || isPejabat || isPenerima;
   const shownName = profileDisplayName?.trim() || session?.staffName || '';
   const roleShortLabel = getStaffRoleLabel(session?.role);
 
@@ -211,24 +212,30 @@ export function Sidebar({
             </>
           )}
 
-          {isPejabat && (
+          {(isPejabat || isPenerima) && (
             <>
               <div className="px-3 pb-1.5 text-[11px] font-semibold text-slate-400">
-                Disposisi Pimpinan
+                {isPenerima ? 'Kotak Surat Penerima' : 'Disposisi Pimpinan'}
               </div>
               <button
                 type="button"
-                onClick={() => onSelectTab('pejabat')}
-                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass('pejabat')}`}
+                onClick={() => onSelectTab(isPenerima ? 'penerima' : 'pejabat')}
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass(isPenerima ? 'penerima' : 'pejabat')}`}
               >
                 <span className="flex items-center gap-3">
-                  <UserCheck className={`w-4 h-4 shrink-0 ${iconClass('pejabat')}`} />
-                  <span>Akun Pejabat</span>
+                  {isPenerima ? (
+                    <Inbox className={`w-4 h-4 shrink-0 ${iconClass('penerima')}`} />
+                  ) : (
+                    <UserCheck className={`w-4 h-4 shrink-0 ${iconClass('pejabat')}`} />
+                  )}
+                  <span>{isPenerima ? 'Surat Diteruskan' : 'Akun Pejabat'}</span>
                 </span>
                 {badgePejabat > 0 ? (
                   <span
                     className={`text-[11px] font-mono font-bold tabular-nums px-2 py-0.5 rounded-md ${
-                      activeTab === 'pejabat' ? 'bg-white/20 text-white' : 'bg-rose-50 text-rose-700'
+                      activeTab === (isPenerima ? 'penerima' : 'pejabat')
+                        ? 'bg-white/20 text-white'
+                        : 'bg-rose-50 text-rose-700'
                     }`}
                   >
                     {badgePejabat}
@@ -318,14 +325,15 @@ export function MobileHeader({
 }: Pick<Props, 'onSelectTab' | 'session' | 'profileDisplayName' | 'onLogout' | 'badgeNotification' | 'soundEnabled' | 'onToggleSound'>) {
   const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
-  const isLoggedInStaff = isAdmin || isPejabat;
+  const isPenerima = session?.role === 'penerima';
+  const isLoggedInStaff = isAdmin || isPejabat || isPenerima;
   const shownName = profileDisplayName?.trim() || session?.staffName || '';
 
   return (
       <header className="md:hidden h-14 bg-white border-b border-slate-200 flex items-center justify-between px-4 z-40 shrink-0">
         <button
           type="button"
-          onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : isPejabat ? 'pejabat' : 'home')}
+          onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : isPejabat ? 'pejabat' : isPenerima ? 'penerima' : 'home')}
           className="flex items-center gap-2.5 text-left"
         >
           <span className="w-8 h-8 rounded-lg bg-white border border-slate-200/90 flex items-center justify-center p-0.5 shrink-0">
@@ -394,6 +402,7 @@ export function MobileBottomNav({
 }: Omit<Props, 'onLogout'>) {
   const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
+  const isPenerima = session?.role === 'penerima';
 
   const btnCls = (tab: AppTab) =>
     activeTab === tab ? 'text-emerald-700 font-bold' : 'text-slate-500 font-medium';
@@ -403,7 +412,7 @@ export function MobileBottomNav({
       aria-label="Navigasi seluler"
       className="md:hidden h-14 bg-white border-t border-slate-200 flex items-center justify-around px-1 z-40 shrink-0"
     >
-      {!isAdmin && !isPejabat && (
+      {!isAdmin && !isPejabat && !isPenerima && (
         <>
           <button type="button" onClick={() => onSelectTab('home')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('home')}`}>
             <Home className="w-4 h-4 mb-0.5" />
@@ -503,11 +512,15 @@ export function MobileBottomNav({
         </>
       )}
 
-      {isPejabat && (
+      {(isPejabat || isPenerima) && (
         <>
-          <button type="button" onClick={() => onSelectTab('pejabat')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('pejabat')}`}>
-            <UserCheck className="w-4 h-4 mb-0.5" />
-            <span className="text-[10px] whitespace-nowrap">Akun Pejabat</span>
+          <button
+            type="button"
+            onClick={() => onSelectTab(isPenerima ? 'penerima' : 'pejabat')}
+            className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls(isPenerima ? 'penerima' : 'pejabat')}`}
+          >
+            {isPenerima ? <Inbox className="w-4 h-4 mb-0.5" /> : <UserCheck className="w-4 h-4 mb-0.5" />}
+            <span className="text-[10px] whitespace-nowrap">{isPenerima ? 'Surat Diteruskan' : 'Akun Pejabat'}</span>
             {badgePejabat > 0 && (
               <span className="absolute top-0.5 right-1/4 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1.5">
                 {badgePejabat}

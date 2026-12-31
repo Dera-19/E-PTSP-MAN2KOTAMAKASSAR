@@ -27,9 +27,10 @@ export type AppTab =
   | 'template'
   | 'ttd'
   | 'pejabat'
+  | 'penerima'
   | 'profil';
 
-export type StaffRole = 'admin' | 'admin_terbatas' | 'pejabat';
+export type StaffRole = 'admin' | 'admin_terbatas' | 'pejabat' | 'penerima';
 
 export type AdminPermission =
   | 'disposisi_surat'

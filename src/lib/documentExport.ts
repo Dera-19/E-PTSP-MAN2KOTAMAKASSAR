@@ -2,7 +2,10 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import {
   CustomTemplate,
+  CutiConfig,
+  CutiMeta,
   DATA_URL_CHUNK_SIZE,
+  DumasMeta,
   IncomingLetter,
   KESALAHAN_IJAZAH_JENIS_LABEL,
   LetterRequest,
@@ -33,8 +36,10 @@ import {
   formatCompactIncomingNoReg,
   formatIsoDateIndo,
   formatJenisDisplay,
+  formatNomorLegalisasi,
   formatNomorSuratLengkap,
   getBidangLombaDisplay,
+  getCutiJenisLabel,
   getEffectiveLombaStatusLabel,
   getKodeBulanTahunSekarang,
   getSignatoryInfo,
@@ -43,7 +48,11 @@ import {
   hasAdminBalasSelesai,
   hasAtasanAcc,
   isLegalisasiJenis,
+  isRequestDone,
   isRequestEffectivelyDone,
+  normalizeCutiConfig,
+  parseCutiMeta,
+  parseDumasMeta,
 } from './letterLogic';
 import { getKemenagLogoDataUrl } from './logoKemenag';
 
@@ -1592,7 +1601,7 @@ export function exportRequestsCSV(requests: LetterRequest[]): void {
   const rows = requests.map((r) => {
     const isLegalisasi = isLegalisasiJenis(r.jenis);
     const refNo = isLegalisasi
-      ? `No. ${String(r.noUrut || '001').padStart(3, '0')}`
+      ? formatNomorLegalisasi(r)
       : formatNomorSuratLengkap(r);
     const statusLabel = formatExportRequestStatus(r, isLegalisasi);
     return [refNo, r.tanggalPengajuan, r.nama, r.identitas, formatJenisDisplay(r.jenis), r.kontak, statusLabel]
@@ -1617,7 +1626,7 @@ export function exportRequestsPDF(requests: LetterRequest[]): void {
       const isLegalisasi = isLegalisasiJenis(r.jenis);
       const statusLabel = formatExportRequestStatus(r, isLegalisasi);
       return [
-        isLegalisasi ? `No. ${String(r.noUrut || '001').padStart(3, '0')}` : formatNomorSuratLengkap(r),
+        isLegalisasi ? formatNomorLegalisasi(r) : formatNomorSuratLengkap(r),
         r.tanggalPengajuan,
         r.nama,
         formatJenisDisplay(r.jenis),
@@ -1704,3 +1713,474 @@ export function exportRekapLombaPDF(letters: IncomingLetter[]): void {
   });
   doc.save('Rekap_Surat_Lomba_MAN2MKS.pdf');
 }
+
+function buildReportWordDocument(title: string, innerHtml: string, landscape = true): string {
+  const pageSize = landscape ? '841.9pt 595.3pt' : '595.3pt 841.9pt';
+  const orientation = landscape ? 'landscape' : 'portrait';
+  return `
+    <html xmlns:o='urn:schemas-microsoft-com:office:office' xmlns:w='urn:schemas-microsoft-com:office:word' xmlns='http://www.w3.org/TR/REC-html40'>
+    <head>
+      <meta charset='utf-8'>
+      <title>${escapeHtml(title)}</title>
+      <style>
+        @page WordSection1 {
+          size: ${pageSize};
+          mso-page-orientation: ${orientation};
+          margin: 1.4cm 1.4cm 1.4cm 1.4cm;
+        }
+        div.WordSection1 { page: WordSection1; }
+        body { font-family: 'Times New Roman', Times, serif; font-size: 10pt; color: #111827; line-height: 1.35; }
+        table.rekap { width: 100%; border-collapse: collapse; margin-top: 8pt; font-size: 9pt; }
+        table.rekap th { background-color: #064e3b; color: #ffffff; border: 1px solid #064e3b; padding: 5pt 6pt; text-align: left; font-weight: bold; }
+        table.rekap td { border: 1px solid #cbd5e1; padding: 4.5pt 6pt; vertical-align: top; }
+        table.rekap tr:nth-child(even) td { background-color: #f8fafc; }
+        table.form-box { width: 100%; border-collapse: collapse; margin-bottom: 8pt; font-size: 10pt; }
+        table.form-box th { background-color: #064e3b; color: #ffffff; border: 1px solid #064e3b; padding: 4pt 6pt; text-align: left; font-weight: bold; }
+        table.form-box td { border: 1px solid #475569; padding: 4pt 6pt; vertical-align: top; }
+      </style>
+    </head>
+    <body>
+      <div class="WordSection1">
+        ${buildKopWord()}
+        ${innerHtml}
+      </div>
+    </body>
+    </html>
+  `;
+}
+
+function getCutiStatusLabel(status: string): string {
+  if (isRequestDone(status)) return 'Selesai / Telah di TTD';
+  if (status === 'Menunggu Pengesahan') return 'Menunggu Pengesahan';
+  if (status === 'Sedang Diverifikasi' || status === 'Sedang Diproses') return 'Sedang Diverifikasi';
+  return 'Menunggu Verifikasi';
+}
+
+function getDumasStatusLabelReport(status: string): string {
+  if (isRequestDone(status)) return 'Selesai Ditindaklanjuti';
+  if (status === 'Sedang Diproses' || status === 'Sedang Diverifikasi') return 'Sedang Ditindaklanjuti';
+  return 'Menunggu Ditinjau';
+}
+
+export function exportCutiReportPDF(
+  requests: LetterRequest[],
+  ttdConfig: TtdConfig,
+  cutiConfig?: CutiConfig | null,
+  filterSubtitle = 'Semua Data Arsip'
+): void {
+  const cfg = normalizeCutiConfig(cutiConfig, ttdConfig);
+  const menunggu = requests.filter(
+    (r) => r.status === 'Menunggu Verifikasi' || r.status === 'Menunggu Diproses'
+  ).length;
+  const selesai = requests.filter((r) => isRequestDone(r.status)).length;
+  const proses = requests.length - menunggu - selesai;
+
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  doc.setFontSize(13);
+  doc.setFont('helvetica', 'bold');
+  doc.text('LAPORAN REKAPITULASI PENGAJUAN CUTI PEGAWAI', 14, 14);
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text('MAN 2 Kota Makassar · E-PTSP', 14, 19.5);
+  doc.setFontSize(8.5);
+  doc.setTextColor(75);
+  doc.text(
+    `Cakupan: ${filterSubtitle}  ·  Dicetak: ${getTanggalHariIniIndo()}  ·  Total: ${requests.length} (Menunggu: ${menunggu}, Diproses: ${proses}, Selesai: ${selesai})`,
+    14,
+    24.5
+  );
+  doc.setTextColor(0);
+
+  autoTable(doc, {
+    startY: 29,
+    styles: { fontSize: 7.5, cellPadding: 2.2, overflow: 'linebreak' },
+    headStyles: { fillColor: [6, 78, 59], textColor: 255, fontStyle: 'bold' },
+    head: [[
+      'No',
+      'Kode Reg & Tgl',
+      'Nama Pegawai & NIP',
+      'Jabatan & Unit Kerja',
+      'Jenis Cuti',
+      'Lama & Periode',
+      'Alasan Cuti',
+      'Keputusan Pejabat',
+      'Status',
+    ]],
+    body: requests.map((r, idx) => {
+      const m = parseCutiMeta(r, ttdConfig, cfg);
+      return [
+        String(idx + 1),
+        `${r.kodeReg}\n${m.tglSurat || r.tanggalPengajuan}`,
+        `${m.nama}\nNIP. ${m.nip || '-'}${m.telpon ? `\nWA: ${m.telpon}` : ''}`,
+        `${m.jabatan || '-'}\n${m.golPangkat || '-'} · ${m.unitKerja || '-'}`,
+        getCutiJenisLabel(m.jenisCutiId),
+        `${m.lamaCuti || '-'}\n${m.tglMulai || '-'} s/d ${m.tglSelesai || '-'}`,
+        m.alasanCuti || '-',
+        m.keputusanPejabat ? m.keputusanPejabat.replace(/_/g, ' ') : '-',
+        getCutiStatusLabel(r.status),
+      ];
+    }),
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 28 },
+      2: { cellWidth: 38 },
+      3: { cellWidth: 34 },
+      4: { cellWidth: 27 },
+      5: { cellWidth: 34 },
+      6: { cellWidth: 46 },
+      7: { cellWidth: 26 },
+      8: { cellWidth: 26 },
+    },
+  });
+  doc.save('Laporan_Cuti_Pegawai_MAN2MKS.pdf');
+}
+
+export function exportCutiReportWord(
+  requests: LetterRequest[],
+  ttdConfig: TtdConfig,
+  cutiConfig?: CutiConfig | null,
+  filterSubtitle = 'Semua Data Arsip'
+): void {
+  const cfg = normalizeCutiConfig(cutiConfig, ttdConfig);
+  const menunggu = requests.filter(
+    (r) => r.status === 'Menunggu Verifikasi' || r.status === 'Menunggu Diproses'
+  ).length;
+  const selesai = requests.filter((r) => isRequestDone(r.status)).length;
+  const proses = requests.length - menunggu - selesai;
+
+  const rowsHtml = requests.length === 0
+    ? `<tr><td colspan="9" style="text-align:center; padding:12pt;">Belum ada data pengajuan cuti.</td></tr>`
+    : requests
+        .map((r, idx) => {
+          const m = parseCutiMeta(r, ttdConfig, cfg);
+          return `
+            <tr>
+              <td style="text-align:center;">${idx + 1}</td>
+              <td><b>${escapeHtml(r.kodeReg)}</b><br/>${escapeHtml(m.tglSurat || r.tanggalPengajuan)}</td>
+              <td><b>${escapeHtml(m.nama)}</b><br/>NIP. ${escapeHtml(m.nip || '-')}${m.telpon ? `<br/>WA: ${escapeHtml(m.telpon)}` : ''}</td>
+              <td>${escapeHtml(m.jabatan || '-')}<br/>${escapeHtml(m.golPangkat || '-')} · ${escapeHtml(m.unitKerja || '-')}</td>
+              <td>${escapeHtml(getCutiJenisLabel(m.jenisCutiId))}</td>
+              <td>${escapeHtml(m.lamaCuti || '-')}<br/>${escapeHtml(m.tglMulai || '-')} s/d ${escapeHtml(m.tglSelesai || '-')}</td>
+              <td>${escapeHtml(m.alasanCuti || '-')}</td>
+              <td>${escapeHtml(m.keputusanPejabat ? m.keputusanPejabat.replace(/_/g, ' ') : '-')}</td>
+              <td>${escapeHtml(getCutiStatusLabel(r.status))}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+  const innerHtml = `
+    <div style="text-align:center; margin-bottom:10pt;">
+      <div style="font-size:13pt; font-weight:bold; text-decoration:underline;">LAPORAN REKAPITULASI PENGAJUAN CUTI PEGAWAI</div>
+      <div style="font-size:9.5pt; color:#334155; margin-top:3pt;">
+        Cakupan: ${escapeHtml(filterSubtitle)} &nbsp;|&nbsp; Dicetak: ${escapeHtml(getTanggalHariIniIndo())}
+      </div>
+      <div style="font-size:9.5pt; margin-top:2pt;">
+        Total: <b>${requests.length}</b> &nbsp;·&nbsp; Menunggu: <b>${menunggu}</b> &nbsp;·&nbsp; Diproses: <b>${proses}</b> &nbsp;·&nbsp; Selesai: <b>${selesai}</b>
+      </div>
+    </div>
+    <table class="rekap">
+      <thead>
+        <tr>
+          <th style="width:24pt; text-align:center;">No</th>
+          <th>Kode Reg &amp; Tgl</th>
+          <th>Nama Pegawai &amp; NIP</th>
+          <th>Jabatan &amp; Unit Kerja</th>
+          <th>Jenis Cuti</th>
+          <th>Lama &amp; Periode</th>
+          <th>Alasan Cuti</th>
+          <th>Keputusan Pejabat</th>
+          <th>Status</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <table style="width:100%; margin-top:20pt; border-collapse:collapse;">
+      <tr>
+        <td style="width:65%;"></td>
+        <td style="text-align:left; font-size:10pt;">
+          Makassar, ${escapeHtml(getTanggalHariIniIndo())}<br/>
+          ${escapeHtml(cfg.pejabatJabatan || 'KEPALA')},<br/><br/><br/><br/>
+          <b><u>${escapeHtml(cfg.pejabatNama || '-')}</u></b><br/>
+          ${cfg.pejabatNip ? `NIP. ${escapeHtml(cfg.pejabatNip)}` : ''}
+        </td>
+      </tr>
+    </table>
+  `;
+
+  downloadBlobFile(
+    '\ufeff' + buildReportWordDocument('Laporan Pengajuan Cuti Pegawai', innerHtml, true),
+    'Laporan_Cuti_Pegawai_MAN2MKS.doc',
+    'application/msword'
+  );
+}
+
+export function exportCutiItemWord(
+  req: LetterRequest,
+  ttdConfig: TtdConfig,
+  overrideMeta?: Partial<CutiMeta>,
+  cutiConfig?: CutiConfig | null
+): void {
+  const cfg = normalizeCutiConfig(cutiConfig, ttdConfig);
+  const parsed = parseCutiMeta(req, ttdConfig, cfg);
+  const m: CutiMeta = overrideMeta ? { ...parsed, ...overrideMeta } : parsed;
+  const safeName = String(m.nama || req.nama || 'Pegawai').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+
+  const innerHtml = `
+    <div style="text-align:center; margin-bottom:10pt;">
+      <div style="font-size:12pt; font-weight:bold; text-decoration:underline;">FORMULIR PERMINTAAN DAN PEMBERIAN CUTI</div>
+      <div style="font-size:9.5pt; color:#334155; margin-top:2pt;">Kode Registrasi: ${escapeHtml(req.kodeReg)} &nbsp;|&nbsp; Tanggal: ${escapeHtml(m.tglSurat || req.tanggalPengajuan)}</div>
+    </div>
+    <table class="form-box">
+      <thead><tr><th colspan="4">I. DATA PEGAWAI</th></tr></thead>
+      <tbody>
+        <tr><td style="width:18%;">Nama</td><td style="width:32%;"><b>${escapeHtml(m.nama)}</b></td><td style="width:18%;">NIP</td><td style="width:32%;">${escapeHtml(m.nip || '-')}</td></tr>
+        <tr><td>Jabatan</td><td>${escapeHtml(m.jabatan || '-')}</td><td>Masa Kerja</td><td>${escapeHtml(m.masaKerja || '-')}</td></tr>
+        <tr><td>Unit Kerja</td><td>${escapeHtml(m.unitKerja || '-')}</td><td>Pangkat/Gol</td><td>${escapeHtml(m.golPangkat || '-')}</td></tr>
+      </tbody>
+    </table>
+    <table class="form-box">
+      <thead><tr><th>II. JENIS CUTI YANG DIAMBIL</th></tr></thead>
+      <tbody><tr><td><b>${escapeHtml(getCutiJenisLabel(m.jenisCutiId))}</b></td></tr></tbody>
+    </table>
+    <table class="form-box">
+      <thead><tr><th>III. ALASAN CUTI</th></tr></thead>
+      <tbody><tr><td>${escapeHtml(m.alasanCuti || '-').replace(/\n/g, '<br/>')}</td></tr></tbody>
+    </table>
+    <table class="form-box">
+      <thead><tr><th colspan="4">IV. LAMANYA CUTI</th></tr></thead>
+      <tbody>
+        <tr><td style="width:18%;">Selama</td><td style="width:32%;"><b>${escapeHtml(m.lamaCuti || '-')}</b></td><td style="width:18%;">Mulai s.d. Selesai</td><td style="width:32%;">${escapeHtml(m.tglMulai || '-')} s/d ${escapeHtml(m.tglSelesai || '-')}</td></tr>
+      </tbody>
+    </table>
+    <table class="form-box">
+      <thead><tr><th colspan="3">V. CATATAN CUTI (N-2 / N-1 / N)</th></tr></thead>
+      <tbody>
+        <tr><td>N-2: Sisa ${escapeHtml(m.catatanN2Sisa || '-')} ${m.catatanN2Ket ? `(${escapeHtml(m.catatanN2Ket)})` : ''}</td><td>N-1: Sisa ${escapeHtml(m.catatanN1Sisa || '-')} ${m.catatanN1Ket ? `(${escapeHtml(m.catatanN1Ket)})` : ''}</td><td>N: Sisa ${escapeHtml(m.catatanNSisa || '-')} ${m.catatanNKet ? `(${escapeHtml(m.catatanNKet)})` : ''}</td></tr>
+      </tbody>
+    </table>
+    <table class="form-box">
+      <thead><tr><th colspan="2">VI. ALAMAT SELAMA MENJALANKAN CUTI</th></tr></thead>
+      <tbody>
+        <tr><td style="width:65%;">${escapeHtml(m.alamatCuti || '-').replace(/\n/g, '<br/>')}</td><td style="width:35%;">Telp/WA: ${escapeHtml(m.telpon || '-')}</td></tr>
+      </tbody>
+    </table>
+    <table class="form-box">
+      <thead><tr><th>VII. PERTIMBANGAN ATASAN LANGSUNG</th><th>VIII. KEPUTUSAN PEJABAT YANG BERWENANG</th></tr></thead>
+      <tbody>
+        <tr>
+          <td style="width:50%;">
+            Keputusan: <b>${escapeHtml(m.pertimbanganAtasan ? m.pertimbanganAtasan.replace(/_/g, ' ') : '-')}</b><br/>
+            ${m.catatanAtasan ? `Catatan: ${escapeHtml(m.catatanAtasan)}<br/>` : ''}
+            <br/><br/>
+            <b><u>${escapeHtml(m.atasanNama || cfg.atasanNama || '-')}</u></b><br/>
+            ${(m.atasanNip || cfg.atasanNip) ? `NIP. ${escapeHtml(m.atasanNip || cfg.atasanNip)}` : ''}
+          </td>
+          <td style="width:50%;">
+            Keputusan: <b>${escapeHtml(m.keputusanPejabat ? m.keputusanPejabat.replace(/_/g, ' ') : '-')}</b><br/>
+            ${m.catatanPejabat ? `Catatan: ${escapeHtml(m.catatanPejabat)}<br/>` : ''}
+            <br/><br/>
+            <b><u>${escapeHtml(m.pejabatNama || cfg.pejabatNama || '-')}</u></b><br/>
+            ${(m.pejabatNip || cfg.pejabatNip) ? `NIP. ${escapeHtml(m.pejabatNip || cfg.pejabatNip)}` : ''}
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  `;
+
+  downloadBlobFile(
+    '\ufeff' + buildReportWordDocument(`Formulir Cuti - ${m.nama}`, innerHtml, false),
+    `Formulir_Cuti_${safeName}.doc`,
+    'application/msword'
+  );
+}
+
+export function exportDumasReportPDF(
+  requests: LetterRequest[],
+  filterSubtitle = 'Semua Data Arsip'
+): void {
+  const menunggu = requests.filter(
+    (r) => r.status === 'Menunggu Diproses' || r.status === 'Menunggu Verifikasi'
+  ).length;
+  const selesai = requests.filter((r) => isRequestDone(r.status)).length;
+  const proses = requests.length - menunggu - selesai;
+
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+  doc.setFontSize(13);
+  doc.setFont('helvetica', 'bold');
+  doc.text('LAPORAN REKAPITULASI ADUAN MASYARAKAT (DUMAS)', 14, 14);
+  doc.setFontSize(9.5);
+  doc.setFont('helvetica', 'normal');
+  doc.text('MAN 2 Kota Makassar · E-PTSP', 14, 19.5);
+  doc.setFontSize(8.5);
+  doc.setTextColor(75);
+  doc.text(
+    `Cakupan: ${filterSubtitle}  ·  Dicetak: ${getTanggalHariIniIndo()}  ·  Total: ${requests.length} (Menunggu: ${menunggu}, Diproses: ${proses}, Selesai: ${selesai})`,
+    14,
+    24.5
+  );
+  doc.setTextColor(0);
+
+  autoTable(doc, {
+    startY: 29,
+    styles: { fontSize: 7.5, cellPadding: 2.3, overflow: 'linebreak' },
+    headStyles: { fillColor: [6, 78, 59], textColor: 255, fontStyle: 'bold' },
+    head: [[
+      'No',
+      'Kode Reg & Tgl',
+      'Nama Pelapor',
+      'No. HP / WA',
+      'Cerita Kejadian / Keluhan',
+      'Saran / Harapan Perbaikan',
+      'Status Tindak Lanjut',
+    ]],
+    body: requests.map((r, idx) => {
+      const m = parseDumasMeta(r);
+      return [
+        String(idx + 1),
+        `${r.kodeReg}\n${m.tanggalAduan || r.tanggalPengajuan}`,
+        m.nama || '-',
+        m.kontak || '-',
+        m.kejadian || '-',
+        m.saran || '-',
+        getDumasStatusLabelReport(r.status),
+      ];
+    }),
+    columnStyles: {
+      0: { cellWidth: 9, halign: 'center' },
+      1: { cellWidth: 30 },
+      2: { cellWidth: 36 },
+      3: { cellWidth: 28 },
+      4: { cellWidth: 74 },
+      5: { cellWidth: 60 },
+      6: { cellWidth: 31 },
+    },
+  });
+  doc.save('Laporan_Aduan_Masyarakat_MAN2MKS.pdf');
+}
+
+export function exportDumasReportWord(
+  requests: LetterRequest[],
+  filterSubtitle = 'Semua Data Arsip'
+): void {
+  const menunggu = requests.filter(
+    (r) => r.status === 'Menunggu Diproses' || r.status === 'Menunggu Verifikasi'
+  ).length;
+  const selesai = requests.filter((r) => isRequestDone(r.status)).length;
+  const proses = requests.length - menunggu - selesai;
+
+  const rowsHtml = requests.length === 0
+    ? `<tr><td colspan="7" style="text-align:center; padding:12pt;">Belum ada data aduan masyarakat.</td></tr>`
+    : requests
+        .map((r, idx) => {
+          const m = parseDumasMeta(r);
+          return `
+            <tr>
+              <td style="text-align:center;">${idx + 1}</td>
+              <td><b>${escapeHtml(r.kodeReg)}</b><br/>${escapeHtml(m.tanggalAduan || r.tanggalPengajuan)}</td>
+              <td><b>${escapeHtml(m.nama || '-')}</b></td>
+              <td>${escapeHtml(m.kontak || '-')}</td>
+              <td>${escapeHtml(m.kejadian || '-').replace(/\n/g, '<br/>')}</td>
+              <td>${escapeHtml(m.saran || '-').replace(/\n/g, '<br/>')}</td>
+              <td>${escapeHtml(getDumasStatusLabelReport(r.status))}</td>
+            </tr>
+          `;
+        })
+        .join('');
+
+  const innerHtml = `
+    <div style="text-align:center; margin-bottom:10pt;">
+      <div style="font-size:13pt; font-weight:bold; text-decoration:underline;">LAPORAN REKAPITULASI ADUAN MASYARAKAT (DUMAS)</div>
+      <div style="font-size:9.5pt; color:#334155; margin-top:3pt;">
+        Cakupan: ${escapeHtml(filterSubtitle)} &nbsp;|&nbsp; Dicetak: ${escapeHtml(getTanggalHariIniIndo())}
+      </div>
+      <div style="font-size:9.5pt; margin-top:2pt;">
+        Total: <b>${requests.length}</b> &nbsp;·&nbsp; Menunggu: <b>${menunggu}</b> &nbsp;·&nbsp; Diproses: <b>${proses}</b> &nbsp;·&nbsp; Selesai: <b>${selesai}</b>
+      </div>
+    </div>
+    <table class="rekap">
+      <thead>
+        <tr>
+          <th style="width:24pt; text-align:center;">No</th>
+          <th>Kode Reg &amp; Tgl</th>
+          <th>Nama Pelapor</th>
+          <th>No. HP / WA</th>
+          <th>Cerita Kejadian / Keluhan</th>
+          <th>Saran / Harapan Perbaikan</th>
+          <th>Status Tindak Lanjut</th>
+        </tr>
+      </thead>
+      <tbody>${rowsHtml}</tbody>
+    </table>
+    <table style="width:100%; margin-top:20pt; border-collapse:collapse;">
+      <tr>
+        <td style="width:68%;"></td>
+        <td style="text-align:left; font-size:10pt;">
+          Makassar, ${escapeHtml(getTanggalHariIniIndo())}<br/>
+          Admin E-PTSP MAN 2 Kota Makassar<br/><br/><br/><br/>
+          ( ______________________________ )
+        </td>
+      </tr>
+    </table>
+  `;
+
+  downloadBlobFile(
+    '\ufeff' + buildReportWordDocument('Laporan Aduan Masyarakat', innerHtml, true),
+    'Laporan_Aduan_Masyarakat_MAN2MKS.doc',
+    'application/msword'
+  );
+}
+
+export function exportDumasItemWord(
+  req: Partial<LetterRequest>,
+  overrideMeta?: Partial<DumasMeta>
+): void {
+  const parsed = parseDumasMeta(req);
+  const m: DumasMeta = overrideMeta ? { ...parsed, ...overrideMeta } : parsed;
+  const safeName = String(m.nama || req.nama || 'Pelapor').replace(/[^a-zA-Z0-9_-]/g, '_').slice(0, 40);
+
+  const innerHtml = `
+    <div style="text-align:center; margin-bottom:12pt;">
+      <div style="font-size:12.5pt; font-weight:bold; text-decoration:underline;">FORMULIR PENGADUAN MASYARAKAT</div>
+      <div style="font-size:9.5pt; color:#334155; margin-top:2pt;">Kode Registrasi: ${escapeHtml(req.kodeReg || '-')} &nbsp;|&nbsp; Status: ${escapeHtml(getDumasStatusLabelReport(req.status || ''))}</div>
+    </div>
+    <table class="form-box">
+      <thead><tr><th colspan="2">1. DATA PELAPOR</th></tr></thead>
+      <tbody>
+        <tr><td style="width:30%;">Tanggal Pengaduan</td><td>${escapeHtml(m.tanggalAduan || '-')}</td></tr>
+        <tr><td>Nama Pelapor</td><td><b>${escapeHtml(m.nama || '-')}</b></td></tr>
+        <tr><td>Nomor HP / WhatsApp</td><td>${escapeHtml(m.kontak || '-')}</td></tr>
+      </tbody>
+    </table>
+    <table class="form-box">
+      <thead><tr><th>2. ISI PENGADUAN / KELUHAN</th></tr></thead>
+      <tbody>
+        <tr>
+          <td>
+            <b>Ceritakan Kejadian / Keluhan Anda:</b><br/>
+            <div style="margin-top:4pt; margin-bottom:10pt; min-height:48pt;">${escapeHtml(m.kejadian || '-').replace(/\n/g, '<br/>')}</div>
+            <b>Saran / Harapan Perbaikan:</b><br/>
+            <div style="margin-top:4pt; min-height:36pt;">${escapeHtml(m.saran || '-').replace(/\n/g, '<br/>')}</div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <table style="width:100%; margin-top:20pt; border-collapse:collapse;">
+      <tr>
+        <td style="width:55%; font-size:9.5pt; color:#475569;">Dicetak pada: ${escapeHtml(getTanggalHariIniIndo())}</td>
+        <td style="text-align:left; font-size:10pt;">
+          Makassar, ${escapeHtml(m.tanggalAduan || getTanggalHariIniIndo())}<br/>
+          Pelapor,<br/><br/><br/><br/>
+          <b><u>${escapeHtml(m.nama || '-')}</u></b>
+        </td>
+      </tr>
+    </table>
+  `;
+
+  downloadBlobFile(
+    '\ufeff' + buildReportWordDocument(`Pengaduan Masyarakat - ${m.nama}`, innerHtml, false),
+    `Pengaduan_Masyarakat_${safeName}.doc`,
+    'application/msword'
+  );
+}
+

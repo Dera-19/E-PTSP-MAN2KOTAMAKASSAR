@@ -84,8 +84,14 @@ service cloud.firestore {
         && get(staffDocPath(request.auth.token.email)).data.name.lower().matches('(?s).*(kepala\\s+madrasah|wakil\\s+kepala|wakamad|\\bwaka\\b|kepala\\s+tata\\s+usaha|\\bktu\\b).*');
     }
 
+    function isPenerima() {
+      return isVerified()
+        && exists(staffDocPath(request.auth.token.email))
+        && get(staffDocPath(request.auth.token.email)).data.role == 'penerima';
+    }
+
     function isStaff() {
-      return isAdmin() || isPejabat();
+      return isAdmin() || isPejabat() || isPenerima();
     }
 
     function isOptString(val, maxLen) {
@@ -130,7 +136,7 @@ service cloud.firestore {
         && isValidId(data.id)
         && isReqString(data.email, 5, 120)
         && isReqString(data.name, 2, 80)
-        && data.role in ['admin', 'admin_terbatas', 'pejabat']
+        && data.role in ['admin', 'admin_terbatas', 'pejabat', 'penerima']
         && (!('permissions' in data) || isValidAdminPermissions(data.permissions))
         && (data.role != 'admin_terbatas' || ('permissions' in data && isValidAdminPermissions(data.permissions)))
         && data.createdAt == request.time
@@ -141,7 +147,7 @@ service cloud.firestore {
       return isValidId(data.id)
         && isReqString(data.email, 5, 120)
         && isReqString(data.name, 2, 80)
-        && data.role in ['admin', 'admin_terbatas', 'pejabat']
+        && data.role in ['admin', 'admin_terbatas', 'pejabat', 'penerima']
         && (!('permissions' in data) || isValidAdminPermissions(data.permissions))
         && (data.role != 'admin_terbatas' || ('permissions' in data && isValidAdminPermissions(data.permissions)))
         && data.createdAt is timestamp

@@ -6,6 +6,7 @@ import {
   BellOff,
   CalendarOff,
   ClipboardList,
+  Clock,
   FilePlus2,
   FileSignature,
   Home,
@@ -103,7 +104,8 @@ export function TopHeader({
 }: TopHeaderProps) {
   const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
-  const isLoggedInStaff = isAdmin || isPejabat;
+  const isPenerima = session?.role === 'penerima';
+  const isLoggedInStaff = isAdmin || isPejabat || isPenerima;
   const shownName = profileDisplayName?.trim() || session?.staffName || '';
 
   const adminGroup: 'manage' | 'config' | 'public' = ADMIN_CONFIG_TAB_IDS.includes(activeTab)
@@ -135,6 +137,11 @@ export function TopHeader({
     { id: 'profil', label: 'Profil Akun', Icon: UserCircle },
   ];
 
+  const penerimaTabs: SubTabItem[] = [
+    { id: 'penerima', label: 'Surat Diteruskan', Icon: Inbox, badge: badgePejabat },
+    { id: 'profil', label: 'Profil Akun', Icon: UserCircle },
+  ];
+
   const subTabs: SubTabItem[] = isAdmin
     ? adminGroup === 'manage'
       ? adminManageTabs
@@ -143,7 +150,9 @@ export function TopHeader({
         : PUBLIC_TABS
     : isPejabat
       ? pejabatTabs
-      : PUBLIC_TABS;
+      : isPenerima
+        ? penerimaTabs
+        : PUBLIC_TABS;
 
   const sectionHeading = (() => {
     if (isAdmin) {
@@ -152,6 +161,7 @@ export function TopHeader({
       return 'Panel Pengelola';
     }
     if (isPejabat) return 'Panel Pejabat';
+    if (isPenerima) return 'Surat Diteruskan';
     switch (activeTab) {
       case 'home':
         return 'E-PTSP MAN 2 Kota Makassar';
@@ -182,7 +192,7 @@ export function TopHeader({
     ? (canAccessAdminTab(session, 'admin') ? badgeIncoming : 0) +
       (canAccessAdminTab(session, 'req-admin') ? badgeRequests : 0) +
       (canAccessAdminTab(session, 'cuti-admin') ? badgeCuti : 0)
-    : isPejabat
+    : isPejabat || isPenerima
       ? badgePejabat
       : 0;
 
@@ -200,7 +210,7 @@ export function TopHeader({
         <div className="flex items-center gap-6 min-w-0">
           <button
             type="button"
-            onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : isPejabat ? 'pejabat' : 'home')}
+            onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : isPejabat ? 'pejabat' : isPenerima ? 'penerima' : 'home')}
             className="flex items-center gap-2.5 text-left shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-lime-300 rounded-lg"
           >
             <span className="w-8 h-8 rounded-lg bg-white flex items-center justify-center p-0.5 shrink-0">
@@ -220,35 +230,8 @@ export function TopHeader({
             </span>
           </button>
 
-          {/* Desktop Primary Nav */}
-          <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-1 min-w-0">
-            {!isLoggedInStaff && (
-              <>
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('home')}
-                  className={topNavBtnCls(activeTab === 'home')}
-                >
-                  Beranda
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('home')}
-                  className={topNavBtnCls(
-                    ['user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas'].includes(activeTab)
-                  )}
-                >
-                  Layanan
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onSelectTab('tracking')}
-                  className={topNavBtnCls(activeTab === 'tracking')}
-                >
-                  Lacak Layanan
-                </button>
-              </>
-            )}
+          {/* Desktop Primary Nav for staff */}
+          <nav aria-label="Navigasi utama staf" className={`items-center gap-1 min-w-0 ${isLoggedInStaff ? 'hidden md:flex' : 'hidden'}`}>
 
             {isAdmin && (
               <>
@@ -292,14 +275,14 @@ export function TopHeader({
               </>
             )}
 
-            {isPejabat && (
+            {(isPejabat || isPenerima) && (
               <>
                 <button
                   type="button"
-                  onClick={() => onSelectTab('pejabat')}
-                  className={topNavBtnCls(activeTab === 'pejabat')}
+                  onClick={() => onSelectTab(isPenerima ? 'penerima' : 'pejabat')}
+                  className={topNavBtnCls(activeTab === (isPenerima ? 'penerima' : 'pejabat'))}
                 >
-                  Disposisi
+                  {isPenerima ? 'Surat Diteruskan' : 'Disposisi'}
                 </button>
                 <button
                   type="button"
@@ -331,7 +314,7 @@ export function TopHeader({
               {pendingTotal > 0 && (
                 <button
                   type="button"
-                  onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : 'pejabat')}
+                  onClick={() => onSelectTab(isAdmin ? getDefaultAdminTab(session) : isPenerima ? 'penerima' : 'pejabat')}
                   className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-lime-300 hover:bg-lime-200 text-emerald-950 font-bold text-xs tabular-nums transition-colors whitespace-nowrap cursor-pointer"
                 >
                   <span>{pendingTotal} menunggu</span>
@@ -397,25 +380,73 @@ export function TopHeader({
         const showSubTabs = isLoggedInStaff && !(isAdmin && adminGroup === 'public');
         if (showPublicActionBar) {
           return (
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-center gap-3 flex-wrap">
-              <a
-                href={formatWhatsAppUrl(NARAHUBUNG_WA)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors whitespace-nowrap"
-              >
-                <MessageCircle className="w-4 h-4 text-lime-300" />
-                <span>Hubungi Admin</span>
-              </a>
-              <button
-                type="button"
-                onClick={() => onSelectTab('tracking')}
-                className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-lime-300 hover:bg-lime-200 text-emerald-950 text-sm font-bold transition-colors whitespace-nowrap cursor-pointer shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                <SearchCheck className="w-4 h-4" />
-                <span>Lacak Layanan</span>
-              </button>
-            </div>
+            <>
+              <div className="bg-black/15 border-b border-white/10">
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 py-2 flex flex-wrap items-center justify-center md:justify-start gap-x-3 gap-y-1 text-[11px] sm:text-xs text-emerald-50/95">
+                  <span className="inline-flex items-center gap-1.5 font-semibold text-lime-300 whitespace-nowrap">
+                    <Clock className="w-3.5 h-3.5 shrink-0" />
+                    <span>Jadwal Layanan</span>
+                  </span>
+                  <span className="hidden sm:inline text-white/25" aria-hidden="true">|</span>
+                  <span className="tabular-nums whitespace-nowrap">
+                    <span className="text-emerald-200/85">Senin–Sabtu</span>{' '}
+                    <strong className="font-semibold text-white">07.30–15.30 WITA</strong>
+                  </span>
+                  <span className="text-white/25" aria-hidden="true">·</span>
+                  <span className="tabular-nums whitespace-nowrap">
+                    <span className="text-emerald-200/85">Jum&apos;at</span>{' '}
+                    <strong className="font-semibold text-white">07.30–16.00 WITA</strong>
+                  </span>
+                </div>
+              </div>
+              <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 sm:py-3.5 flex items-center justify-center md:justify-between gap-3 flex-wrap">
+              <nav aria-label="Navigasi utama" className="hidden md:flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('home')}
+                  className={topNavBtnCls(activeTab === 'home')}
+                >
+                  Beranda
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('home')}
+                  className={topNavBtnCls(
+                    ['user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas'].includes(activeTab)
+                  )}
+                >
+                  Layanan
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('tracking')}
+                  className={topNavBtnCls(activeTab === 'tracking')}
+                >
+                  Lacak Layanan
+                </button>
+              </nav>
+
+              <div className="flex items-center justify-center gap-3 flex-wrap">
+                <a
+                  href={formatWhatsAppUrl(NARAHUBUNG_WA)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-white/25 bg-white/10 hover:bg-white/20 text-white text-sm font-semibold transition-colors whitespace-nowrap"
+                >
+                  <MessageCircle className="w-4 h-4 text-lime-300" />
+                  <span>Hubungi Admin</span>
+                </a>
+                <button
+                  type="button"
+                  onClick={() => onSelectTab('tracking')}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-lime-300 hover:bg-lime-200 text-emerald-950 text-sm font-bold transition-colors whitespace-nowrap cursor-pointer shadow-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
+                >
+                  <SearchCheck className="w-4 h-4" />
+                  <span>Lacak Layanan</span>
+                </button>
+              </div>
+              </div>
+            </>
           );
         }
         return (

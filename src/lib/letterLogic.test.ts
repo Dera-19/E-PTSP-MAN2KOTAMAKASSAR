@@ -11,12 +11,14 @@ import {
   buildLombaShareUrl,
   buildLulusContentData,
   buildPenelitianContentData,
+  buildPPLContentData,
   buildSuratTugasContentData,
   buildTrackingKey,
   buildUnifiedLetterTimeline,
   canAccessAdminTab,
   canEditSavedLembarDisposisi,
   composeHariTanggalRange,
+  composeTanggalRangeNoDay,
   computeCutiDaysIndo,
   computeNextTrackingStages,
   convertCopiedTemplateText,
@@ -37,6 +39,7 @@ import {
   formatIsoDateIndo,
   formatLembarDisposisiRiwayatMessage,
   formatMonthYearKeyLabel,
+  formatNomorLegalisasi,
   formatNomorSuratLengkap,
   formatRiwayatDisposisiLine,
   formatSequentialRegCode,
@@ -53,6 +56,7 @@ import {
   getEffectiveLombaStatusLabel,
   getKategoriSuratDisplay,
   getKodeKategoriPrefix,
+  getLatestLegalisasiRequest,
   getLegalisasiCatatanPublik,
   getLegalisasiStageText,
   getLetterMonthYearKey,
@@ -189,6 +193,57 @@ test('composeHariTanggalRange formats single day and multi-day ranges in Indones
     'Jumat s.d. Minggu, 25 Desember 2026 s.d. 27 Desember 2026'
   );
   assert.equal(composeHariTanggalRange('2026-12-25', 'Senin', '', 'AUTO'), 'Senin, 25 Desember 2026');
+});
+
+test('composeTanggalRangeNoDay formats single date and range without weekday name', () => {
+  assert.equal(composeTanggalRangeNoDay('2026-12-25', ''), '25 Desember 2026');
+  assert.equal(
+    composeTanggalRangeNoDay('2026-12-25', '2026-12-27'),
+    '25 Desember 2026 s.d. 27 Desember 2026'
+  );
+  assert.equal(composeTanggalRangeNoDay('2026-12-25', '2026-12-25'), '25 Desember 2026');
+  assert.equal(composeTanggalRangeNoDay('', ''), '');
+});
+
+test('buildPPLContentData strips weekday names and ranges from date text', () => {
+  const resRange = buildPPLContentData({
+    id: 'ppl-1',
+    jenis: 'Surat Keterangan Telah Melakukan PPL',
+    jenisPpl: 'PPL III',
+    tglPenelitian: 'Kamis s.d. Selasa, 24 Desember 2026 s.d. 22 Desember 2026',
+  } as never);
+  assert.equal(
+    resRange.isiUtama,
+    'Benar telah melaksanakan kegiatan Praktik Pengalaman Lapangan (PPL III) pada tanggal 24 Desember 2026 s.d. 22 Desember 2026 di MAN 2 Kota Makassar.'
+  );
+
+  const resSingle = buildPPLContentData({
+    id: 'ppl-2',
+    jenis: 'Surat Keterangan Telah Melakukan PPL',
+    jenisPpl: 'PPL',
+    tglPenelitian: 'tanggal Jumat, 25 Desember 2026',
+  } as never);
+  assert.equal(
+    resSingle.isiUtama,
+    'Benar telah melaksanakan kegiatan Praktik Pengalaman Lapangan (PPL) pada tanggal 25 Desember 2026 di MAN 2 Kota Makassar.'
+  );
+});
+
+test('formatNomorLegalisasi and getLatestLegalisasiRequest handle custom numbering for all legalisasi types', () => {
+  assert.equal(formatNomorLegalisasi({ noUrut: '145', bulanTahun: '12/2026' }), 'LEG.145/MA/12/2026');
+  assert.equal(formatNomorLegalisasi({ noUrut: '5', bulanTahun: '12/2026' }), 'LEG.005/MA/12/2026');
+  assert.equal(formatNomorLegalisasi({ noUrut: 'LEG.009', bulanTahun: '01/2027' }), 'LEG.009/MA/01/2027');
+
+  const list = [
+    { jenis: 'Legalisasi Ijazah', noUrut: '001', kodeKlasifikasi: 'LEGALISASI', bulanTahun: '12/2026' },
+    { jenis: 'Legalisasi Rapor', noUrut: '145', kodeKlasifikasi: 'LEGALISASI', bulanTahun: '12/2026' },
+    { jenis: 'Legalisasi Sertifikat Akreditasi Madrasah', noUrut: '089', kodeKlasifikasi: 'LEGALISASI', bulanTahun: '12/2026' },
+    { jenis: 'Surat Keterangan Aktif Murid', noUrut: '999', kodeKlasifikasi: 'PP.00.6', bulanTahun: '12/2026' },
+  ];
+  const latest = getLatestLegalisasiRequest(list);
+  assert.ok(latest);
+  assert.equal(formatNomorLegalisasi(latest), 'LEG.145/MA/12/2026');
+  assert.equal(getLatestLegalisasiRequest([]), null);
 });
 
 test('formatWhatsAppUrl normalizes Indonesian local numbers', () => {
@@ -1884,6 +1939,12 @@ test('Super Admin and Admin Terbatas RBAC helpers enforce permission scoping and
     role: 'pejabat' as const,
     staffName: 'Wakamad Humas',
   };
+  const penerimaSession = {
+    ...superAdminSession,
+    email: 'pembina@man2.sch.id',
+    role: 'penerima' as const,
+    staffName: 'Pembina OSIS',
+  };
 
   // hasAdminPermission
   assert.equal(hasAdminPermission(superAdminSession, 'hapus_data'), true);
@@ -1892,6 +1953,9 @@ test('Super Admin and Admin Terbatas RBAC helpers enforce permission scoping and
   assert.equal(hasAdminPermission(limitedPrintOnly, 'hapus_data'), false);
   assert.equal(hasAdminPermission(limitedPrintOnly, 'disposisi_surat'), false);
   assert.equal(hasAdminPermission(pejabatSession, 'disposisi_surat'), false);
+  assert.equal(hasAdminPermission(penerimaSession, 'disposisi_surat'), false);
+  assert.equal(hasAdminPermission(penerimaSession, 'kelola_surat'), false);
+  assert.equal(hasAdminPermission(penerimaSession, 'hapus_data'), false);
   assert.equal(hasAdminPermission(null, 'kelola_surat'), false);
 
   // canAccessAdminTab: Admin Terbatas NEVER sees akun or ttd
@@ -1913,16 +1977,24 @@ test('Super Admin and Admin Terbatas RBAC helpers enforce permission scoping and
   assert.equal(canAccessAdminTab(limitedDisposeOnly, 'akun'), false);
   assert.equal(canAccessAdminTab(limitedDisposeOnly, 'ttd'), false);
 
+  // canAccessAdminTab for penerima
+  assert.equal(canAccessAdminTab(penerimaSession, 'admin'), false);
+  assert.equal(canAccessAdminTab(penerimaSession, 'req-admin'), false);
+  assert.equal(canAccessAdminTab(penerimaSession, 'akun'), false);
+  assert.equal(canAccessAdminTab(penerimaSession, 'ttd'), false);
+
   // getDefaultAdminTab
   assert.equal(getDefaultAdminTab(superAdminSession), 'admin');
   assert.equal(getDefaultAdminTab(limitedDisposeOnly), 'admin');
   assert.equal(getDefaultAdminTab(limitedPrintOnly), 'req-admin');
   assert.equal(getDefaultAdminTab(limitedEmpty), 'profil');
   assert.equal(getDefaultAdminTab(pejabatSession), 'pejabat');
+  assert.equal(getDefaultAdminTab(penerimaSession), 'penerima');
 
   // getStaffRoleLabel
   assert.equal(getStaffRoleLabel('admin'), 'Super Admin');
   assert.equal(getStaffRoleLabel('admin_terbatas'), 'Admin Terbatas');
   assert.equal(getStaffRoleLabel('pejabat'), 'Pejabat');
+  assert.equal(getStaffRoleLabel('penerima'), 'Penerima');
 });
 

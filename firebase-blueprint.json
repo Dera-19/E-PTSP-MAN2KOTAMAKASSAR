@@ -8,7 +8,7 @@
         "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
         "email": { "type": "string", "minLength": 5, "maxLength": 120 },
         "name": { "type": "string", "minLength": 2, "maxLength": 80 },
-        "role": { "type": "string", "enum": ["admin", "admin_terbatas", "pejabat"] },
+        "role": { "type": "string", "enum": ["admin", "admin_terbatas", "pejabat", "penerima"] },
         "permissions": {
           "type": "array",
           "description": "Allowed AdminPermission IDs for admin_terbatas accounts (disposisi_surat, buat_cetak_surat, penomoran_surat, kelola_surat, verifikasi_status, hapus_data)."

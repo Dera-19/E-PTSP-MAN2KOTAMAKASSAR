@@ -23,9 +23,12 @@ import {
 } from '../types';
 import {
   formatJenisDisplay,
+  formatNomorLegalisasi,
   formatNomorSuratLengkap,
   formatWhatsAppUrl,
+  getKodeBulanTahunSekarang,
   getKodeKategoriPrefix,
+  getLatestLegalisasiRequest,
   isCutiJenis,
   isDownloadableKeluarJenis,
   isDumasJenis,
@@ -94,6 +97,11 @@ export function AdminRequestsView({
     [nonCutiRequests]
   );
 
+  const latestLegalisasi = useMemo(
+    () => getLatestLegalisasiRequest(nonCutiRequests),
+    [nonCutiRequests]
+  );
+
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return nonCutiRequests.filter((r) => {
@@ -106,12 +114,12 @@ export function AdminRequestsView({
         r.identitas,
         r.status,
         r.kodeReg,
-        r.noUrut ? `No. ${String(r.noUrut).padStart(3, '0')}` : '',
+        isLegalisasi ? formatNomorLegalisasi(r) : '',
         isLegalisasi ? '' : formatNomorSuratLengkap(r),
       ];
       return fields.some((v) => String(v || '').toLowerCase().includes(q));
     });
-  }, [requests, search]);
+  }, [nonCutiRequests, search]);
 
   const latest = outgoingOnly[0] || null;
 
@@ -195,10 +203,20 @@ export function AdminRequestsView({
         {/* Arsip Nomor Terakhir */}
         <div className="mb-5 p-4 rounded-2xl bg-emerald-50/70 border border-emerald-200/80">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div>
-              <div className="text-xs font-bold text-teal-950">Nomor Surat Terakhir Digunakan</div>
-              <div className="font-mono text-xs font-bold text-slate-800 mt-0.5 tabular-nums">
-                {latest ? formatNomorSuratLengkap(latest) : 'Belum ada surat keluar tercatat.'}
+            <div className="flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-6">
+              <div>
+                <div className="text-xs font-bold text-teal-950">Nomor Surat Terakhir Digunakan</div>
+                <div className="font-mono text-xs font-bold text-slate-800 mt-0.5 tabular-nums">
+                  {latest ? formatNomorSuratLengkap(latest) : 'Belum ada surat keluar tercatat.'}
+                </div>
+              </div>
+              <div className="sm:border-l sm:border-emerald-200 sm:pl-6">
+                <div className="text-xs font-bold text-teal-950">Nomor Legalisasi Terakhir Digunakan</div>
+                <div className="font-mono text-xs font-bold text-slate-800 mt-0.5 tabular-nums">
+                  {latestLegalisasi
+                    ? formatNomorLegalisasi(latestLegalisasi)
+                    : 'Belum ada legalisasi tercatat.'}
+                </div>
               </div>
             </div>
             <button
@@ -220,6 +238,12 @@ export function AdminRequestsView({
                 </span>
               );
             })}
+            <span>
+              <strong className="text-teal-800">LEG:</strong>{' '}
+              {latestLegalisasi
+                ? String(latestLegalisasi.noUrut || '').replace(/\D/g, '').padStart(3, '0')
+                : '-'}
+            </span>
           </div>
         </div>
 
@@ -296,11 +320,21 @@ export function AdminRequestsView({
                           : 'Menunggu Diproses';
                   const legNoDigits = String(d.noUrut || '').replace(/\D/g, '');
                   const legNoPadded = (legNoDigits || '001').padStart(3, '0');
-                  const legSaved = isLegalisasi && r.kodeKlasifikasi === 'LEGALISASI' && Boolean(String(r.noUrut || '').replace(/\D/g, ''));
+                  const legBlnThn = String(r.bulanTahun || getKodeBulanTahunSekarang()).trim();
+                  const legPreviewNo = formatNomorLegalisasi({
+                    noUrut: legNoPadded,
+                    bulanTahun: legBlnThn,
+                  });
+                  const savedLegDigits = String(r.noUrut || '').replace(/\D/g, '');
+                  const legSaved = isLegalisasi && r.kodeKlasifikasi === 'LEGALISASI' && Boolean(savedLegDigits);
+                  const legDirty =
+                    isLegalisasi &&
+                    Boolean(drafts[r.id]) &&
+                    legNoPadded !== (savedLegDigits || '001').padStart(3, '0');
                   const waUrl = formatWhatsAppUrl(
                     r.kontak,
                     isLegalisasi
-                      ? `Assalamu'alaikum, pengajuan ${jenisDisplay} atas nama ${r.nama} (Nomor: ${legNoPadded}) saat ini berstatus: ${statusLabelForWa}.`
+                      ? `Assalamu'alaikum, pengajuan ${jenisDisplay} atas nama ${r.nama} (Nomor: ${legPreviewNo}) saat ini berstatus: ${statusLabelForWa}.`
                       : `Assalamu'alaikum, permintaan ${jenisDisplay} atas nama ${r.nama} (Nomor: ${previewNo}) saat ini berstatus: ${statusLabelForWa}.`
                   );
 
@@ -311,22 +345,30 @@ export function AdminRequestsView({
                           <>
                             {canNumber && (
                               <div className="flex items-center gap-1.5 mb-1">
-                                <input
-                                  type="text"
-                                  inputMode="numeric"
-                                  pattern="[0-9]*"
-                                  maxLength={12}
-                                  aria-label={`Nomor legalisasi ${r.kodeReg}`}
-                                  value={legNoDigits}
-                                  onChange={(e) =>
-                                    setDrafts((prev) => ({
-                                      ...prev,
-                                      [r.id]: { ...d, noUrut: e.target.value.replace(/\D/g, '') },
-                                    }))
-                                  }
-                                  placeholder="Cth: 001"
-                                  className="w-24 px-2.5 py-1 border border-slate-300 rounded-md font-mono font-bold text-center tabular-nums"
-                                />
+                                <div className="flex items-center border border-slate-300 rounded-md overflow-hidden bg-white focus-within:ring-2 focus-within:ring-teal-500 focus-within:border-teal-500">
+                                  <span className="px-1.5 py-1 bg-slate-100 text-slate-500 font-mono text-[11px] font-semibold border-r border-slate-200 select-none">
+                                    LEG.
+                                  </span>
+                                  <input
+                                    type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]*"
+                                    maxLength={12}
+                                    aria-label={`Nomor legalisasi ${r.kodeReg}`}
+                                    value={legNoDigits}
+                                    onChange={(e) =>
+                                      setDrafts((prev) => ({
+                                        ...prev,
+                                        [r.id]: { ...d, noUrut: e.target.value.replace(/\D/g, '') },
+                                      }))
+                                    }
+                                    placeholder="145"
+                                    className="w-16 px-2 py-1 font-mono font-bold text-center tabular-nums focus:outline-none"
+                                  />
+                                  <span className="px-1.5 py-1 bg-slate-100 text-slate-500 font-mono text-[10px] font-semibold border-l border-slate-200 select-none whitespace-nowrap">
+                                    /MA/{legBlnThn}
+                                  </span>
+                                </div>
                                 <button
                                   type="button"
                                   onClick={async () => {
@@ -335,7 +377,7 @@ export function AdminRequestsView({
                                       r.id,
                                       cleanDigits.padStart(3, '0'),
                                       'LEGALISASI',
-                                      r.bulanTahun
+                                      legBlnThn
                                     );
                                     setDrafts((prev) => {
                                       const next = { ...prev };
@@ -351,12 +393,16 @@ export function AdminRequestsView({
                               </div>
                             )}
                             {legSaved ? (
-                              <div className="font-mono text-[11px] font-bold text-teal-800">
-                                No. {String(r.noUrut).padStart(3, '0')}
+                              <div
+                                className={`font-mono text-[11px] ${
+                                  legDirty ? 'text-amber-700 font-medium' : 'font-bold text-teal-800'
+                                }`}
+                              >
+                                {legDirty ? `${legPreviewNo} (belum disimpan)` : formatNomorLegalisasi(r)}
                               </div>
                             ) : (
                               <div className="font-mono text-[11px] text-amber-700 font-medium">
-                                {canNumber ? `No. ${legNoPadded} (belum disimpan)` : 'Belum diberi nomor'}
+                                {canNumber ? `${legPreviewNo} (belum disimpan)` : 'Belum diberi nomor'}
                               </div>
                             )}
                           </>

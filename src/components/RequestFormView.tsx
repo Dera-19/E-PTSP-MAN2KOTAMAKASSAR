@@ -39,6 +39,7 @@ import { createLetterRequest } from '../lib/dataService';
 import { prepareUploadFileData } from '../lib/documentExport';
 import {
   composeHariTanggalRange,
+  composeTanggalRangeNoDay,
   composeTtl,
   detectTemplateFields,
   encodeCustomFieldsMeta,
@@ -313,6 +314,10 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
     [izinTgl, izinHari]
   );
 
+  const hideDayPicker =
+    jenisRaw === 'Surat Keterangan Telah Melakukan Penelitian' ||
+    jenisRaw === 'Surat Keterangan Telah Melakukan PPL';
+
   const updatePenelitianRange = (
     hm: string,
     tm: string,
@@ -323,7 +328,9 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
     setPenTglMulai(tm);
     setPenHariSelesai(hs);
     setPenTglSelesai(ts);
-    const composed = composeHariTanggalRange(tm, hm, ts, hs);
+    const composed = hideDayPicker
+      ? composeTanggalRangeNoDay(tm, ts)
+      : composeHariTanggalRange(tm, hm, ts, hs);
     if (composed) setTglPenelitian(composed);
   };
 
@@ -1782,18 +1789,20 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                     <div>
                       <span className="block text-[11px] font-medium text-slate-600 mb-1">Tanggal Mulai</span>
                       <div className="flex gap-1.5">
-                        <select
-                          aria-label="Hari mulai"
-                          value={penHariMulai}
-                          onChange={(e) =>
-                            updatePenelitianRange(e.target.value, penTglMulai, penHariSelesai, penTglSelesai)
-                          }
-                          className="px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
-                        >
-                          {HARI_OPTIONS.map((h) => (
-                            <option key={h} value={h}>{h === 'AUTO' ? 'Otomatis' : h}</option>
-                          ))}
-                        </select>
+                        {!hideDayPicker && (
+                          <select
+                            aria-label="Hari mulai"
+                            value={penHariMulai}
+                            onChange={(e) =>
+                              updatePenelitianRange(e.target.value, penTglMulai, penHariSelesai, penTglSelesai)
+                            }
+                            className="px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                          >
+                            {HARI_OPTIONS.map((h) => (
+                              <option key={h} value={h}>{h === 'AUTO' ? 'Otomatis' : h}</option>
+                            ))}
+                          </select>
+                        )}
                         <input
                           aria-label="Tanggal mulai"
                           type="date"
@@ -1808,18 +1817,20 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                     <div>
                       <span className="block text-[11px] font-medium text-slate-600 mb-1">Tanggal Selesai (Opsional)</span>
                       <div className="flex gap-1.5">
-                        <select
-                          aria-label="Hari selesai"
-                          value={penHariSelesai}
-                          onChange={(e) =>
-                            updatePenelitianRange(penHariMulai, penTglMulai, e.target.value, penTglSelesai)
-                          }
-                          className="px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
-                        >
-                          {HARI_OPTIONS.map((h) => (
-                            <option key={h} value={h}>{h === 'AUTO' ? 'Otomatis' : h}</option>
-                          ))}
-                        </select>
+                        {!hideDayPicker && (
+                          <select
+                            aria-label="Hari selesai"
+                            value={penHariSelesai}
+                            onChange={(e) =>
+                              updatePenelitianRange(penHariMulai, penTglMulai, e.target.value, penTglSelesai)
+                            }
+                            className="px-2 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                          >
+                            {HARI_OPTIONS.map((h) => (
+                              <option key={h} value={h}>{h === 'AUTO' ? 'Otomatis' : h}</option>
+                            ))}
+                          </select>
+                        )}
                         <input
                           aria-label="Tanggal selesai"
                           type="date"
@@ -1841,7 +1852,9 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                     onChange={(e) => setTglPenelitian(e.target.value)}
                     placeholder={
                       f.reqTglPenelitian
-                        ? 'Hasil format hari & tanggal (bisa diedit manual)'
+                        ? hideDayPicker
+                          ? 'Hasil format tanggal (bisa diedit manual)'
+                          : 'Hasil format hari & tanggal (bisa diedit manual)'
                         : 'Kosongkan jika belum ditentukan (tampil - di surat)'
                     }
                     className="w-full px-3.5 py-2 border border-emerald-300 rounded-xl text-xs font-semibold bg-white"

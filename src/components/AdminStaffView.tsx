@@ -233,6 +233,9 @@ export function AdminStaffView({
     }
   };
 
+  const roleCategoryOf = (r: StaffRole): 'admin' | 'pejabat' | 'penerima' =>
+    r === 'admin' || r === 'admin_terbatas' ? 'admin' : r;
+
   const renderRoleBadge = (r: StaffRole) => {
     if (r === 'admin') {
       return (
@@ -250,12 +253,82 @@ export function AdminStaffView({
         </span>
       );
     }
+    if (r === 'penerima') {
+      return (
+        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-bold whitespace-nowrap">
+          <Eye className="w-3 h-3" />
+          Penerima
+        </span>
+      );
+    }
     return (
       <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 text-[11px] font-bold whitespace-nowrap">
         Pejabat
       </span>
     );
   };
+
+  const renderAdminAccessChooser = (
+    currentRole: StaffRole,
+    onSelect: (next: 'admin' | 'admin_terbatas') => void,
+    idPrefix: string
+  ) => (
+    <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 space-y-2">
+      <p className="text-xs font-bold text-slate-800">Pilih Tingkat Akses Admin</p>
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        <label
+          htmlFor={`${idPrefix}-full`}
+          className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer select-none ${
+            currentRole === 'admin'
+              ? 'bg-emerald-50 border-emerald-300 text-emerald-950'
+              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <input
+            id={`${idPrefix}-full`}
+            type="checkbox"
+            checked={currentRole === 'admin'}
+            onChange={() => onSelect('admin')}
+            className="sr-only"
+          />
+          {currentRole === 'admin' ? (
+            <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+          ) : (
+            <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+          )}
+          <span className="min-w-0 leading-snug">
+            <span className="block text-xs font-bold">Akses Penuh</span>
+            <span className="block text-[10px] text-slate-500 mt-0.5">Super Admin (semua fitur)</span>
+          </span>
+        </label>
+        <label
+          htmlFor={`${idPrefix}-limited`}
+          className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer select-none ${
+            currentRole === 'admin_terbatas'
+              ? 'bg-amber-50 border-amber-300 text-amber-950'
+              : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'
+          }`}
+        >
+          <input
+            id={`${idPrefix}-limited`}
+            type="checkbox"
+            checked={currentRole === 'admin_terbatas'}
+            onChange={() => onSelect('admin_terbatas')}
+            className="sr-only"
+          />
+          {currentRole === 'admin_terbatas' ? (
+            <CheckSquare className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+          ) : (
+            <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
+          )}
+          <span className="min-w-0 leading-snug">
+            <span className="block text-xs font-bold">Akses Terbatas</span>
+            <span className="block text-[10px] text-slate-500 mt-0.5">Pilih izin per fitur</span>
+          </span>
+        </label>
+      </div>
+    </div>
+  );
 
   return (
     <div className="py-7 px-4 sm:px-6 max-w-6xl mx-auto view-enter">
@@ -265,7 +338,7 @@ export function AdminStaffView({
           Kelola Akun Pengelola
         </h1>
         <p className="text-xs sm:text-sm text-slate-500 mt-1">
-          Atur akun <strong>Super Admin</strong> (akses penuh), <strong>Admin Terbatas</strong> (hak akses sesuai pilihan centang), dan <strong>Pejabat</strong> (disposisi surat).
+          Atur akun <strong>Admin</strong> (Akses Penuh / Terbatas), <strong>Pejabat</strong> (disposisi surat), dan <strong>Penerima</strong> (hanya melihat surat yang diteruskan, cth: Pembina).
         </p>
       </div>
 
@@ -369,19 +442,29 @@ export function AdminStaffView({
 
           <div>
             <label htmlFor="staff-role" className="block text-xs font-bold text-slate-700 mb-1.5">
-              Kategori Peran &amp; Hak Akses <span className="text-rose-600">*</span>
+              Peran Akun <span className="text-rose-600">*</span>
             </label>
             <select
               id="staff-role"
-              value={role}
-              onChange={(e) => setRole(e.target.value as StaffRole)}
+              value={roleCategoryOf(role)}
+              onChange={(e) => {
+                const cat = e.target.value as 'admin' | 'pejabat' | 'penerima';
+                if (cat === 'admin') {
+                  setRole(role === 'admin' ? 'admin' : 'admin_terbatas');
+                } else {
+                  setRole(cat);
+                }
+              }}
               className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
             >
-              <option value="admin_terbatas">Admin Terbatas (Hak Akses Dapat Diatur)</option>
-              <option value="admin">Super Admin (Akses Penuh)</option>
-              <option value="pejabat">Pejabat (Disposisi Surat)</option>
+              <option value="admin">Admin</option>
+              <option value="pejabat">Pejabat</option>
+              <option value="penerima">Penerima</option>
             </select>
           </div>
+
+          {roleCategoryOf(role) === 'admin' &&
+            renderAdminAccessChooser(role, (next) => setRole(next), 'create-admin-access')}
 
           {role === 'admin' && (
             <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
@@ -398,6 +481,15 @@ export function AdminStaffView({
               onChange={setPermissions}
               idPrefix="create-perm"
             />
+          )}
+
+          {role === 'penerima' && (
+            <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-xs text-sky-900">
+              <p className="font-bold">Akun Penerima (Hanya Lihat)</p>
+              <p className="text-[11px] text-sky-800 mt-0.5 leading-relaxed">
+                Cocok untuk Pembina OSIS, Pembina Klub, atau Guru Mapel. Akun ini hanya dapat melihat dan mengunduh surat yang diteruskan oleh Admin atau Pejabat (tanpa tombol disposisi, edit, atau hapus).
+              </p>
+            </div>
           )}
 
           <button
@@ -469,6 +561,9 @@ export function AdminStaffView({
                         )}
                         {s.role === 'pejabat' && (
                           <div className="text-[11px] text-slate-500 mt-1">Panel disposisi surat masuk</div>
+                        )}
+                        {s.role === 'penerima' && (
+                          <div className="text-[11px] text-slate-500 mt-1">Hanya melihat surat yang diteruskan</div>
                         )}
                         {s.role === 'admin_terbatas' && (
                           <div className="mt-1.5 flex flex-wrap gap-1">
@@ -575,19 +670,29 @@ export function AdminStaffView({
 
                 <div>
                   <label htmlFor="edit-staff-role" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    Kategori Peran ({getStaffRoleLabel(editRole)})
+                    Peran Akun ({getStaffRoleLabel(editRole)})
                   </label>
                   <select
                     id="edit-staff-role"
-                    value={editRole}
-                    onChange={(e) => setEditRole(e.target.value as StaffRole)}
+                    value={roleCategoryOf(editRole)}
+                    onChange={(e) => {
+                      const cat = e.target.value as 'admin' | 'pejabat' | 'penerima';
+                      if (cat === 'admin') {
+                        setEditRole(editRole === 'admin' ? 'admin' : 'admin_terbatas');
+                      } else {
+                        setEditRole(cat);
+                      }
+                    }}
                     className="w-full px-4 py-2.5 field-input rounded-xl text-sm bg-white"
                   >
-                    <option value="admin_terbatas">Admin Terbatas (Hak Akses Dapat Diatur)</option>
-                    <option value="admin">Super Admin (Akses Penuh)</option>
-                    <option value="pejabat">Pejabat (Disposisi Surat)</option>
+                    <option value="admin">Admin</option>
+                    <option value="pejabat">Pejabat</option>
+                    <option value="penerima">Penerima</option>
                   </select>
                 </div>
+
+                {roleCategoryOf(editRole) === 'admin' &&
+                  renderAdminAccessChooser(editRole, (next) => setEditRole(next), 'edit-admin-access')}
 
                 {editRole === 'admin' && (
                   <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 text-xs text-emerald-900">
@@ -601,6 +706,12 @@ export function AdminStaffView({
                     onChange={setEditPermissions}
                     idPrefix="edit-perm"
                   />
+                )}
+
+                {editRole === 'penerima' && (
+                  <div className="rounded-2xl border border-sky-200 bg-sky-50/70 p-3.5 text-xs text-sky-900">
+                    Akun ini hanya dapat melihat dan mengunduh surat yang diteruskan oleh Admin atau Pejabat.
+                  </div>
                 )}
               </div>
 

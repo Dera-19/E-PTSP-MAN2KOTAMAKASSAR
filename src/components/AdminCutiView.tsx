@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  Archive,
   CalendarOff,
   CheckCircle2,
   Download,
@@ -28,6 +29,7 @@ import {
 } from '../types';
 import {
   encodeCutiDecisionCompact,
+  formatMonthYearKeyLabel,
   formatWhatsAppUrl,
   getCutiJenisLabel,
   isCutiJenis,
@@ -36,6 +38,11 @@ import {
   parseCutiMeta,
 } from '../lib/letterLogic';
 import { buildCutiPdfDataUrl, exportCutiPDF } from '../lib/cutiPdf';
+import {
+  exportCutiItemWord,
+  exportCutiReportPDF,
+  exportCutiReportWord,
+} from '../lib/documentExport';
 import { PdfCanvasViewer } from './PdfCanvasViewer';
 
 interface Props {
@@ -91,6 +98,7 @@ export function AdminCutiView({
   const [filterJenis, setFilterJenis] = useState('ALL');
   const [activeCuti, setActiveCuti] = useState<LetterRequest | null>(null);
   const [configOpen, setConfigOpen] = useState(false);
+  const [archiveOpen, setArchiveOpen] = useState(false);
 
   const effectiveCutiConfig = useMemo(
     () => normalizeCutiConfig(cutiConfig, ttdConfig),
@@ -144,14 +152,48 @@ export function AdminCutiView({
             Kelola pengajuan cuti PNS, lengkapi catatan cuti &amp; keputusan pejabat, lalu terbitkan PDF sesuai format Anak Lampiran 1.b BKN No. 24 Tahun 2017.
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setConfigOpen(true)}
-          className="inline-flex items-center gap-2 px-4 py-2.5 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold shadow-xs w-fit whitespace-nowrap cursor-pointer"
-        >
-          <UserCog className="w-4 h-4" />
-          Ubah Atasan &amp; Kepala
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setArchiveOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-teal-600 hover:bg-teal-700 text-white rounded-xl text-xs font-bold shadow-xs whitespace-nowrap cursor-pointer"
+          >
+            <Archive className="w-3.5 h-3.5" />
+            Lihat Arsip Lengkap
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              exportCutiReportPDF(filtered, ttdConfig, effectiveCutiConfig, filterJenis === 'ALL' ? 'Semua Pengajuan Cuti' : getCutiJenisLabel(filterJenis));
+              onToast('Laporan Cuti (PDF) berhasil diunduh.', 'success');
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold shadow-xs whitespace-nowrap cursor-pointer"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Laporan PDF
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              exportCutiReportWord(filtered, ttdConfig, effectiveCutiConfig, filterJenis === 'ALL' ? 'Semua Pengajuan Cuti' : getCutiJenisLabel(filterJenis));
+              onToast('Laporan Cuti (Word) berhasil diunduh.', 'success');
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-xl text-xs font-bold shadow-xs whitespace-nowrap cursor-pointer"
+          >
+            <FileText className="w-3.5 h-3.5" />
+            Laporan Word
+          </button>
+          {canManageConfig && (
+            <button
+              type="button"
+              onClick={() => setConfigOpen(true)}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 bg-white hover:bg-emerald-50 text-emerald-800 border border-emerald-200 rounded-xl text-xs font-bold shadow-xs whitespace-nowrap cursor-pointer"
+            >
+              <UserCog className="w-3.5 h-3.5" />
+              Ubah Atasan &amp; Kepala
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Ringkasan Atasan Langsung & Kepala aktif */}
@@ -381,18 +423,32 @@ export function AdminCutiView({
                           )}
                           <div className="flex items-center gap-1">
                             {canCreatePrint && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  exportCutiPDF(r, ttdConfig, undefined, effectiveCutiConfig);
-                                  onToast('Formulir cuti PDF berhasil diunduh.', 'success');
-                                }}
-                                title="Unduh PDF cepat"
-                                className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-[11px] font-semibold cursor-pointer"
-                              >
-                                <Download className="w-3 h-3" />
-                                PDF
-                              </button>
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    exportCutiPDF(r, ttdConfig, undefined, effectiveCutiConfig);
+                                    onToast('Formulir cuti PDF berhasil diunduh.', 'success');
+                                  }}
+                                  title="Unduh PDF cepat"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-[11px] font-semibold cursor-pointer"
+                                >
+                                  <Download className="w-3 h-3" />
+                                  PDF
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    exportCutiItemWord(r, ttdConfig, undefined, effectiveCutiConfig);
+                                    onToast('Formulir cuti Word berhasil diunduh.', 'success');
+                                  }}
+                                  title="Unduh Word (.doc)"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-lg text-[11px] font-semibold cursor-pointer"
+                                >
+                                  <FileText className="w-3 h-3" />
+                                  Word
+                                </button>
+                              </>
                             )}
                             {canDelete && (
                               <button
@@ -437,6 +493,335 @@ export function AdminCutiView({
           onReset={onResetCutiConfig}
         />
       )}
+
+      {archiveOpen && (
+        <CutiArchiveModal
+          items={cutiList}
+          ttdConfig={ttdConfig}
+          cutiConfig={effectiveCutiConfig}
+          canCreatePrint={canCreatePrint}
+          onClose={() => setArchiveOpen(false)}
+          onOpenProcess={(req) => {
+            setArchiveOpen(false);
+            setActiveCuti(req);
+          }}
+          onToast={onToast}
+        />
+      )}
+    </div>
+  );
+}
+
+function getReqMonthKey(r: LetterRequest): string {
+  const raw = String(r.bulanTahun || '').trim();
+  const m = raw.match(/^(\d{1,2})\/(\d{4})$/);
+  if (m) return `${m[2]}-${m[1].padStart(2, '0')}`;
+  return '';
+}
+
+function CutiArchiveModal({
+  items,
+  ttdConfig,
+  cutiConfig,
+  canCreatePrint,
+  onClose,
+  onOpenProcess,
+  onToast,
+}: {
+  items: LetterRequest[];
+  ttdConfig: TtdConfig;
+  cutiConfig: CutiConfig;
+  canCreatePrint: boolean;
+  onClose: () => void;
+  onOpenProcess: (req: LetterRequest) => void;
+  onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'ALL' | 'MENUNGGU' | 'PROSES' | 'SELESAI'>('ALL');
+  const [jenisFilter, setJenisFilter] = useState('ALL');
+  const [monthFilter, setMonthFilter] = useState('ALL');
+
+  const monthKeys = useMemo(() => {
+    const set = new Set<string>();
+    items.forEach((r) => {
+      const k = getReqMonthKey(r);
+      if (k) set.add(k);
+    });
+    return Array.from(set).sort((a, b) => b.localeCompare(a));
+  }, [items]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((r) => {
+      const meta = parseCutiMeta(r, ttdConfig, cutiConfig);
+      const done = isRequestDone(r.status);
+      const isWait = r.status === 'Menunggu Verifikasi' || r.status === 'Menunggu Diproses';
+      if (statusFilter === 'MENUNGGU' && !isWait) return false;
+      if (statusFilter === 'PROSES' && (isWait || done)) return false;
+      if (statusFilter === 'SELESAI' && !done) return false;
+      if (jenisFilter !== 'ALL' && meta.jenisCutiId !== jenisFilter) return false;
+      if (monthFilter !== 'ALL' && getReqMonthKey(r) !== monthFilter) return false;
+      if (!q) return true;
+      return [
+        r.kodeReg,
+        meta.nama,
+        meta.nip,
+        meta.jabatan,
+        meta.unitKerja,
+        getCutiJenisLabel(meta.jenisCutiId),
+        meta.alasanCuti,
+        r.status,
+      ].some((v) => String(v || '').toLowerCase().includes(q));
+    });
+  }, [items, search, statusFilter, jenisFilter, monthFilter, ttdConfig, cutiConfig]);
+
+  const summary = useMemo(() => {
+    const menunggu = filtered.filter(
+      (r) => r.status === 'Menunggu Verifikasi' || r.status === 'Menunggu Diproses'
+    ).length;
+    const selesai = filtered.filter((r) => isRequestDone(r.status)).length;
+    return { total: filtered.length, menunggu, proses: filtered.length - menunggu - selesai, selesai };
+  }, [filtered]);
+
+  const filterSubtitle = [
+    monthFilter !== 'ALL' ? formatMonthYearKeyLabel(monthFilter) : 'Semua Bulan',
+    jenisFilter !== 'ALL' ? getCutiJenisLabel(jenisFilter) : '',
+    statusFilter !== 'ALL' ? statusFilter : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cuti-arsip-title"
+      className="fixed inset-0 z-[100] bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+    >
+      <div className="bg-white rounded-3xl shadow-2xl max-w-6xl w-full max-h-[92vh] flex flex-col overflow-hidden border border-slate-200">
+        <div className="flex justify-between items-center px-6 py-4 bg-gradient-to-r from-slate-900 to-teal-950 text-white shrink-0">
+          <div>
+            <h2 id="cuti-arsip-title" className="text-base sm:text-lg font-extrabold">
+              Arsip Lengkap Pengajuan Cuti Pegawai
+            </h2>
+            <p className="text-xs text-teal-100/80 mt-0.5">
+              Cari, filter berdasarkan bulan/jenis/status, lalu unduh laporan dalam format PDF atau Word.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup arsip cuti"
+            className="w-8 h-8 rounded-lg hover:bg-white/15 flex items-center justify-center cursor-pointer"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        </div>
+
+        <div className="p-4 bg-slate-50 border-b border-slate-200 space-y-3 shrink-0">
+          <div className="flex flex-wrap gap-2 items-center justify-between">
+            <div className="flex flex-wrap gap-1.5">
+              {([
+                ['ALL', 'Semua'],
+                ['MENUNGGU', 'Menunggu'],
+                ['PROSES', 'Diproses'],
+                ['SELESAI', 'Selesai'],
+              ] as const).map(([val, label]) => (
+                <button
+                  key={val}
+                  type="button"
+                  onClick={() => setStatusFilter(val)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-semibold cursor-pointer ${
+                    statusFilter === val
+                      ? 'bg-emerald-700 text-white'
+                      : 'bg-white text-slate-700 border border-slate-300 hover:bg-slate-100'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-2 items-center">
+              <select
+                aria-label="Filter bulan arsip cuti"
+                value={monthFilter}
+                onChange={(e) => setMonthFilter(e.target.value)}
+                className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
+              >
+                <option value="ALL">Semua Bulan</option>
+                {monthKeys.map((k) => (
+                  <option key={k} value={k}>
+                    {formatMonthYearKeyLabel(k)}
+                  </option>
+                ))}
+              </select>
+              <select
+                aria-label="Filter jenis cuti arsip"
+                value={jenisFilter}
+                onChange={(e) => setJenisFilter(e.target.value)}
+                className="px-2.5 py-1.5 border border-slate-300 rounded-lg text-xs bg-white font-medium"
+              >
+                <option value="ALL">Semua Jenis Cuti</option>
+                {CUTI_JENIS_OPTIONS.map((o) => (
+                  <option key={o.id} value={o.id}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="search"
+                aria-label="Cari arsip cuti"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Cari nama, NIP, kode..."
+                className="px-3 py-1.5 border border-slate-300 rounded-lg text-xs bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3 text-[11px] font-semibold text-slate-600">
+            <span>Total tampil: <strong className="text-slate-900">{summary.total}</strong></span>
+            <span>Menunggu: <strong className="text-amber-700">{summary.menunggu}</strong></span>
+            <span>Diproses: <strong className="text-sky-700">{summary.proses}</strong></span>
+            <span>Selesai: <strong className="text-emerald-700">{summary.selesai}</strong></span>
+          </div>
+        </div>
+
+        <div className="overflow-y-auto flex-1">
+          <table className="w-full text-left text-xs min-w-[780px]">
+            <thead className="bg-slate-100 text-slate-700 border-b border-slate-200 sticky top-0">
+              <tr>
+                <th className="py-2.5 px-3 font-semibold">Kode &amp; Tgl</th>
+                <th className="py-2.5 px-3 font-semibold">Pegawai &amp; NIP</th>
+                <th className="py-2.5 px-3 font-semibold">Jenis &amp; Periode</th>
+                <th className="py-2.5 px-3 font-semibold">Alasan &amp; Keputusan</th>
+                <th className="py-2.5 px-3 font-semibold">Status</th>
+                <th className="py-2.5 px-3 font-semibold text-center">Unduh</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100 bg-white">
+              {filtered.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                    Tidak ada data arsip cuti yang sesuai filter.
+                  </td>
+                </tr>
+              ) : (
+                filtered.map((r) => {
+                  const m = parseCutiMeta(r, ttdConfig, cutiConfig);
+                  const done = isRequestDone(r.status);
+                  return (
+                    <tr key={r.id} className="hover:bg-slate-50 align-top">
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <div className="font-mono font-bold text-slate-900">{r.kodeReg}</div>
+                        <div className="text-[11px] text-slate-500">{m.tglSurat || r.tanggalPengajuan}</div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-bold text-slate-900">{m.nama}</div>
+                        <div className="font-mono text-[11px] text-slate-500">NIP. {m.nip || '-'}</div>
+                        <div className="text-[11px] text-slate-500">{m.unitKerja || '-'}</div>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="font-semibold text-emerald-800">{getCutiJenisLabel(m.jenisCutiId)}</div>
+                        <div className="text-[11px] text-slate-600">
+                          {m.lamaCuti} ({m.tglMulai} s/d {m.tglSelesai})
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[230px]">
+                        <div className="text-[11px] text-slate-700 line-clamp-2">{m.alasanCuti || '-'}</div>
+                        {m.keputusanPejabat && (
+                          <div className="text-[10px] font-bold text-emerald-700 mt-0.5">
+                            Pejabat: {m.keputusanPejabat.replace(/_/g, ' ')}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 whitespace-nowrap">
+                        <span
+                          className={`inline-block px-2 py-0.5 rounded-md border text-[10px] font-bold ${
+                            done
+                              ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                              : 'bg-amber-50 border-amber-200 text-amber-800'
+                          }`}
+                        >
+                          {done ? 'Selesai / TTD' : r.status}
+                        </span>
+                      </td>
+                      <td className="py-2.5 px-3">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenProcess(r)}
+                            className="px-2 py-1 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-md text-[10px] font-semibold cursor-pointer"
+                          >
+                            Buka
+                          </button>
+                          {canCreatePrint && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  exportCutiPDF(r, ttdConfig, undefined, cutiConfig);
+                                  onToast('PDF formulir cuti diunduh.', 'success');
+                                }}
+                                className="px-2 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-md text-[10px] font-bold cursor-pointer"
+                              >
+                                PDF
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  exportCutiItemWord(r, ttdConfig, undefined, cutiConfig);
+                                  onToast('Word formulir cuti diunduh.', 'success');
+                                }}
+                                className="px-2 py-1 bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 rounded-md text-[10px] font-bold cursor-pointer"
+                              >
+                                Word
+                              </button>
+                            </>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                exportCutiReportPDF(filtered, ttdConfig, cutiConfig, filterSubtitle);
+                onToast('Laporan Arsip Cuti (PDF) berhasil diunduh.', 'success');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Unduh Laporan PDF
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                exportCutiReportWord(filtered, ttdConfig, cutiConfig, filterSubtitle);
+                onToast('Laporan Arsip Cuti (Word) berhasil diunduh.', 'success');
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-sky-600 hover:bg-sky-700 text-white rounded-xl text-xs font-bold cursor-pointer"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Unduh Laporan Word
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-300 text-slate-700 rounded-xl text-xs font-semibold cursor-pointer"
+          >
+            Tutup
+          </button>
+        </div>
+      </div>
     </div>
   );
 }
@@ -958,19 +1343,32 @@ function CutiProcessModal({
 
           {/* Right: Live PDF Preview */}
           <div className="p-4 bg-slate-100 flex flex-col min-h-[380px]">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between gap-2 mb-2">
               <span className="text-xs font-bold text-slate-700">Pratinjau PDF (Anak Lampiran 1.b)</span>
-              <button
-                type="button"
-                onClick={() => {
-                  exportCutiPDF(request, ttdConfig, form, cutiConfig);
-                  onToast('PDF Formulir Cuti berhasil diunduh.', 'success');
-                }}
-                className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-slate-50 border border-slate-300 rounded-lg text-[11px] font-bold text-slate-800 cursor-pointer"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Unduh PDF
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportCutiPDF(request, ttdConfig, form, cutiConfig);
+                    onToast('PDF Formulir Cuti berhasil diunduh.', 'success');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg text-[11px] font-bold text-rose-700 cursor-pointer"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Unduh PDF
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    exportCutiItemWord(request, ttdConfig, form, cutiConfig);
+                    onToast('Word Formulir Cuti berhasil diunduh.', 'success');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1 bg-sky-50 hover:bg-sky-100 border border-sky-200 rounded-lg text-[11px] font-bold text-sky-800 cursor-pointer"
+                >
+                  <FileText className="w-3.5 h-3.5" />
+                  Unduh Word
+                </button>
+              </div>
             </div>
             <div className="flex-1 bg-white rounded-xl border border-slate-200 overflow-auto max-h-[540px]">
               {previewDataUrl ? (

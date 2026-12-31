@@ -468,9 +468,8 @@ export function TindakLanjutModal({
     staffList
       .filter(
         (s) =>
-          s.role === 'pejabat' &&
           s.email.toLowerCase() !== currentStaffEmail.toLowerCase() &&
-          isDispositionAuthorized('pejabat', s.name)
+          (s.role === 'penerima' || (s.role === 'pejabat' && isDispositionAuthorized('pejabat', s.name)))
       )
       .forEach((s) => {
         const clean = s.name.trim();
