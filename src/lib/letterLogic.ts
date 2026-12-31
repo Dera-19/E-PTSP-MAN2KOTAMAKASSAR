@@ -32,6 +32,7 @@ import {
   RiwayatDisposisiEntry,
   RiwayatEntry,
   SURAT_TUGAS_JENIS_LABEL,
+  SURAT_TUGAS_TANPA_DASAR_JENIS_LABEL,
   SavedLembarDisposisi,
   SuratTugasMeta,
   SuratTugasPegawaiRow,
@@ -722,7 +723,7 @@ export function getDefaultKodeForJenis(jenis: string, customTpl?: CustomTemplate
   }
   if (jenis === 'Surat Balasan Kegiatan') return 'HM.01';
   if (jenis === KESALAHAN_IJAZAH_JENIS_LABEL) return 'PP.006';
-  if (jenis === SURAT_TUGAS_JENIS_LABEL) return 'KP.01.2';
+  if (isSuratTugasJenis(jenis)) return 'KP.01.2';
   return 'PP.00.6';
 }
 
@@ -1734,8 +1735,19 @@ export function buildBalasanKegiatanContentData(
 // ==================== SURAT TUGAS GURU / PEGAWAI ====================
 export const SURAT_TUGAS_META_PREFIX = 'SURATTUGASMETA:';
 
+export function isSuratTugasTanpaDasarJenis(jenis?: string | null): boolean {
+  return (
+    String(jenis || '').trim().toLowerCase() ===
+    SURAT_TUGAS_TANPA_DASAR_JENIS_LABEL.toLowerCase()
+  );
+}
+
 export function isSuratTugasJenis(jenis?: string | null): boolean {
-  return String(jenis || '').trim().toLowerCase() === SURAT_TUGAS_JENIS_LABEL.toLowerCase();
+  const s = String(jenis || '').trim().toLowerCase();
+  return (
+    s === SURAT_TUGAS_JENIS_LABEL.toLowerCase() ||
+    s === SURAT_TUGAS_TANPA_DASAR_JENIS_LABEL.toLowerCase()
+  );
 }
 
 export function encodeSuratTugasMeta(
@@ -1839,6 +1851,35 @@ export function buildSuratTugasContentData(req: LetterRequest) {
     hariTanggal: meta.hariTanggal || '-',
     waktu: meta.waktu || '-',
     tempat: meta.tempat || '-',
+  };
+}
+
+export function buildSuratTugasTanpaDasarContentData(req: LetterRequest) {
+  const meta = parseSuratTugasMeta(req);
+  const rawKegiatan = String(meta.menimbang || '')
+    .trim()
+    .replace(/^dalam\s+rangka\s+(?:kegiatan\s+)?/i, '')
+    .replace(/^kegiatan\s+/i, '')
+    .replace(/[.,;:\s]+$/, '');
+  const pembuka = rawKegiatan
+    ? `Dalam rangka kegiatan ${rawKegiatan}, Kepala Madrasah memberikan tugas kepada:`
+    : 'Dalam rangka kegiatan -, Kepala Madrasah memberikan tugas kepada:';
+
+  return {
+    pembuka,
+    pegawai:
+      meta.pegawai.length > 0
+        ? meta.pegawai.map((row) => ({
+            nama: row.nama || '-',
+            pangkatGol: row.pangkatGol || '-',
+          }))
+        : [{ nama: req.nama || '-', pangkatGol: '-' }],
+    kalimatJadwal: 'Yang kegiatan tersebut akan dilaksanakan pada:',
+    hariTanggal: meta.hariTanggal || '-',
+    waktu: meta.waktu || '-',
+    tempat: meta.tempat || '-',
+    penutup:
+      'Demikian surat tugas ini diberikan, untuk dilaksanakan dengan penuh tanggung jawab.',
   };
 }
 
@@ -2112,7 +2153,7 @@ export function buildLetterBodyContent(
   }
 
   const defaultJudul =
-    jenis === SURAT_TUGAS_JENIS_LABEL
+    isSuratTugasJenis(jenis)
       ? 'SURAT TUGAS'
       : jenis === 'Surat Balasan Kegiatan'
         ? 'SURAT IZIN / PERSETUJUAN KEGIATAN'
@@ -3141,6 +3182,7 @@ export function canAccessAdminTab(
       tab === 'balasan-admin' ||
       tab === 'cuti-admin' ||
       tab === 'dumas-admin' ||
+      tab === 'pmbm-admin' ||
       tab === 'akun' ||
       tab === 'template' ||
       tab === 'ttd' ||
@@ -3186,6 +3228,9 @@ export function canAccessAdminTab(
       hasAdminPermission(session, 'hapus_data')
     );
   }
+  if (tab === 'pmbm-admin') {
+    return hasAdminPermission(session, 'kelola_surat');
+  }
   if (tab === 'template') {
     return hasAdminPermission(session, 'buat_cetak_surat');
   }
@@ -3205,6 +3250,7 @@ export function getDefaultAdminTab(
     'balasan-admin',
     'cuti-admin',
     'dumas-admin',
+    'pmbm-admin',
     'template',
     'profil',
   ];
@@ -3220,5 +3266,39 @@ export function getStaffRoleLabel(role?: StaffRole | 'unauthorized' | string): s
   if (role === 'pejabat') return 'Pejabat';
   if (role === 'penerima') return 'Penerima';
   return 'Tidak Terdaftar';
+}
+
+export function normalizeSafeHttpUrl(raw: string): { ok: boolean; url: string; error?: string } {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return { ok: true, url: '' };
+  const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  if (candidate.length > 500) {
+    return { ok: false, url: '', error: 'Tautan pendaftaran terlalu panjang (maksimal 500 karakter).' };
+  }
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+      return { ok: false, url: '', error: 'Tautan pendaftaran harus menggunakan https:// atau http://.' };
+    }
+    if (!parsed.hostname || !parsed.hostname.includes('.')) {
+      return { ok: false, url: '', error: 'Format alamat situs pendaftaran tidak valid.' };
+    }
+    return { ok: true, url: parsed.toString() };
+  } catch {
+    return { ok: false, url: '', error: 'Format tautan pendaftaran tidak valid.' };
+  }
+}
+
+export function getSafeExternalHref(raw?: string): string {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return '';
+  if (!/^https?:\/\//i.test(trimmed)) return '';
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return '';
+    return parsed.toString();
+  } catch {
+    return '';
+  }
 }
 

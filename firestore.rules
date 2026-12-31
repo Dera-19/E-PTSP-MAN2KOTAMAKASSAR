@@ -723,6 +723,41 @@ service cloud.firestore {
         ));
     }
 
+    function isValidPmbmConfig(data) {
+      return data.keys().hasAll(['id', 'title', 'description', 'buttonLabel', 'registrationUrl', 'isOpen', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'description', 'buttonLabel', 'registrationUrl', 'isOpen', 'updatedAt'])
+        && data.id == 'main'
+        && isReqString(data.title, 2, 120)
+        && isOptString(data.description, 1500)
+        && isReqString(data.buttonLabel, 2, 60)
+        && isOptString(data.registrationUrl, 500)
+        && (data.registrationUrl == '' || data.registrationUrl.matches('^https?://.+'))
+        && data.isOpen is bool
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPmbmPosterBase(data) {
+      return isValidId(data.id)
+        && isOptString(data.title, 120)
+        && isReqString(data.fileName, 1, 180)
+        && isReqString(data.fileType, 1, 100)
+        && data.fileType.matches('^(image/(jpeg|jpg|png|webp)|application/pdf)$')
+        && isReqString(data.fileData, 1, 750000)
+        && data.fileData.matches('^data:(image/(jpeg|jpg|png|webp)|application/pdf);base64,.*')
+        && (!('fileDataChunks' in data) || isValidChunkCount(data.fileDataChunks))
+        && data.orderIndex is number && data.orderIndex >= 0 && data.orderIndex <= 10000
+        && isReqString(data.uploadedBy, 1, 120)
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidPmbmPosterCreate(data) {
+      return data.keys().hasAll(['id', 'title', 'fileName', 'fileType', 'fileData', 'orderIndex', 'uploadedBy', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'title', 'fileName', 'fileType', 'fileData', 'fileDataChunks', 'orderIndex', 'uploadedBy', 'createdAt', 'updatedAt'])
+        && isValidPmbmPosterBase(data)
+        && data.createdAt == request.time;
+    }
+
     // ==================== COLLECTIONS ====================
 
     // Staff RBAC registry (keyed by sanitized lowercase email)
@@ -1087,6 +1122,57 @@ service cloud.firestore {
         && incoming().lastNumber == existing().lastNumber + 1
         && incoming().diff(existing()).affectedKeys().hasOnly(['lastNumber', 'updatedAt']);
       allow delete: if false;
+    }
+
+    // Public PMBM/PPDB announcement configuration (non-PII singleton; editable by Super Admin or Admin Terbatas with kelola_surat)
+    match /pmbmConfig/{configId} {
+      allow get: if isValidId(configId) && configId == 'main';
+      allow list: if false;
+      allow create, update: if isValidId(configId)
+        && configId == 'main'
+        && (isSuperAdmin() || hasAdminPerm('kelola_surat'))
+        && isValidPmbmConfig(incoming())
+        && incoming().id == configId;
+      allow delete: if false;
+    }
+
+    // Public PMBM/PPDB poster pages (non-PII; bounded list query; managed by Super Admin or Admin Terbatas with kelola_surat)
+    match /pmbmPosters/{posterId} {
+      allow get: if isValidId(posterId);
+      allow list: if request.query.limit != null && request.query.limit <= 30;
+      allow create: if isValidId(posterId)
+        && (isSuperAdmin() || hasAdminPerm('kelola_surat'))
+        && isValidPmbmPosterCreate(incoming())
+        && incoming().id == posterId;
+      allow update: if isValidId(posterId)
+        && (isSuperAdmin() || hasAdminPerm('kelola_surat'))
+        && isValidPmbmPosterBase(incoming())
+        && incoming().id == existing().id
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'title', 'orderIndex', 'fileName', 'fileType', 'fileData', 'fileDataChunks', 'updatedAt'
+        ]);
+      allow delete: if isValidId(posterId) && (isSuperAdmin() || hasAdminPerm('kelola_surat') || hasAdminPerm('hapus_data'));
+
+      match /fileChunks/{chunkId} {
+        allow get: if isValidId(posterId) && chunkId == 'file_1';
+        allow list: if false;
+        allow create: if isValidId(posterId)
+          && chunkId == 'file_1'
+          && (isSuperAdmin() || hasAdminPerm('kelola_surat'))
+          && isValidFileChunk(incoming(), chunkId, posterId)
+          && incoming().createdAt == request.time
+          && existsAfter(/databases/$(database)/documents/pmbmPosters/$(posterId))
+          && getAfter(/databases/$(database)/documents/pmbmPosters/$(posterId)).data.fileDataChunks == 1;
+        allow update: if isValidId(posterId)
+          && chunkId == 'file_1'
+          && (isSuperAdmin() || hasAdminPerm('kelola_surat'))
+          && isValidFileChunk(incoming(), chunkId, posterId)
+          && incoming().createdAt == existing().createdAt;
+        allow delete: if isValidId(posterId)
+          && chunkId == 'file_1'
+          && (isSuperAdmin() || hasAdminPerm('kelola_surat') || hasAdminPerm('hapus_data'));
+      }
     }
   }
 }

@@ -17,6 +17,7 @@ import {
   AdminPermission,
   CustomTemplate,
   CutiConfig,
+  DEFAULT_PMBM_CONFIG,
   DEFAULT_TTD_CONFIG,
   FIELD_LIMITS,
   GuruStatus,
@@ -25,6 +26,8 @@ import {
   LetterShare,
   LetterShareFile,
   OperationType,
+  PmbmConfig,
+  PmbmPoster,
   RequestStatus,
   RiwayatDisposisiEntry,
   RiwayatEntry,
@@ -56,6 +59,7 @@ import {
   mergeDataUrlChunks,
   normalizeAdminPermissions,
   normalizeCutiConfig,
+  normalizeSafeHttpUrl,
   normalizeTrackingCode,
   normalizeTtdConfig,
   parseLegalisasiMeta,
@@ -1721,3 +1725,246 @@ export async function submitTeacherConfirmation(
     handleFirestoreError(error, OperationType.UPDATE, path);
   }
 }
+
+// ==================== PMBM / PPDB ====================
+function normalizePmbmConfig(raw?: Partial<PmbmConfig> | null): PmbmConfig {
+  const urlCheck = normalizeSafeHttpUrl(String(raw?.registrationUrl || ''));
+  return {
+    id: 'main',
+    title: truncate(raw?.title || DEFAULT_PMBM_CONFIG.title, FIELD_LIMITS.pmbmTitle) || DEFAULT_PMBM_CONFIG.title,
+    description: truncate(
+      raw?.description !== undefined ? raw.description : DEFAULT_PMBM_CONFIG.description,
+      FIELD_LIMITS.pmbmDescription
+    ),
+    buttonLabel:
+      truncate(raw?.buttonLabel || DEFAULT_PMBM_CONFIG.buttonLabel, FIELD_LIMITS.pmbmButtonLabel) ||
+      DEFAULT_PMBM_CONFIG.buttonLabel,
+    registrationUrl: urlCheck.ok ? urlCheck.url : '',
+    isOpen: raw?.isOpen !== undefined ? Boolean(raw.isOpen) : DEFAULT_PMBM_CONFIG.isOpen,
+    updatedAt: raw?.updatedAt,
+  };
+}
+
+export async function fetchPmbmConfigOnce(): Promise<PmbmConfig> {
+  const path = 'pmbmConfig/main';
+  try {
+    const snap = await getDoc(doc(db, 'pmbmConfig', 'main'));
+    if (!snap.exists()) return { ...DEFAULT_PMBM_CONFIG };
+    return normalizePmbmConfig(snap.data() as Partial<PmbmConfig>);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.GET, path);
+  }
+}
+
+export function subscribePmbmConfig(
+  onData: (cfg: PmbmConfig) => void,
+  onError: (err: unknown) => void
+) {
+  const path = 'pmbmConfig/main';
+  return onSnapshot(
+    doc(db, 'pmbmConfig', 'main'),
+    (snap) => {
+      if (!snap.exists()) {
+        onData({ ...DEFAULT_PMBM_CONFIG });
+        return;
+      }
+      onData(normalizePmbmConfig(snap.data() as Partial<PmbmConfig>));
+    },
+    (error) => {
+      onError(error);
+      handleFirestoreError(error, OperationType.GET, path);
+    }
+  );
+}
+
+export async function savePmbmConfig(
+  cfg: Pick<PmbmConfig, 'title' | 'description' | 'buttonLabel' | 'registrationUrl' | 'isOpen'>
+): Promise<PmbmConfig> {
+  const urlCheck = normalizeSafeHttpUrl(cfg.registrationUrl);
+  if (!urlCheck.ok) {
+    throw new Error(urlCheck.error || 'Tautan pendaftaran tidak valid.');
+  }
+  const cleanTitle = truncate(cfg.title.trim(), FIELD_LIMITS.pmbmTitle);
+  const cleanBtn = truncate(cfg.buttonLabel.trim(), FIELD_LIMITS.pmbmButtonLabel);
+  if (cleanTitle.length < 2) {
+    throw new Error('Judul informasi PMBM minimal 2 karakter.');
+  }
+  if (cleanBtn.length < 2) {
+    throw new Error('Teks tombol pendaftaran minimal 2 karakter.');
+  }
+  const path = 'pmbmConfig/main';
+  const payload = {
+    id: 'main',
+    title: cleanTitle,
+    description: truncate(cfg.description.trim(), FIELD_LIMITS.pmbmDescription),
+    buttonLabel: cleanBtn,
+    registrationUrl: truncate(urlCheck.url, FIELD_LIMITS.pmbmRegistrationUrl),
+    isOpen: Boolean(cfg.isOpen),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    await setDoc(doc(db, 'pmbmConfig', 'main'), payload);
+    return {
+      id: 'main',
+      title: payload.title,
+      description: payload.description,
+      buttonLabel: payload.buttonLabel,
+      registrationUrl: payload.registrationUrl,
+      isOpen: payload.isOpen,
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+async function hydratePmbmPosters(items: PmbmPoster[]): Promise<PmbmPoster[]> {
+  const sorted = [...items].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
+  if (!sorted.some((p) => p.fileDataChunks === 1)) {
+    return sorted;
+  }
+  return Promise.all(
+    sorted.map(async (item) => {
+      if (item.fileDataChunks !== 1) return item;
+      const tail = await readChunkTail(`pmbmPosters/${item.id}`, 'file_1', item.updatedAt);
+      return tail ? { ...item, fileData: mergeDataUrlChunks(item.fileData, tail) } : item;
+    })
+  );
+}
+
+export async function fetchPmbmPostersOnce(): Promise<PmbmPoster[]> {
+  const path = 'pmbmPosters';
+  try {
+    const q = query(collection(db, path), limit(30));
+    const snap = await getDocs(q);
+    const raw = snap.docs.map((d) => ({ ...(d.data() as PmbmPoster), id: d.id }));
+    return await hydratePmbmPosters(raw);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export function subscribePmbmPosters(
+  onData: (items: PmbmPoster[]) => void,
+  onError: (err: unknown) => void
+) {
+  const path = 'pmbmPosters';
+  const q = query(collection(db, path), limit(30));
+  let seq = 0;
+  return onSnapshot(
+    q,
+    (snap) => {
+      const currentSeq = ++seq;
+      const raw = snap.docs.map((d) => ({ ...(d.data() as PmbmPoster), id: d.id }));
+      hydratePmbmPosters(raw)
+        .then((resolved) => {
+          if (currentSeq === seq) onData(resolved);
+        })
+        .catch((err) => onError(err));
+    },
+    (error) => {
+      onError(error);
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  );
+}
+
+export async function createPmbmPoster(poster: {
+  id: string;
+  title: string;
+  fileName: string;
+  fileType: string;
+  fileData: string;
+  orderIndex: number;
+  uploadedBy: string;
+}): Promise<void> {
+  const path = `pmbmPosters/${poster.id}`;
+  const split = splitDataUrlForFirestore(poster.fileData);
+  const cleanId = truncate(poster.id, FIELD_LIMITS.id);
+  const payload = {
+    id: cleanId,
+    title: truncate(poster.title.trim(), FIELD_LIMITS.pmbmTitle),
+    fileName: truncate(poster.fileName.trim() || 'poster-pmbm', FIELD_LIMITS.fileName),
+    fileType: truncate(poster.fileType.trim() || 'image/jpeg', FIELD_LIMITS.fileType),
+    fileData: split.head,
+    ...(split.chunks === 1 ? { fileDataChunks: 1 } : {}),
+    orderIndex: Math.max(0, Math.min(10000, Math.floor(poster.orderIndex))),
+    uploadedBy: truncate(poster.uploadedBy.trim() || 'Admin PTSP', FIELD_LIMITS.nama),
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
+  try {
+    if (split.chunks === 1 && split.tail) {
+      const batch = writeBatch(db);
+      const docRef = doc(db, 'pmbmPosters', cleanId);
+      const chunkRef = doc(db, 'pmbmPosters', cleanId, 'fileChunks', 'file_1');
+      batch.set(docRef, payload);
+      batch.set(chunkRef, {
+        id: 'file_1',
+        parentId: cleanId,
+        data: split.tail,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await batch.commit();
+    } else {
+      await setDoc(doc(db, 'pmbmPosters', cleanId), payload);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function updatePmbmPosterMeta(
+  id: string,
+  changes: { title?: string; orderIndex?: number }
+): Promise<void> {
+  const path = `pmbmPosters/${id}`;
+  const payload: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (changes.title !== undefined) {
+    payload.title = truncate(changes.title.trim(), FIELD_LIMITS.pmbmTitle);
+  }
+  if (changes.orderIndex !== undefined) {
+    payload.orderIndex = Math.max(0, Math.min(10000, Math.floor(changes.orderIndex)));
+  }
+  try {
+    await updateDoc(doc(db, 'pmbmPosters', id), payload);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function swapPmbmPosterOrder(
+  a: Pick<PmbmPoster, 'id' | 'orderIndex'>,
+  b: Pick<PmbmPoster, 'id' | 'orderIndex'>
+): Promise<void> {
+  const path = `pmbmPosters/${a.id}`;
+  const batch = writeBatch(db);
+  const idxA = Math.max(0, Math.min(10000, Math.floor(b.orderIndex)));
+  const idxB = Math.max(0, Math.min(10000, Math.floor(a.orderIndex)));
+  batch.update(doc(db, 'pmbmPosters', a.id), {
+    orderIndex: idxA === idxB ? idxA + 1 : idxA,
+    updatedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, 'pmbmPosters', b.id), {
+    orderIndex: idxB,
+    updatedAt: serverTimestamp(),
+  });
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+export async function deletePmbmPoster(id: string): Promise<void> {
+  const path = `pmbmPosters/${id}`;
+  try {
+    await safeDeleteChunk(path, 'file_1');
+    await deleteDoc(doc(db, 'pmbmPosters', id));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+

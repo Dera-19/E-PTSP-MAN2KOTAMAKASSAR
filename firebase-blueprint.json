@@ -386,6 +386,39 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "prefix", "dateKey", "lastNumber", "updatedAt"]
+    },
+    "PmbmConfig": {
+      "title": "PmbmConfig",
+      "description": "Public PMBM/PPDB announcement configuration including editable title, description, CTA button label, registration link URL, and open/closed status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["main"] },
+        "title": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1500 },
+        "buttonLabel": { "type": "string", "minLength": 2, "maxLength": 60 },
+        "registrationUrl": { "type": "string", "maxLength": 500, "pattern": "^($|https?://.+)$" },
+        "isOpen": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "description", "buttonLabel", "registrationUrl", "isOpen", "updatedAt"]
+    },
+    "PmbmPoster": {
+      "title": "PmbmPoster",
+      "description": "Public PMBM/PPDB poster image or PDF page uploaded by admin for vertical scroll viewing.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 2, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "minLength": 1, "maxLength": 180 },
+        "fileType": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "fileData": { "type": "string", "minLength": 1, "maxLength": 750000 },
+        "fileDataChunks": { "type": "integer", "description": "0 when complete in parent doc, 1 when overflow tail is stored in /fileChunks/file_1." },
+        "orderIndex": { "type": "number" },
+        "uploadedBy": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "title", "fileName", "fileType", "fileData", "orderIndex", "uploadedBy", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -444,6 +477,18 @@
     "/dailyCounters/{counterId}": {
       "schema": { "$ref": "#/entities/DailyCounter" },
       "description": "Non-PII atomic daily sequence counters keyed by {PREFIX}_{YYMMDD} (e.g. MTS_261228)."
+    },
+    "/pmbmConfig/{configId}": {
+      "schema": { "$ref": "#/entities/PmbmConfig" },
+      "description": "Public PMBM/PPDB announcement text and editable registration link (singleton document id: main)."
+    },
+    "/pmbmPosters/{posterId}": {
+      "schema": { "$ref": "#/entities/PmbmPoster" },
+      "description": "Public PMBM/PPDB poster images and PDF pages ordered by orderIndex for vertical scrolling."
+    },
+    "/pmbmPosters/{posterId}/fileChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/FileChunk" },
+      "description": "Overflow tail chunk (file_1) for PMBM PDF posters up to 1 MB."
     }
   }
 }

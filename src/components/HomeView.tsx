@@ -7,6 +7,7 @@ import {
   BadgeCheck,
   Copy,
   FileSignature,
+  GraduationCap,
   MessageCircle,
   MessageSquareWarning,
   Search,
@@ -100,6 +101,17 @@ const SERVICES: ServiceCardItem[] = [
     categories: ['pengaduan'],
     Icon: MessageSquareWarning,
     iconBoxCls: 'bg-amber-600 text-white',
+  },
+  {
+    id: 'pmbm',
+    title: 'Layanan PMBM',
+    tag: 'pmbm-ppdb',
+    description:
+      'Informasi pendaftaran murid baru (PMBM / PPDB), poster resmi, dan tautan Daftar Sekarang.',
+    footerLabel: 'Lihat info & daftar',
+    categories: ['akademik'],
+    Icon: GraduationCap,
+    iconBoxCls: 'bg-emerald-950 text-lime-300',
   },
 ];
 

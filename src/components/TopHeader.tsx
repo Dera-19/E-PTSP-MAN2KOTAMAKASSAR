@@ -9,6 +9,7 @@ import {
   Clock,
   FilePlus2,
   FileSignature,
+  GraduationCap,
   Home,
   Inbox,
   LogOut,
@@ -62,11 +63,12 @@ const PUBLIC_TABS: SubTabItem[] = [
   { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', Icon: Award },
   { id: 'mutasi-masuk', label: 'Mutasi Masuk', Icon: ArrowRightLeft },
   { id: 'dumas', label: 'Dumas (Aduan)', Icon: MessageSquareWarning },
+  { id: 'pmbm', label: 'PMBM', Icon: GraduationCap },
   { id: 'tracking', label: 'Lacak Layanan', Icon: SearchCheck },
 ];
 
 const ADMIN_CONFIG_TAB_IDS: AppTab[] = ['akun', 'template', 'ttd', 'profil'];
-const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'balasan-admin', 'cuti-admin', 'dumas-admin'];
+const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'balasan-admin', 'cuti-admin', 'dumas-admin', 'pmbm-admin'];
 const PUBLIC_TAB_IDS: AppTab[] = [
   'home',
   'user',
@@ -76,6 +78,7 @@ const PUBLIC_TAB_IDS: AppTab[] = [
   'cuti',
   'mutasi-masuk',
   'dumas',
+  'pmbm',
   'tracking',
   'login',
 ];
@@ -120,6 +123,7 @@ export function TopHeader({
       { id: 'req-admin', label: 'Kelola Permintaan', Icon: ClipboardList, badge: badgeRequests },
       { id: 'balasan-admin', label: 'Balasan Kegiatan', Icon: MailCheck },
       { id: 'cuti-admin', label: 'Pengajuan Cuti', Icon: CalendarOff, badge: badgeCuti },
+      { id: 'pmbm-admin', label: 'PMBM / PPDB', Icon: GraduationCap },
     ] as SubTabItem[]
   ).filter((item) => canAccessAdminTab(session, item.id));
 
@@ -179,6 +183,8 @@ export function TopHeader({
         return 'Mutasi Masuk';
       case 'dumas':
         return 'Dumas (Aduan Masyarakat)';
+      case 'pmbm':
+        return 'PMBM / PPDB';
       case 'tracking':
         return 'Lacak Layanan';
       case 'login':
@@ -412,7 +418,7 @@ export function TopHeader({
                   type="button"
                   onClick={() => onSelectTab('home')}
                   className={topNavBtnCls(
-                    ['user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas'].includes(activeTab)
+                    ['user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas', 'pmbm'].includes(activeTab)
                   )}
                 >
                   Layanan

@@ -16,6 +16,7 @@ export type AppTab =
   | 'mutasi-masuk'
   | 'cuti'
   | 'dumas'
+  | 'pmbm'
   | 'tracking'
   | 'login'
   | 'admin'
@@ -23,6 +24,7 @@ export type AppTab =
   | 'balasan-admin'
   | 'cuti-admin'
   | 'dumas-admin'
+  | 'pmbm-admin'
   | 'akun'
   | 'template'
   | 'ttd'
@@ -475,6 +477,10 @@ export const FIELD_LIMITS = {
   shareToken: 64,
   driveLink: 500,
   kelasTujuan: 20,
+  pmbmTitle: 120,
+  pmbmDescription: 1500,
+  pmbmButtonLabel: 60,
+  pmbmRegistrationUrl: 500,
 } as const;
 
 export const KATEGORI_SURAT_OPTIONS = [
@@ -545,6 +551,39 @@ export interface DumasMeta {
   hal: string;
   kejadian: string;
   saran: string;
+}
+
+export interface PmbmConfig {
+  id: string;
+  title: string;
+  description: string;
+  buttonLabel: string;
+  registrationUrl: string;
+  isOpen: boolean;
+  updatedAt?: unknown;
+}
+
+export const DEFAULT_PMBM_CONFIG: PmbmConfig = {
+  id: 'main',
+  title: 'Penerimaan Murid Baru Madrasah (PMBM)',
+  description:
+    'Informasi resmi dan poster pendaftaran murid baru MAN 2 Kota Makassar. Silakan gulir ke bawah untuk melihat seluruh halaman poster, lalu tekan tombol pendaftaran untuk mengisi formulir resmi.',
+  buttonLabel: 'Daftar di Sini',
+  registrationUrl: '',
+  isOpen: true,
+};
+
+export interface PmbmPoster {
+  id: string;
+  title: string;
+  fileName: string;
+  fileType: string;
+  fileData: string;
+  fileDataChunks?: number;
+  orderIndex: number;
+  uploadedBy: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
 
 export const CUTI_JENIS_OPTIONS = [
@@ -689,6 +728,7 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Izin Keluar Madrasah Murid',
   'Surat Balasan Kegiatan',
   'Surat Tugas Guru/Pegawai',
+  'Surat Tugas Guru/Pegawai (Tanpa Dasar Surat)',
 ] as const;
 
 export const KESALAHAN_IJAZAH_JENIS_LABEL = 'Surat Keterangan Kesalahan Penulisan Ijazah';
@@ -715,6 +755,7 @@ export interface KesalahanIjazahMeta {
 }
 
 export const SURAT_TUGAS_JENIS_LABEL = 'Surat Tugas Guru/Pegawai';
+export const SURAT_TUGAS_TANPA_DASAR_JENIS_LABEL = 'Surat Tugas Guru/Pegawai (Tanpa Dasar Surat)';
 
 export interface SuratTugasPegawaiRow {
   nama: string;

@@ -13,6 +13,7 @@ import {
   buildPenelitianContentData,
   buildPPLContentData,
   buildSuratTugasContentData,
+  buildSuratTugasTanpaDasarContentData,
   buildTrackingKey,
   buildUnifiedLetterTimeline,
   canAccessAdminTab,
@@ -1619,6 +1620,55 @@ test('Surat Tugas Guru/Pegawai helpers encode, parse, and format content accurat
   assert.equal(data.hariTanggal, 'Selasa, 29 Desember 2026');
   assert.equal(data.waktu, 'Pukul 08.00 WITA s.d. Selesai');
   assert.equal(data.tempat, 'Pondok Pesantren Puteri Ummul Mukminin');
+
+  const meta = buildLetterBodyContent(req, []);
+  assert.equal(meta.judul, 'SURAT TUGAS');
+});
+
+test('Surat Tugas Guru/Pegawai (Tanpa Dasar Surat) formats 3-column template accurately', () => {
+  const jenis = 'Surat Tugas Guru/Pegawai (Tanpa Dasar Surat)';
+  assert.equal(getDefaultKodeForJenis(jenis), 'KP.01.2');
+  assert.equal(isDownloadableKeluarJenis(jenis), true);
+
+  const encoded = encodeSuratTugasMeta({
+    dasar: '',
+    pegawai: [
+      { nama: 'Nursakinah, S.Pd., M.Pd.', nip: '', pangkatGol: 'Pembina Tk I/IV/b' },
+      { nama: 'Dewi Rahma, S.Pd.', nip: '', pangkatGol: '' },
+    ],
+    hariTanggal: 'Kamis s.d. Jumat, 3 – 4 September 2026',
+    waktu: 'Pukul 13:00 s.d. selesai',
+    tempat: 'Bumi Perkemahan Caddika Gowa',
+  });
+
+  const req = {
+    ...baseRequest,
+    jenis,
+    nama: 'Nursakinah, S.Pd., M.Pd.',
+    identitas: '',
+    keperluan: 'Dalam rangka kegiatan Perkemahan Pramuka Madrasah Se-Sulawesi Selatan',
+    siswaRekomendasi: encoded,
+    tglPenelitian: 'Kamis s.d. Jumat, 3 – 4 September 2026',
+    lombaJamMulai: 'Pukul 13:00 s.d. selesai',
+    alamat: 'Bumi Perkemahan Caddika Gowa',
+  };
+
+  const data = buildSuratTugasTanpaDasarContentData(req);
+  assert.equal(
+    data.pembuka,
+    'Dalam rangka kegiatan Perkemahan Pramuka Madrasah Se-Sulawesi Selatan, Kepala Madrasah memberikan tugas kepada:'
+  );
+  assert.equal(data.pegawai.length, 2);
+  assert.equal(data.pegawai[0].pangkatGol, 'Pembina Tk I/IV/b');
+  assert.equal(data.pegawai[1].pangkatGol, '-');
+  assert.equal(data.kalimatJadwal, 'Yang kegiatan tersebut akan dilaksanakan pada:');
+  assert.equal(data.hariTanggal, 'Kamis s.d. Jumat, 3 – 4 September 2026');
+  assert.equal(data.waktu, 'Pukul 13:00 s.d. selesai');
+  assert.equal(data.tempat, 'Bumi Perkemahan Caddika Gowa');
+  assert.equal(
+    data.penutup,
+    'Demikian surat tugas ini diberikan, untuk dilaksanakan dengan penuh tanggung jawab.'
+  );
 
   const meta = buildLetterBodyContent(req, []);
   assert.equal(meta.judul, 'SURAT TUGAS');

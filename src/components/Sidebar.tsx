@@ -8,6 +8,7 @@ import {
   ClipboardList,
   FilePlus2,
   FileSignature,
+  GraduationCap,
   Home,
   Inbox,
   LogOut,
@@ -74,6 +75,7 @@ export function Sidebar({
     { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', shortLabel: 'Legalisasi', Icon: BadgeCheck },
     { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', shortLabel: 'Akreditasi', Icon: Award },
     { id: 'mutasi-masuk', label: 'Mutasi Masuk', shortLabel: 'Mutasi', Icon: ArrowRightLeft },
+    { id: 'pmbm', label: 'PMBM / PPDB', shortLabel: 'PMBM', Icon: GraduationCap },
     { id: 'tracking', label: 'Lacak Layanan', shortLabel: 'Lacak', Icon: SearchCheck },
   ];
 
@@ -89,6 +91,7 @@ export function Sidebar({
     { id: 'balasan-admin', label: 'Balasan Kegiatan', shortLabel: 'Balasan', Icon: MailCheck },
     { id: 'cuti-admin', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff, badge: badgeCuti },
     { id: 'dumas-admin', label: 'Aduan Masyarakat', shortLabel: 'Dumas', Icon: MessageSquareWarning, badge: badgeDumas },
+    { id: 'pmbm-admin', label: 'PMBM / PPDB', shortLabel: 'PMBM', Icon: GraduationCap },
   ] as const).filter((item) => canAccessAdminTab(session, item.id)) as Array<{
     id: AppTab;
     label: string;
@@ -485,6 +488,12 @@ export function MobileBottomNav({
                   {badgeDumas}
                 </span>
               )}
+            </button>
+          )}
+          {canAccessAdminTab(session, 'pmbm-admin') && (
+            <button type="button" onClick={() => onSelectTab('pmbm-admin')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('pmbm-admin')}`}>
+              <GraduationCap className="w-4 h-4 mb-0.5" />
+              <span className="text-[9px] whitespace-nowrap">PMBM</span>
             </button>
           )}
           {canAccessAdminTab(session, 'akun') && (

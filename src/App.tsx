@@ -19,6 +19,8 @@ import {
   IncomingLetter,
   LetterRequest,
   LetterShare,
+  PmbmConfig,
+  PmbmPoster,
   RequestStatus,
   SignatoryKey,
   StaffMember,
@@ -32,10 +34,12 @@ import {
 } from './types';
 import { auth, createAuthAccountForStaff, googleProvider } from './lib/firebase';
 import {
+  createPmbmPoster,
   createStaffMember,
   deleteCustomTemplate,
   deleteIncomingLetter,
   deleteLetterRequest,
+  deletePmbmPoster,
   deleteStaffMember,
   deleteStaffProfile,
   deleteTrackingByCodeAndWa,
@@ -46,21 +50,26 @@ import {
   saveCustomTemplate,
   saveCutiConfig,
   saveLembarDisposisi,
+  savePmbmConfig,
   saveStaffProfile,
   saveTtdConfig,
   subscribeCutiConfig,
   subscribeIncomingLetters,
   subscribeLetterRequests,
   subscribeLetterShares,
+  subscribePmbmConfig,
+  subscribePmbmPosters,
   subscribeStaff,
   subscribeStaffProfiles,
   subscribeTemplates,
   subscribeTtdConfig,
+  swapPmbmPosterOrder,
   syncTrackingStatus,
   updateLetterNomor,
   updateLetterRequestNomor,
   updateLetterRequestStatus,
   updateLetterTindakLanjut,
+  updatePmbmPosterMeta,
   updateStaffMemberRole,
 } from './lib/dataService';
 import {
@@ -130,9 +139,11 @@ import { AdminInboxView } from './components/AdminInboxView';
 import { AdminRequestsView } from './components/AdminRequestsView';
 import { AdminCutiView } from './components/AdminCutiView';
 import { AdminDumasView } from './components/AdminDumasView';
+import { AdminPmbmView } from './components/AdminPmbmView';
 import { AdminStaffView } from './components/AdminStaffView';
 import { AdminTemplatesView } from './components/AdminTemplatesView';
 import { AdminTtdView } from './components/AdminTtdView';
+import { PmbmView } from './components/PmbmView';
 import { PejabatView } from './components/PejabatView';
 import { TeacherShareView } from './components/TeacherShareView';
 import { ProfileView } from './components/ProfileView';
@@ -176,6 +187,9 @@ function EptspApp() {
   const [templates, setTemplates] = useState<CustomTemplate[]>([]);
   const [ttdConfig, setTtdConfig] = useState<TtdConfig>({ ...DEFAULT_TTD_CONFIG });
   const [cutiConfig, setCutiConfig] = useState<CutiConfig | null>(null);
+  const [pmbmConfig, setPmbmConfig] = useState<PmbmConfig | null>(null);
+  const [pmbmPosters, setPmbmPosters] = useState<PmbmPoster[]>([]);
+  const [pmbmLoading, setPmbmLoading] = useState(false);
   const [dataLoading, setDataLoading] = useState(false);
   const [signatoryKey, setSignatoryKey] = useState<SignatoryKey>('kepala');
 
@@ -361,6 +375,7 @@ function EptspApp() {
     (canAccessAdminTab(session, 'req-admin') ||
       canAccessAdminTab(session, 'cuti-admin') ||
       canAccessAdminTab(session, 'dumas-admin'));
+  const canManagePmbm = canAccessAdminTab(session, 'pmbm-admin');
   const canDispose = Boolean(session && isDispositionAuthorized(staffRole || 'unauthorized', session.staffName));
   const isWakaOrKtu = Boolean(session && isWakaOrKtuRole(staffRole || 'unauthorized', session.staffName));
   const canForwardWa = canDisposisiSurat || isWakaOrKtu;
@@ -402,6 +417,7 @@ function EptspApp() {
       'balasan-admin',
       'cuti-admin',
       'dumas-admin',
+      'pmbm-admin',
       'akun',
       'template',
       'ttd',
@@ -635,10 +651,31 @@ function EptspApp() {
       setCutiConfig(null);
     }
 
+    if (canManagePmbm) {
+      setPmbmLoading(true);
+      unsubs.push(subscribePmbmConfig(setPmbmConfig, onErr));
+      unsubs.push(
+        subscribePmbmPosters(
+          (items) => {
+            setPmbmPosters(items);
+            setPmbmLoading(false);
+          },
+          (err) => {
+            onErr(err);
+            setPmbmLoading(false);
+          }
+        )
+      );
+    } else {
+      setPmbmConfig(null);
+      setPmbmPosters([]);
+      setPmbmLoading(false);
+    }
+
     return () => {
       unsubs.forEach((u) => u());
     };
-  }, [isAdmin, isSuperAdmin, isPejabat, isPenerima, canReadLetters, canReadRequests, addToast]);
+  }, [isAdmin, isSuperAdmin, isPejabat, isPenerima, canReadLetters, canReadRequests, canManagePmbm, addToast]);
 
   // Fetch the signed-in user's own profile document
   useEffect(() => {
@@ -683,6 +720,7 @@ function EptspApp() {
         'balasan-admin',
         'cuti-admin',
         'dumas-admin',
+        'pmbm-admin',
         'akun',
         'template',
         'ttd',
@@ -1987,6 +2025,73 @@ function EptspApp() {
     addToast('Pengaturan pejabat & TTD dikembalikan ke bawaan.', 'info');
   };
 
+  const handleSavePmbmConfig = async (
+    cfg: Pick<PmbmConfig, 'title' | 'description' | 'buttonLabel' | 'registrationUrl' | 'isOpen'>
+  ) => {
+    if (!canAccessAdminTab(session, 'pmbm-admin')) {
+      addToast('Anda tidak memiliki izin mengelola informasi PMBM.', 'error');
+      return;
+    }
+    try {
+      const saved = await savePmbmConfig(cfg);
+      setPmbmConfig(saved);
+      addToast('Pengaturan informasi dan tautan pendaftaran PMBM berhasil disimpan.', 'success');
+    } catch (err) {
+      addToast(err instanceof Error ? err.message : 'Gagal menyimpan pengaturan PMBM.', 'error');
+    }
+  };
+
+  const handleUploadPmbmPoster = async (poster: {
+    id: string;
+    title: string;
+    fileName: string;
+    fileType: string;
+    fileData: string;
+    orderIndex: number;
+    uploadedBy: string;
+  }) => {
+    if (!canAccessAdminTab(session, 'pmbm-admin')) {
+      addToast('Anda tidak memiliki izin mengunggah poster PMBM.', 'error');
+      return;
+    }
+    await createPmbmPoster(poster);
+  };
+
+  const handleUpdatePmbmPosterTitle = async (id: string, title: string) => {
+    if (!canAccessAdminTab(session, 'pmbm-admin')) {
+      addToast('Anda tidak memiliki izin mengubah poster PMBM.', 'error');
+      return;
+    }
+    try {
+      await updatePmbmPosterMeta(id, { title });
+      addToast('Judul halaman poster diperbarui.', 'success');
+    } catch {
+      addToast('Gagal memperbarui judul poster.', 'error');
+    }
+  };
+
+  const handleSwapPmbmPosterOrder = async (a: PmbmPoster, b: PmbmPoster) => {
+    if (!canAccessAdminTab(session, 'pmbm-admin')) return;
+    try {
+      await swapPmbmPosterOrder(a, b);
+    } catch {
+      addToast('Gagal mengubah urutan poster.', 'error');
+    }
+  };
+
+  const handleDeletePmbmPoster = async (id: string) => {
+    if (!canAccessAdminTab(session, 'pmbm-admin') && !canHapusData) {
+      addToast('Anda tidak memiliki izin menghapus poster PMBM.', 'error');
+      return;
+    }
+    try {
+      await deletePmbmPoster(id);
+      addToast('Poster PMBM berhasil dihapus.', 'info');
+    } catch {
+      addToast('Gagal menghapus poster PMBM.', 'error');
+    }
+  };
+
   const isStaffShell = isAdmin || isPejabat || isPenerima;
 
   return (
@@ -2118,6 +2223,16 @@ function EptspApp() {
               onSuccess={(title, kode, wa, subtitle) =>
                 setConfirmState({ open: true, title, kode, wa, subtitle })
               }
+            />
+          )}
+
+          {activeTab === 'pmbm' && (
+            <PmbmView
+              onBack={() =>
+                navigate(isAdmin && canAccessAdminTab(session, 'pmbm-admin') ? 'pmbm-admin' : 'home')
+              }
+              initialConfig={pmbmConfig}
+              initialPosters={pmbmPosters}
             />
           )}
 
@@ -2286,6 +2401,22 @@ function EptspApp() {
             />
           )}
 
+          {activeTab === 'pmbm-admin' && isAdmin && canAccessAdminTab(session, 'pmbm-admin') && (
+            <AdminPmbmView
+              config={pmbmConfig}
+              posters={pmbmPosters}
+              loading={pmbmLoading}
+              adminName={myProfile?.namaLengkap || session?.staffName || 'Admin PTSP'}
+              onSaveConfig={handleSavePmbmConfig}
+              onUploadPoster={handleUploadPmbmPoster}
+              onUpdatePosterTitle={handleUpdatePmbmPosterTitle}
+              onSwapPosterOrder={handleSwapPmbmPosterOrder}
+              onDeletePoster={handleDeletePmbmPoster}
+              onOpenPublicPreview={() => navigate('pmbm')}
+              onToast={addToast}
+            />
+          )}
+
           {activeTab === 'akun' && isSuperAdmin && (
             <AdminStaffView
               staffList={staffList}
@@ -2393,7 +2524,7 @@ function EptspApp() {
       </div>
 
       {/* Floating WhatsApp Widget (public pages) */}
-      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas', 'tracking', 'login'].includes(activeTab) && (
+      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas', 'pmbm', 'tracking', 'login'].includes(activeTab) && (
         <FloatingWhatsApp onCopyPhone={handleCopyText} />
       )}
 
