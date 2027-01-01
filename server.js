@@ -789,7 +789,10 @@ function blockReadOnlyAdmin(req, res, next) {
   if (isReadOnlyUser(req.user)) {
     return res
       .status(403)
-      .json({ error: 'Akun Anda memiliki akses Hanya Lihat dan tidak dapat mengedit atau menghapus data.' });
+      .json({
+        error:
+          'Akun Anda dibatasi dan tidak dapat mengedit Kelola Informasi & Poster PMBM, Kelola Format Surat Tambahan, maupun mengganti Sertifikat Akreditasi Madrasah.',
+      });
   }
   return next();
 }
@@ -1556,7 +1559,7 @@ app.get('/api/letters', requireDb, requireAuth, requireStaff, async (_req, res) 
   }
 });
 
-app.patch('/api/letters/:id/nomor', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
+app.patch('/api/letters/:id/nomor', requireDb, requireAuth, async (req, res) => {
   if (!hasAdminPerm(req.user, 'penomoran_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses penomoran surat.' });
   }
@@ -1578,7 +1581,7 @@ app.patch('/api/letters/:id/nomor', requireDb, requireAuth, blockReadOnlyAdmin, 
   }
 });
 
-app.patch('/api/letters/:id/tindak-lanjut', requireDb, requireAuth, requireStaff, blockReadOnlyAdmin, async (req, res) => {
+app.patch('/api/letters/:id/tindak-lanjut', requireDb, requireAuth, requireStaff, async (req, res) => {
   const id = req.params.id;
   if (!isValidId(id)) return res.status(400).json({ error: 'ID surat tidak valid.' });
   if (req.user.role === 'penerima') {
@@ -1670,7 +1673,7 @@ app.patch('/api/letters/:id/tindak-lanjut', requireDb, requireAuth, requireStaff
   }
 });
 
-app.patch('/api/letters/:id/disposisi', requireDb, requireAuth, requireStaff, blockReadOnlyAdmin, async (req, res) => {
+app.patch('/api/letters/:id/disposisi', requireDb, requireAuth, requireStaff, async (req, res) => {
   const id = req.params.id;
   if (!isValidId(id)) return res.status(400).json({ error: 'ID surat tidak valid.' });
   const canSave =
@@ -1700,7 +1703,7 @@ app.patch('/api/letters/:id/disposisi', requireDb, requireAuth, requireStaff, bl
   }
 });
 
-app.delete('/api/letters/:id', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
+app.delete('/api/letters/:id', requireDb, requireAuth, async (req, res) => {
   if (!hasAdminPerm(req.user, 'hapus_data')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses hapus data.' });
   }
@@ -1863,7 +1866,7 @@ app.get('/api/requests', requireDb, requireAuth, async (req, res) => {
   }
 });
 
-app.patch('/api/requests/:id/nomor', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
+app.patch('/api/requests/:id/nomor', requireDb, requireAuth, async (req, res) => {
   if (!hasAdminPerm(req.user, 'penomoran_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses penomoran surat.' });
   }
@@ -1886,7 +1889,7 @@ app.patch('/api/requests/:id/nomor', requireDb, requireAuth, blockReadOnlyAdmin,
   }
 });
 
-app.patch('/api/requests/:id/status', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
+app.patch('/api/requests/:id/status', requireDb, requireAuth, async (req, res) => {
   if (!hasAdminPerm(req.user, 'verifikasi_status') && !hasAdminPerm(req.user, 'buat_cetak_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses mengubah status.' });
   }
@@ -1927,7 +1930,7 @@ app.patch('/api/requests/:id/status', requireDb, requireAuth, blockReadOnlyAdmin
   }
 });
 
-app.patch('/api/requests/:id/hasil', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
+app.patch('/api/requests/:id/hasil', requireDb, requireAuth, async (req, res) => {
   if (!hasAdminPerm(req.user, 'verifikasi_status') && !hasAdminPerm(req.user, 'buat_cetak_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki izin mengunggah hasil surat.' });
   }
@@ -1952,7 +1955,7 @@ app.patch('/api/requests/:id/hasil', requireDb, requireAuth, blockReadOnlyAdmin,
   }
 });
 
-app.delete('/api/requests/:id', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
+app.delete('/api/requests/:id', requireDb, requireAuth, async (req, res) => {
   if (!hasAdminPerm(req.user, 'hapus_data')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses hapus data.' });
   }
@@ -1983,7 +1986,7 @@ app.get('/api/tracking/:waLast4', requireDb, async (req, res) => {
   }
 });
 
-app.post('/api/tracking/sync', requireDb, requireAuth, requireStaff, blockReadOnlyAdmin, async (req, res) => {
+app.post('/api/tracking/sync', requireDb, requireAuth, requireStaff, async (req, res) => {
   const b = req.body || {};
   const waLast4 = getWaLast4(b.waPhone);
   const kodeReg = String(b.kodeReg || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
@@ -2102,7 +2105,7 @@ app.post('/api/tracking/sync', requireDb, requireAuth, requireStaff, blockReadOn
   }
 });
 
-app.delete('/api/tracking/:waLast4/:kodeReg', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
+app.delete('/api/tracking/:waLast4/:kodeReg', requireDb, requireAuth, async (req, res) => {
   if (!hasAdminPerm(req.user, 'hapus_data')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses hapus data.' });
   }
@@ -2279,7 +2282,7 @@ app.get('/api/shares', requireDb, requireAuth, requireStaff, async (_req, res) =
   }
 });
 
-app.post('/api/shares/publish', requireDb, requireAuth, requireStaff, blockReadOnlyAdmin, async (req, res) => {
+app.post('/api/shares/publish', requireDb, requireAuth, requireStaff, async (req, res) => {
   const canShare =
     hasAdminPerm(req.user, 'disposisi_surat') ||
     (req.user.role === 'pejabat' && isDispositionLeaderName(req.user.staffName));

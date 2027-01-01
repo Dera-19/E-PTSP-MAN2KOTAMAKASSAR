@@ -74,18 +74,9 @@ function PermissionChecklist({
   const editablePermissionIds = ADMIN_PERMISSION_IDS.filter((id) => id !== 'tidak_bisa_edit');
 
   const toggle = (id: AdminPermission) => {
-    if (id === 'tidak_bisa_edit') {
-      if (selected.includes('tidak_bisa_edit')) {
-        onChange(normalizeAdminPermissions(selected.filter((item) => item !== 'tidak_bisa_edit')));
-      } else {
-        onChange(['kelola_surat', 'tidak_bisa_edit']);
-      }
-      return;
-    }
-    const base = selected.filter((item) => item !== 'tidak_bisa_edit');
-    const next = base.includes(id)
-      ? base.filter((item) => item !== id)
-      : [...base, id];
+    const next = selected.includes(id)
+      ? selected.filter((item) => item !== id)
+      : [...selected, id];
     onChange(normalizeAdminPermissions(next));
   };
 
@@ -136,9 +127,7 @@ function PermissionChecklist({
                     : 'bg-white/80 border-rose-200/80 text-slate-800 hover:bg-rose-50/40'
                   : checked
                     ? 'bg-white border-emerald-300 text-slate-900'
-                    : isReadOnlyChecked && perm.id !== 'kelola_surat'
-                      ? 'bg-slate-50/70 border-slate-200 text-slate-400 hover:bg-white hover:text-slate-700'
-                      : 'bg-white/60 border-amber-200/80 text-slate-700 hover:bg-white'
+                    : 'bg-white/60 border-amber-200/80 text-slate-700 hover:bg-white'
               }`}
             >
               <input
@@ -170,9 +159,18 @@ function PermissionChecklist({
       </div>
 
       {isReadOnlyChecked && (
-        <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 font-medium leading-relaxed">
-          Mode Hanya Lihat aktif: akun ini dapat membuka menu surat masuk/keluar, izin keluar, cuti, dumas, PMBM, dan sertifikat akreditasi untuk melihat &amp; mengunduh saja, tetapi seluruh aksi edit, penomoran, disposisi, ubah status, dan hapus data diblokir di layar maupun server.
-        </p>
+        <div className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2.5 font-medium leading-relaxed space-y-1">
+          <p>
+            <strong>Pembatasan Aktif:</strong> Akun ini tetap dapat menjalankan izin surat di atas yang dicentang, tetapi <strong>diblokir di layar maupun server</strong> untuk mengedit:
+          </p>
+          <ul className="list-disc pl-4 space-y-0.5 text-rose-800/95">
+            <li>Kelola Informasi &amp; Poster PMBM</li>
+            <li>Kelola Akun Pengelola</li>
+            <li>Kelola Format Surat Tambahan</li>
+            <li>Mengganti file Sertifikat Akreditasi Madrasah</li>
+            <li>Konfigurasi Penandatangan (Pejabat Atas &amp; Penandatangan TTD)</li>
+          </ul>
+        </div>
       )}
 
       <p className="text-[11px] text-amber-900 font-medium">

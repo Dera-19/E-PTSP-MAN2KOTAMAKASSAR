@@ -3265,9 +3265,6 @@ export function hasAdminPermission(
   if (isSuperAdminSession(session)) return true;
   if (session.role !== 'admin_terbatas') return false;
   const perms = normalizeAdminPermissions(session.permissions);
-  if (perms.includes('tidak_bisa_edit') && permission !== 'kelola_surat') {
-    return false;
-  }
   return perms.includes(permission);
 }
 

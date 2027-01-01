@@ -85,8 +85,9 @@ export const ADMIN_PERMISSIONS: readonly AdminPermissionMeta[] = [
   },
   {
     id: 'tidak_bisa_edit',
-    label: 'Tidak Bisa Mengedit (Hanya Lihat)',
-    description: 'Membatasi akun agar hanya bisa melihat dan mengunduh data tanpa dapat mengedit, menomori, mengubah status, mendisposisi, mengganti dokumen, atau menghapus data.',
+    label: 'Tidak Bisa Mengedit Pengaturan & Master',
+    description:
+      'Membatasi akun agar tidak bisa mengedit Kelola Informasi & Poster PMBM, Kelola Akun Pengelola, Kelola Format Surat Tambahan, mengganti file Sertifikat Akreditasi Madrasah, maupun Konfigurasi Penandatangan (Pejabat Atas & TTD).',
   },
 ] as const;
 

@@ -1773,8 +1773,13 @@ function EptspApp() {
     tpl: Omit<CustomTemplate, 'createdAt' | 'updatedAt'>,
     isExisting: boolean
   ) => {
-    if (!canBuatCetakSurat) {
-      addToast('Anda tidak memiliki hak akses Buat / Cetak Surat.', 'error');
+    if (!canBuatCetakSurat || isReadOnlyAdmin) {
+      addToast(
+        isReadOnlyAdmin
+          ? 'Akun Anda dibatasi dan tidak dapat mengedit Format Surat Tambahan.'
+          : 'Anda tidak memiliki hak akses Buat / Cetak Surat.',
+        'error'
+      );
       return;
     }
     await saveCustomTemplate(tpl, isExisting);
@@ -1782,8 +1787,13 @@ function EptspApp() {
   };
 
   const handleDeleteTemplate = async (id: string) => {
-    if (!canHapusData) {
-      addToast('Anda tidak memiliki hak akses Hapus Data.', 'error');
+    if (!canHapusData || isReadOnlyAdmin) {
+      addToast(
+        isReadOnlyAdmin
+          ? 'Akun Anda dibatasi dan tidak dapat menghapus Format Surat Tambahan.'
+          : 'Anda tidak memiliki hak akses Hapus Data.',
+        'error'
+      );
       return;
     }
     await deleteCustomTemplate(id);
@@ -2293,7 +2303,8 @@ function EptspApp() {
           {activeTab === 'template' && isAdmin && canAccessAdminTab(session, 'template') && (
             <AdminTemplatesView
               templates={templates}
-              canDelete={canHapusData}
+              canDelete={canHapusData && !isReadOnlyAdmin}
+              readOnly={isReadOnlyAdmin}
               onSave={handleSaveTemplate}
               onDelete={handleDeleteTemplate}
               onPreviewPDF={(tpl) => {

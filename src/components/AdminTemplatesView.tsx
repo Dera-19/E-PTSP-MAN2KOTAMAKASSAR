@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState } from 'react';
-import { CheckCircle2, Edit3, FileText, Sparkles, Trash2, Wand2 } from 'lucide-react';
+import { CheckCircle2, Edit3, FileText, Lock, Sparkles, Trash2, Wand2 } from 'lucide-react';
 import {
   CustomTemplate,
   FIELD_LIMITS,
@@ -14,6 +14,7 @@ interface Props {
   onDelete: (id: string) => Promise<void>;
   onPreviewPDF: (tpl: Pick<CustomTemplate, 'nama' | 'judul' | 'kode' | 'isi'>) => void;
   canDelete?: boolean;
+  readOnly?: boolean;
 }
 
 const PLACEHOLDERS = [
@@ -46,6 +47,7 @@ export function AdminTemplatesView({
   onDelete,
   onPreviewPDF,
   canDelete = true,
+  readOnly = false,
 }: Props) {
   const [editId, setEditId] = useState('');
   const [nama, setNama] = useState('');
@@ -327,7 +329,17 @@ export function AdminTemplatesView({
         </p>
       </div>
 
+      {readOnly && (
+        <div className="mb-5 flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+          <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+          <p className="leading-relaxed">
+            <strong>Mode Hanya Lihat:</strong> Akun Anda memiliki pembatasan <em>Tidak Bisa Mengedit</em>. Anda hanya dapat melihat daftar dan pratinjau PDF format surat tambahan tanpa dapat menambah, mengubah, atau menghapus format surat.
+          </p>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {!readOnly && (
         <form onSubmit={handleSubmit} className="surface-card rounded-3xl p-6 lg:col-span-7 space-y-5">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
             <div>
@@ -617,8 +629,9 @@ export function AdminTemplatesView({
             )}
           </div>
         </form>
+        )}
 
-        <div className="surface-card rounded-3xl p-6 lg:col-span-5 h-fit">
+        <div className={`surface-card rounded-3xl p-6 h-fit ${readOnly ? 'lg:col-span-12' : 'lg:col-span-5'}`}>
           <div className="pb-3 mb-4 border-b border-slate-100">
             <h2 className="text-base font-bold text-slate-900">Daftar Format Surat Tambahan</h2>
             <p className="text-xs text-slate-500 mt-0.5">
@@ -663,13 +676,25 @@ export function AdminTemplatesView({
                     <div className="flex items-center gap-1.5 shrink-0">
                       <button
                         type="button"
-                        onClick={() => handleEdit(tpl)}
-                        aria-label={`Edit format ${tpl.nama}`}
-                        className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg cursor-pointer"
+                        onClick={() => onPreviewPDF(tpl)}
+                        title="Pratinjau PDF format surat"
+                        aria-label={`Pratinjau PDF format ${tpl.nama}`}
+                        className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-200 rounded-lg text-[11px] font-semibold cursor-pointer"
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <FileText className="w-3.5 h-3.5 text-rose-600" />
+                        {readOnly && <span>Pratinjau PDF</span>}
                       </button>
-                      {canDelete && (
+                      {!readOnly && (
+                        <button
+                          type="button"
+                          onClick={() => handleEdit(tpl)}
+                          aria-label={`Edit format ${tpl.nama}`}
+                          className="p-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-200 rounded-lg cursor-pointer"
+                        >
+                          <Edit3 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                      {!readOnly && canDelete && (
                         <button
                           type="button"
                           onClick={() => onDelete(tpl.id)}
