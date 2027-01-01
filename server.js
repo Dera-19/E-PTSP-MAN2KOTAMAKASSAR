@@ -759,6 +759,7 @@ function mapStaffRow(row) {
     name: row.name,
     role,
     permissions: role === 'admin_terbatas' ? normalizePermissions(parseJsonSafe(row.permissions, [])) : [],
+    hasPassword: Boolean(row.has_password),
     createdAt: Number(row.created_at || 0),
     updatedAt: Number(row.updated_at || 0),
   };
@@ -1179,7 +1180,10 @@ app.post('/api/auth/change-password', requireDb, requireAuth, async (req, res) =
 // ==================== STAFF RBAC ROUTES ====================
 app.get('/api/staff', requireDb, requireAuth, requireStaff, async (_req, res) => {
   try {
-    const [rows] = await pool.query('SELECT id, email, name, role, permissions, created_at, updated_at FROM staff ORDER BY name ASC LIMIT 200');
+    const [rows] = await pool.query(
+      `SELECT id, email, name, role, permissions, (password_hash IS NOT NULL AND password_hash <> '') AS has_password, created_at, updated_at
+       FROM staff ORDER BY name ASC LIMIT 200`
+    );
     return res.json({ items: rows.map(mapStaffRow) });
   } catch (err) {
     return sendDbError(res, 'GET /staff', err);

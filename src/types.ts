@@ -125,6 +125,7 @@ export interface StaffMember {
   name: string;
   role: StaffRole;
   permissions?: AdminPermission[];
+  hasPassword?: boolean;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
