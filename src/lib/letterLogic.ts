@@ -1682,9 +1682,7 @@ export function buildIzinLombaContentData(req: LetterRequest) {
   const students = parseRekomendasiStudentsList(req);
   const pendampingList = parseIzinLombaPendampingList(req);
   const pendamping =
-    pendampingList.length > 1
-      ? pendampingList.map((n, i) => `${i + 1}. ${n}`).join('\n')
-      : pendampingList[0] || '-';
+    pendampingList.length > 0 ? pendampingList.join('\n') : '-';
   const kegiatanClean = String(req.keperluan || '-')
     .trim()
     .replace(/^kegiatan\s+/i, '')
@@ -1698,7 +1696,7 @@ export function buildIzinLombaContentData(req: LetterRequest) {
   else if (jamSelesai) waktuStr = jamSelesai;
 
   return {
-    pembuka: `Dalam rangka mengikuti kegiatan ${kegiatanClean}, maka Kepala Madrasah memberikan izin kepada:`,
+    pembuka: `Dalam rangka mengikuti kegiatan ${kegiatanClean}, Kepala MAN 2 Kota Makassar memberikan izin kepada:`,
     pendamping,
     pendampingList,
     students,

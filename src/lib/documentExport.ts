@@ -1008,8 +1008,8 @@ function buildLetterRequestPdfDoc(
         doc.text('Pendamping', izinLabelX, y);
         doc.text(':', izinColonX, y);
         const maxPendampingW = pageWidth - marginX - izinValX;
-        data.pendampingList.forEach((pName, idx) => {
-          const lines = doc.splitTextToSize(`${idx + 1}. ${pName}`, maxPendampingW) as string[];
+        data.pendampingList.forEach((pName) => {
+          const lines = doc.splitTextToSize(pName, maxPendampingW) as string[];
           lines.forEach((line) => {
             if (y > doc.internal.pageSize.getHeight() - 20) {
               doc.addPage();
@@ -1040,17 +1040,19 @@ function buildLetterRequestPdfDoc(
         10;
       const useLampiran = shouldUseLampiranPDF(doc, data.students.length, y + 6, afterEst, roleKey);
 
+      y += 2;
+      if (y > doc.internal.pageSize.getHeight() - 20) {
+        doc.addPage();
+        y = 20;
+      }
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11.5);
+      doc.text('Murid', izinLabelX, y);
+      doc.text(':', izinColonX, y);
+
       if (useLampiran) {
-        y += 2;
-        y = drawJustifiedParagraphPDF(
-          doc,
-          LAMPIRAN_INTRO_TEXT.izinLomba,
-          marginX,
-          y,
-          contentWidth,
-          5.8,
-          0
-        ) + 3.5;
+        doc.text('TERLAMPIR', izinValX, y);
+        y += 8.5;
         lampiranSpec = {
           title: `Lampiran ${getLampiranTitleForJenis(jenis)}`,
           nomorSurat: meta.nomorSurat,
@@ -1063,14 +1065,6 @@ function buildLetterRequestPdfDoc(
           },
         };
       } else {
-        if (y > doc.internal.pageSize.getHeight() - 20) {
-          doc.addPage();
-          y = 20;
-        }
-        doc.setFont('times', 'normal');
-        doc.setFontSize(11.5);
-        doc.text('Murid', izinLabelX, y);
-        doc.text(':', izinColonX, y);
         y += 4;
         autoTable(doc, {
           startY: y,
@@ -1758,16 +1752,16 @@ export function exportLetterRequestWord(
       )
       .join('');
     const pendampingHtml =
-      d.pendampingList.length > 1
-        ? d.pendampingList.map((pName, idx) => `${idx + 1}. ${escapeHtml(pName)}`).join('<br/>')
-        : escapeHtml(d.pendamping || '-');
+      d.pendampingList.length > 0
+        ? d.pendampingList.map((pName) => escapeHtml(pName)).join('<br/>')
+        : '-';
     const tableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">NO.</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:85pt; border:1px solid #000; padding:4pt;">KELAS</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
     if (d.students.length > LAMPIRAN_NAME_THRESHOLD) {
-      const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${pendampingHtml}</td></tr></table>`;
-      bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}<p style="text-align:justify;">${escapeHtml(LAMPIRAN_INTRO_TEXT.izinLomba)}</p><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
+      const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${pendampingHtml}</td></tr><tr><td style="width:82pt; padding:6pt 0 1.5pt 0; vertical-align:top;">Murid</td><td style="width:10pt; padding:6pt 0 1.5pt 0; vertical-align:top;">:</td><td style="padding:6pt 0 1.5pt 0; vertical-align:top;">TERLAMPIR</td></tr></table>`;
+      bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}<p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
       lampiranHtml = buildLampiranWordBlock(`Lampiran ${getLampiranTitleForJenis(jenis)}`, tableHtml);
     } else {
-      const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${pendampingHtml}</td></tr><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Murid</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">&nbsp;</td></tr></table>`;
+      const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${pendampingHtml}</td></tr><tr><td style="width:82pt; padding:6pt 0 1.5pt 0; vertical-align:top;">Murid</td><td style="width:10pt; padding:6pt 0 1.5pt 0; vertical-align:top;">:</td><td style="padding:6pt 0 1.5pt 0; vertical-align:top;">&nbsp;</td></tr></table>`;
       bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}${tableHtml}<p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
     }
   } else if (isIzinKeluarJenis(jenis)) {
