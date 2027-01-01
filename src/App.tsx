@@ -57,8 +57,9 @@ import {
   subscribeStaff,
   subscribeStaffProfiles,
   subscribeTemplates,
+  DailyVisitPoint,
   subscribeTtdConfig,
-  subscribeVisitCount,
+  subscribeVisitStats,
   swapPmbmPosterOrder,
   syncTrackingStatus,
   updateLetterNomor,
@@ -193,6 +194,7 @@ function EptspApp() {
   const [pmbmPosters, setPmbmPosters] = useState<PmbmPoster[]>([]);
   const [pmbmLoading, setPmbmLoading] = useState(false);
   const [visitCount, setVisitCount] = useState<number | null>(null);
+  const [dailyVisits, setDailyVisits] = useState<DailyVisitPoint[]>([]);
   const visitRecordedRef = useRef(false);
   const [dataLoading, setDataLoading] = useState(false);
   const [signatoryKey, setSignatoryKey] = useState<SignatoryKey>('kepala');
@@ -582,10 +584,19 @@ function EptspApp() {
 
     if (isAdmin) {
       unsubs.push(subscribeCutiConfig(setCutiConfig, onErr));
-      unsubs.push(subscribeVisitCount(setVisitCount, onErr));
+      unsubs.push(
+        subscribeVisitStats(
+          ({ count, daily }) => {
+            setVisitCount(count);
+            setDailyVisits(daily);
+          },
+          onErr
+        )
+      );
     } else {
       setCutiConfig(null);
       setVisitCount(null);
+      setDailyVisits([]);
     }
 
     if (canManagePmbm) {
@@ -2345,6 +2356,8 @@ function EptspApp() {
                 canAccessAkun={isSuperAdmin}
                 canAccessTtd={isSuperAdmin}
                 canAccessTemplate={canAccessAdminTab(session, 'template')}
+                visitCount={visitCount ?? 0}
+                dailyVisits={dailyVisits}
                 staffProps={{
                   staffList,
                   profilesMap,

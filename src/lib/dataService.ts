@@ -1004,20 +1004,46 @@ export async function recordPortalVisit(): Promise<void> {
   }
 }
 
-export function subscribeVisitCount(
-  onUpdate: (count: number) => void,
+export interface DailyVisitPoint {
+  date: string;
+  count: number;
+}
+
+export interface VisitStatsPayload {
+  count: number;
+  daily: DailyVisitPoint[];
+}
+
+export function subscribeVisitStats(
+  onUpdate: (stats: VisitStatsPayload) => void,
   onError?: (err: unknown) => void
 ): () => void {
   return createPolledSubscription(
     'visits',
     async () => {
-      const res = await apiFetch<{ count: number }>('/api/visits');
-      return typeof res.count === 'number' && Number.isFinite(res.count) ? res.count : 0;
+      const res = await apiFetch<{ count: number; daily?: DailyVisitPoint[] }>('/api/visits');
+      const count = typeof res.count === 'number' && Number.isFinite(res.count) ? res.count : 0;
+      const daily = Array.isArray(res.daily)
+        ? res.daily
+            .filter((d) => d && typeof d.date === 'string' && d.date.length >= 10)
+            .map((d) => ({
+              date: d.date.slice(0, 10),
+              count: typeof d.count === 'number' && Number.isFinite(d.count) ? d.count : 0,
+            }))
+        : [];
+      return { count, daily };
     },
     onUpdate,
     onError,
     15000
   );
+}
+
+export function subscribeVisitCount(
+  onUpdate: (count: number) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  return subscribeVisitStats((stats) => onUpdate(stats.count), onError);
 }
 
 // ==================== SERTIFIKAT AKREDITASI MADRASAH ====================

@@ -6,6 +6,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { IncomingLetter, LetterRequest } from '../types';
+import { DailyVisitPoint } from '../lib/dataService';
 import { AdminActivityCharts } from './AdminActivityCharts';
 import { AdminStaffView } from './AdminStaffView';
 import { AdminTemplatesView } from './AdminTemplatesView';
@@ -18,6 +19,8 @@ interface AdminPengaturanViewProps {
   onSectionChange?: (section: PengaturanSection) => void;
   letters: IncomingLetter[];
   requests: LetterRequest[];
+  visitCount?: number;
+  dailyVisits?: DailyVisitPoint[];
   dataLoading: boolean;
   canAccessAkun: boolean;
   canAccessTtd: boolean;
@@ -32,6 +35,8 @@ export function AdminPengaturanView({
   onSectionChange,
   letters,
   requests,
+  visitCount = 0,
+  dailyVisits = [],
   dataLoading,
   canAccessAkun,
   canAccessTtd,
@@ -113,6 +118,8 @@ export function AdminPengaturanView({
           <AdminActivityCharts
             letters={letters}
             requests={requests}
+            visitCount={visitCount}
+            dailyVisits={dailyVisits}
             loading={dataLoading}
           />
         )}

@@ -416,6 +416,14 @@ async function initDatabase() {
     `);
 
     await pool.query(`
+      CREATE TABLE IF NOT EXISTS visit_daily (
+        day_key CHAR(10) NOT NULL PRIMARY KEY,
+        count BIGINT NOT NULL DEFAULT 0,
+        updated_at BIGINT NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await pool.query(`
       CREATE TABLE IF NOT EXISTS akreditasi_files (
         id VARCHAR(32) NOT NULL PRIMARY KEY,
         title VARCHAR(160) NOT NULL,
@@ -2586,13 +2594,30 @@ app.delete('/api/pmbm/posters/:id', requireDb, requireAuth, blockReadOnlyAdmin, 
 });
 
 // ==================== PORTAL VISIT COUNTER (ADMIN-ONLY READ) ====================
+function getMakassarDayKey(ms = Date.now()) {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Makassar',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(ms));
+}
+
 app.post('/api/visits', requireDb, async (_req, res) => {
   try {
+    const now = Date.now();
+    const dayKey = getMakassarDayKey(now);
     await pool.query(
       `INSERT INTO visit_stats (id, count, updated_at)
        VALUES ('main', 1, ?)
        ON DUPLICATE KEY UPDATE count = count + 1, updated_at = VALUES(updated_at)`,
-      [Date.now()]
+      [now]
+    );
+    await pool.query(
+      `INSERT INTO visit_daily (day_key, count, updated_at)
+       VALUES (?, 1, ?)
+       ON DUPLICATE KEY UPDATE count = count + 1, updated_at = VALUES(updated_at)`,
+      [dayKey, now]
     );
     return res.json({ ok: true });
   } catch (err) {
@@ -2602,8 +2627,19 @@ app.post('/api/visits', requireDb, async (_req, res) => {
 
 app.get('/api/visits', requireDb, requireAuth, requireAdmin, async (_req, res) => {
   try {
-    const [rows] = await pool.query("SELECT count FROM visit_stats WHERE id = 'main' LIMIT 1");
-    return res.json({ count: Number(rows[0]?.count || 0) });
+    const cutoffKey = getMakassarDayKey(Date.now() - 185 * 86400000);
+    const [totalRows] = await pool.query("SELECT count FROM visit_stats WHERE id = 'main' LIMIT 1");
+    const [dailyRows] = await pool.query(
+      'SELECT day_key, count FROM visit_daily WHERE day_key >= ? ORDER BY day_key ASC',
+      [cutoffKey]
+    );
+    const daily = Array.isArray(dailyRows)
+      ? dailyRows.map((r) => ({
+          date: String(r.day_key || ''),
+          count: Number(r.count || 0),
+        }))
+      : [];
+    return res.json({ count: Number(totalRows[0]?.count || 0), daily });
   } catch (err) {
     return sendDbError(res, 'GET /visits', err);
   }
