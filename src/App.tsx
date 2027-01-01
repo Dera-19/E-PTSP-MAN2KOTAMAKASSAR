@@ -134,6 +134,7 @@ import { TrackingView } from './components/TrackingView';
 import { LoginView } from './components/LoginView';
 import { AdminInboxView } from './components/AdminInboxView';
 import { AdminRequestsView } from './components/AdminRequestsView';
+import { AdminAkreditasiView } from './components/AdminAkreditasiView';
 import { AdminCutiView } from './components/AdminCutiView';
 import { AdminDumasView } from './components/AdminDumasView';
 import { AdminIzinKeluarView } from './components/AdminIzinKeluarView';
@@ -348,6 +349,7 @@ function EptspApp() {
       'pmbm-admin',
       'akun',
       'template',
+      'akreditasi-admin',
       'ttd',
     ];
     if (isAdmin && adminOnly.includes(activeTab) && !canAccessAdminTab(session, activeTab)) {
@@ -668,6 +670,7 @@ function EptspApp() {
         'pmbm-admin',
         'akun',
         'template',
+        'akreditasi-admin',
         'ttd',
       ];
       if (adminOnly.includes(tab)) {
@@ -2299,6 +2302,12 @@ function EptspApp() {
               }}
             />
           )}
+
+          {activeTab === 'akreditasi-admin' &&
+            isAdmin &&
+            canAccessAdminTab(session, 'akreditasi-admin') && (
+              <AdminAkreditasiView onToast={addToast} />
+            )}
 
           {activeTab === 'ttd' && isSuperAdmin && (
             <AdminTtdView

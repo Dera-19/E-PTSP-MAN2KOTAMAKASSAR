@@ -1,13 +1,30 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { BadgeCheck, CloudUpload, FileUp, Info, Loader2, Send, UserRound } from 'lucide-react';
 import {
+  Award,
+  BadgeCheck,
+  BookOpen,
+  Clock,
+  CloudUpload,
+  Download,
+  ExternalLink,
+  FileUp,
+  Info,
+  Loader2,
+  Send,
+  UserRound,
+  Wallet,
+  X,
+} from 'lucide-react';
+import {
+  AkreditasiDocItem,
+  DEFAULT_AKREDITASI_DOCS,
   FIELD_LIMITS,
   LEGALISASI_AKREDITASI_LABEL,
   LEGALISASI_MEKANISME_OPTIONS,
   MAX_UPLOAD_BYTES,
   UPLOAD_FORMAT_GUIDE,
 } from '../types';
-import { createLetterRequest } from '../lib/dataService';
+import { createLetterRequest, fetchAkreditasiDocs } from '../lib/dataService';
 import { prepareUploadFileData } from '../lib/documentExport';
 import {
   composeTtl,
@@ -46,6 +63,9 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [akredModalOpen, setAkredModalOpen] = useState(false);
+  const [akredDocs, setAkredDocs] = useState<AkreditasiDocItem[]>(DEFAULT_AKREDITASI_DOCS);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -54,6 +74,29 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
     setFileError('');
     if (fileInputRef.current) fileInputRef.current.value = '';
   }, [initialJenis]);
+
+  useEffect(() => {
+    if (initialJenis !== 'AKREDITASI') return;
+    let active = true;
+    fetchAkreditasiDocs().then((items) => {
+      if (active) setAkredDocs(items);
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialJenis]);
+
+  useEffect(() => {
+    if (!guideOpen && !akredModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setGuideOpen(false);
+        setAkredModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [guideOpen, akredModalOpen]);
 
   const isRapor = jenisLegalisasi === 'RAPOR';
   const isAkreditasi = jenisLegalisasi === 'AKREDITASI';
@@ -260,18 +303,44 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
     <div className="min-h-full bg-slate-50/70 py-7 px-4 sm:px-6 view-enter">
       <div className="max-w-4xl mx-auto rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
         <div className="bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 p-6 sm:p-8 text-white">
-          <div className="inline-flex items-center gap-1.5 text-xs font-medium text-lime-200 mb-1.5">
-            <BadgeCheck className="w-4 h-4 shrink-0" />
-            <span>Layanan Alumni &amp; Murid · MAN 2 Kota Makassar</span>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-medium text-lime-200 mb-1.5">
+                <BadgeCheck className="w-4 h-4 shrink-0" />
+                <span>Layanan Alumni &amp; Murid · MAN 2 Kota Makassar</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
+                {isAkreditasi ? LEGALISASI_AKREDITASI_LABEL : 'Legalisasi Ijazah / Rapor'}
+              </h1>
+              <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5">
+                {isAkreditasi
+                  ? 'Ajukan pengesahan salinan Sertifikat Akreditasi MAN 2 Kota Makassar secara daring.'
+                  : 'Pilih jenis dokumen yang akan dilegalisasi, lengkapi data sesuai kolom, lalu unggah scan dokumen asli.'}
+              </p>
+            </div>
+            {isAkreditasi || initialJenis === 'AKREDITASI' ? (
+              <button
+                type="button"
+                onClick={() => {
+                  setAkredModalOpen(true);
+                  void fetchAkreditasiDocs().then(setAkredDocs);
+                }}
+                className="self-start sm:self-center inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-lime-300 hover:bg-lime-200 text-emerald-950 text-xs sm:text-sm font-bold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <Download className="w-4 h-4 shrink-0" />
+                <span>Unduh Sertifikat Akreditasi</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setGuideOpen(true)}
+                className="self-start sm:self-center inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-lime-300 hover:bg-lime-200 text-emerald-950 text-xs sm:text-sm font-bold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4 shrink-0" />
+                <span>Prosedur Layanan</span>
+              </button>
+            )}
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
-            {isAkreditasi ? LEGALISASI_AKREDITASI_LABEL : 'Legalisasi Ijazah / Rapor'}
-          </h1>
-          <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5">
-            {isAkreditasi
-              ? 'Ajukan pengesahan salinan Sertifikat Akreditasi MAN 2 Kota Makassar secara daring.'
-              : 'Pilih jenis dokumen yang akan dilegalisasi, lengkapi data sesuai kolom, lalu unggah scan dokumen asli.'}
-          </p>
         </div>
 
         <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 space-y-5">
@@ -704,6 +773,194 @@ export function LegalisirFormView({ initialJenis = '', onBack, onSuccess, onToas
           )}
         </form>
       </div>
+
+      {guideOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="legalisir-guide-title"
+          onClick={() => setGuideOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 px-5 sm:px-6 py-4 text-white flex items-start justify-between gap-3 shrink-0">
+              <div>
+                <p className="text-[11px] font-semibold text-lime-200">
+                  Panduan Pengguna Layanan · MAN 2 Kota Makassar
+                </p>
+                <h2 id="legalisir-guide-title" className="text-lg font-extrabold tracking-tight mt-0.5">
+                  Prosedur Layanan (E-PTSP)
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGuideOpen(false)}
+                aria-label="Tutup prosedur layanan"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-sm text-slate-700">
+              <div className="space-y-3">
+                <h3 className="text-sm font-extrabold text-emerald-950">
+                  Prosedur Layanan (E-PTSP)
+                </h3>
+                <ol className="space-y-2.5">
+                  {[
+                    'Pemohon mengisi formulir permohonan pada laman E-PTSP, mengunggah hasil pindaian (scan) berkas persyaratan (maksimal 1 MB), lalu klik Ajukan.',
+                    'Petugas PTSP menerima data pengajuan dan memeriksa kelengkapan berkas digital.',
+                    'Pemohon dapat memantau status proses layanan di Lacak Layanan menggunakan 4 angka terakhir nomor WhatsApp.',
+                    'Untuk pengambilan berkas yang telah dilegalisasi, pemohon datang ke ruang PTSP MAN 2 Kota Makassar dengan menunjukkan Ijazah asli atau Rapor asli.',
+                  ].map((step, idx) => (
+                    <li key={idx} className="flex items-start gap-2.5">
+                      <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                        {idx + 1}
+                      </span>
+                      <span className="pt-0.5 leading-relaxed">{step}</span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+
+              <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2.5">
+                <h3 className="text-sm font-extrabold text-emerald-950">
+                  Estimasi Waktu &amp; Biaya Layanan
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+                  <div className="flex items-start gap-2.5 bg-white border border-emerald-100 rounded-lg px-3 py-2.5">
+                    <Clock className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-500">Estimasi Waktu</div>
+                      <div className="font-bold text-slate-900">
+                        1 (satu) hari kerja (apabila seluruh persyaratan lengkap dan sesuai).
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-start gap-2.5 bg-white border border-emerald-100 rounded-lg px-3 py-2.5">
+                    <Wallet className="w-4 h-4 text-emerald-700 shrink-0 mt-0.5" />
+                    <div>
+                      <div className="text-[11px] font-semibold text-slate-500">Biaya Layanan</div>
+                      <div className="font-bold text-slate-900">Gratis (Rp0).</div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setGuideOpen(false)}
+                className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              >
+                Mengerti &amp; Lanjut Isi Form
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {akredModalOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="akred-download-title"
+          onClick={() => setAkredModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 px-5 sm:px-6 py-4 text-white flex items-start justify-between gap-3 shrink-0">
+              <div>
+                <p className="text-[11px] font-semibold text-lime-200">
+                  Dokumen Resmi · MAN 2 Kota Makassar
+                </p>
+                <h2 id="akred-download-title" className="text-lg font-extrabold tracking-tight mt-0.5">
+                  Unduh Sertifikat Akreditasi Madrasah
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setAkredModalOpen(false)}
+                aria-label="Tutup daftar sertifikat"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-4">
+              <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                Silakan pilih dan unduh salinan Sertifikat Akreditasi sesuai periode kelulusan atau kebutuhan Anda di bawah ini.
+              </p>
+
+              <div className="space-y-3">
+                {akredDocs.map((doc) => {
+                  const previewUrl = doc.isCustom ? `${doc.downloadUrl}?inline=1` : doc.downloadUrl;
+                  return (
+                    <div
+                      key={doc.id}
+                      className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <span className="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+                          <Award className="w-5 h-5" />
+                        </span>
+                        <div className="min-w-0">
+                          <div className="text-sm font-extrabold text-slate-900 leading-snug">
+                            {doc.title}
+                          </div>
+                          {doc.subtitle && (
+                            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                              {doc.subtitle}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+                      <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                        <a
+                          href={previewUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-white hover:bg-slate-100 text-slate-700 border border-slate-200 text-xs font-semibold transition-colors whitespace-nowrap"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>Lihat</span>
+                        </a>
+                        <a
+                          href={doc.downloadUrl}
+                          download={doc.fileName}
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors whitespace-nowrap"
+                        >
+                          <Download className="w-3.5 h-3.5" />
+                          <span>Unduh PDF</span>
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setAkredModalOpen(false)}
+                className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

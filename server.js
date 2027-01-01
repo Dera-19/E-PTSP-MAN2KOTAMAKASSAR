@@ -44,7 +44,26 @@ const VALID_GURU_STATUSES = [
 ];
 const MAX_UPLOAD_BYTES = 1024 * 1024;
 const MAX_DATA_URL_CHARS = 1480000;
+const MAX_AKREDITASI_BYTES = 3 * 1024 * 1024;
+const MAX_AKREDITASI_DATA_URL_CHARS = 4250000;
 const SESSION_TTL_MS = 12 * 60 * 60 * 1000;
+
+const DEFAULT_AKREDITASI_DOCS = [
+  {
+    id: 'man2_makassar',
+    title: 'Sertifikat Akreditasi MAN 2 Kota Makassar',
+    subtitle: 'Terakreditasi A (Unggul) · Nilai 95 · SK 1359/BAN-SM/SK/2022 · Berlaku s.d. 24 November 2027',
+    fileName: 'Sertifikat_Akreditasi_MAN_2_Kota_Makassar.pdf',
+    defaultUrl: '/assets/aistudio/Akreditasi_Sekolah_MAN_2_Kota_Makssar.pdf1_75bcb5b0.pdf',
+  },
+  {
+    id: 'man2_model',
+    title: 'Sertifikat Akreditasi MAN 2 Model Makassar',
+    subtitle: 'Terakreditasi A (Amat Baik) · Nilai 89,30 · 30 Desember 2007 · Berlaku s.d. Tahun Ajaran 2012',
+    fileName: 'Sertifikat_Akreditasi_MAN_2_Model_Makassar.pdf',
+    defaultUrl: '/assets/aistudio/Sertifikat_Akreditasi_MAN_Model_e7a4b42a.pdf',
+  },
+];
 
 const SESSION_SECRET =
   (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim()) ||
@@ -391,6 +410,19 @@ async function initDatabase() {
       CREATE TABLE IF NOT EXISTS visit_stats (
         id VARCHAR(32) NOT NULL PRIMARY KEY,
         count BIGINT NOT NULL DEFAULT 0,
+        updated_at BIGINT NOT NULL
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    await pool.query(`
+      CREATE TABLE IF NOT EXISTS akreditasi_files (
+        id VARCHAR(32) NOT NULL PRIMARY KEY,
+        title VARCHAR(160) NOT NULL,
+        subtitle VARCHAR(240) NOT NULL DEFAULT '',
+        file_name VARCHAR(200) NOT NULL,
+        file_type VARCHAR(100) NOT NULL DEFAULT 'application/pdf',
+        file_data LONGTEXT NULL,
+        uploaded_by VARCHAR(120) NOT NULL DEFAULT 'Admin PTSP',
         updated_at BIGINT NOT NULL
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
@@ -2522,6 +2554,182 @@ app.get('/api/visits', requireDb, requireAuth, requireAdmin, async (_req, res) =
     return res.json({ count: Number(rows[0]?.count || 0) });
   } catch (err) {
     return sendDbError(res, 'GET /visits', err);
+  }
+});
+
+// ==================== SERTIFIKAT AKREDITASI MADRASAH ====================
+function sanitizePdfDownloadName(raw, fallback) {
+  const base = path.basename(String(raw || fallback || 'Sertifikat_Akreditasi.pdf'))
+    .replace(/[\r\n"\\/:*?<>|]/g, '_')
+    .trim();
+  if (!base) return fallback;
+  return base.toLowerCase().endsWith('.pdf') ? base : `${base}.pdf`;
+}
+
+function getDefaultAkreditasiDoc(id) {
+  return DEFAULT_AKREDITASI_DOCS.find((d) => d.id === id) || null;
+}
+
+function validateAkreditasiPdf(raw) {
+  const str = String(raw || '');
+  if (!str) return { ok: false, error: 'File PDF sertifikat wajib dipilih.' };
+  if (str.length > MAX_AKREDITASI_DATA_URL_CHARS) {
+    return { ok: false, error: 'Ukuran file PDF melebihi batas maksimal 3 MB.' };
+  }
+  if (!/^data:application\/pdf;base64,[A-Za-z0-9+/=\s]+$/.test(str)) {
+    return { ok: false, error: 'Format file sertifikat akreditasi harus PDF.' };
+  }
+  const base64Part = str.split(',')[1] || '';
+  const estimatedBytes = Math.floor((base64Part.replace(/\s/g, '').length * 3) / 4);
+  if (estimatedBytes > MAX_AKREDITASI_BYTES + 4096) {
+    return { ok: false, error: 'Ukuran file PDF melebihi batas maksimal 3 MB.' };
+  }
+  return { ok: true, value: str };
+}
+
+app.get('/api/akreditasi', requireDb, async (_req, res) => {
+  try {
+    const [rows] = await pool.query(
+      `SELECT id, title, subtitle, file_name, uploaded_by, updated_at,
+              (file_data IS NOT NULL AND file_data <> '') AS has_custom_file
+       FROM akreditasi_files`
+    );
+    const byId = new Map(rows.map((r) => [r.id, r]));
+    const items = DEFAULT_AKREDITASI_DOCS.map((def) => {
+      const row = byId.get(def.id);
+      const isCustom = Boolean(row && row.has_custom_file);
+      return {
+        id: def.id,
+        title: (row && row.title) || def.title,
+        subtitle: row && row.subtitle !== undefined && row.subtitle !== '' ? row.subtitle : def.subtitle,
+        fileName: sanitizePdfDownloadName((row && row.file_name) || def.fileName, def.fileName),
+        defaultUrl: def.defaultUrl,
+        downloadUrl: isCustom ? `/api/akreditasi/${def.id}/download` : def.defaultUrl,
+        isCustom,
+        uploadedBy: isCustom ? String(row.uploaded_by || 'Admin PTSP') : 'Bawaan Sistem',
+        updatedAt: row ? Number(row.updated_at || 0) : 0,
+      };
+    });
+    return res.json({ items });
+  } catch (err) {
+    return sendDbError(res, 'GET /akreditasi', err);
+  }
+});
+
+app.get('/api/akreditasi/:id/download', requireDb, async (req, res) => {
+  try {
+    const def = getDefaultAkreditasiDoc(req.params.id);
+    if (!def) return res.status(404).json({ error: 'Dokumen akreditasi tidak ditemukan.' });
+
+    const [rows] = await pool.query(
+      'SELECT file_name, file_data FROM akreditasi_files WHERE id = ? LIMIT 1',
+      [def.id]
+    );
+    const row = rows[0];
+    const safeName = sanitizePdfDownloadName((row && row.file_name) || def.fileName, def.fileName);
+    const inline = req.query.inline === '1';
+
+    if (row && row.file_data && String(row.file_data).startsWith('data:application/pdf;base64,')) {
+      const base64Body = String(row.file_data).split(',')[1] || '';
+      const buffer = Buffer.from(base64Body, 'base64');
+      res.setHeader('Content-Type', 'application/pdf');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader(
+        'Content-Disposition',
+        `${inline ? 'inline' : 'attachment'}; filename="${safeName}"`
+      );
+      res.setHeader('Cache-Control', 'no-store');
+      return res.send(buffer);
+    }
+
+    const relAsset = def.defaultUrl.replace(/^\/+/, '');
+    const candidates = [path.join(distDir, relAsset), path.join(__dirname, 'public', relAsset)];
+    for (const candidate of candidates) {
+      if (fs.existsSync(candidate)) {
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('X-Content-Type-Options', 'nosniff');
+        res.setHeader(
+          'Content-Disposition',
+          `${inline ? 'inline' : 'attachment'}; filename="${safeName}"`
+        );
+        return res.sendFile(candidate);
+      }
+    }
+    return res.status(404).json({ error: 'File sertifikat akreditasi bawaan tidak ditemukan.' });
+  } catch (err) {
+    return sendDbError(res, 'GET /akreditasi/:id/download', err);
+  }
+});
+
+app.put('/api/akreditasi/:id', requireDb, requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const def = getDefaultAkreditasiDoc(req.params.id);
+    if (!def) return res.status(404).json({ error: 'Slot sertifikat akreditasi tidak valid.' });
+
+    const title = truncate(String(req.body?.title || def.title).trim(), 160) || def.title;
+    const subtitle = truncate(String(req.body?.subtitle ?? def.subtitle).trim(), 240);
+    const fileName = sanitizePdfDownloadName(req.body?.fileName || def.fileName, def.fileName);
+    const rawFileData = String(req.body?.fileData || '');
+    const now = Date.now();
+    const uploadedBy = truncate(req.user?.name || req.user?.email || 'Admin PTSP', 120);
+
+    if (rawFileData) {
+      const check = validateAkreditasiPdf(rawFileData);
+      if (!check.ok) return res.status(400).json({ error: check.error });
+      await pool.query(
+        `INSERT INTO akreditasi_files (id, title, subtitle, file_name, file_type, file_data, uploaded_by, updated_at)
+         VALUES (?, ?, ?, ?, 'application/pdf', ?, ?, ?)
+         ON DUPLICATE KEY UPDATE
+           title = VALUES(title),
+           subtitle = VALUES(subtitle),
+           file_name = VALUES(file_name),
+           file_type = 'application/pdf',
+           file_data = VALUES(file_data),
+           uploaded_by = VALUES(uploaded_by),
+           updated_at = VALUES(updated_at)`,
+        [def.id, title, subtitle, fileName, check.value, uploadedBy, now]
+      );
+    } else {
+      const [existing] = await pool.query(
+        'SELECT file_data FROM akreditasi_files WHERE id = ? LIMIT 1',
+        [def.id]
+      );
+      if (!existing.length) {
+        return res.status(400).json({ error: 'Pilih file PDF baru untuk mengganti sertifikat.' });
+      }
+      await pool.query(
+        'UPDATE akreditasi_files SET title = ?, subtitle = ?, uploaded_by = ?, updated_at = ? WHERE id = ?',
+        [title, subtitle, uploadedBy, now, def.id]
+      );
+    }
+
+    return res.json({
+      ok: true,
+      item: {
+        id: def.id,
+        title,
+        subtitle,
+        fileName,
+        defaultUrl: def.defaultUrl,
+        downloadUrl: `/api/akreditasi/${def.id}/download`,
+        isCustom: true,
+        uploadedBy,
+        updatedAt: now,
+      },
+    });
+  } catch (err) {
+    return sendDbError(res, 'PUT /akreditasi/:id', err);
+  }
+});
+
+app.delete('/api/akreditasi/:id', requireDb, requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const def = getDefaultAkreditasiDoc(req.params.id);
+    if (!def) return res.status(404).json({ error: 'Slot sertifikat akreditasi tidak valid.' });
+    await pool.query('DELETE FROM akreditasi_files WHERE id = ?', [def.id]);
+    return res.json({ ok: true });
+  } catch (err) {
+    return sendDbError(res, 'DELETE /akreditasi/:id', err);
   }
 });
 

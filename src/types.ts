@@ -29,6 +29,7 @@ export type AppTab =
   | 'pmbm-admin'
   | 'akun'
   | 'template'
+  | 'akreditasi-admin'
   | 'ttd'
   | 'pejabat'
   | 'penerima'
@@ -871,3 +872,46 @@ export const SAMPLE_TEMPLATE_TEXT = `Yang bertanda tangan di bawah ini Kepala Ma
 Selama menjadi peserta didik pada Madrasah Aliyah Negeri 2 Kota Makassar, yang bersangkutan berkelakuan baik dan tidak pernah terlibat pelanggaran tata tertib madrasah.
 
 Surat keterangan ini diberikan untuk keperluan {keperluan}. Demikian surat keterangan ini dibuat untuk dipergunakan sebagaimana mestinya.`;
+
+export type AkreditasiDocId = 'man2_makassar' | 'man2_model';
+
+export interface AkreditasiDocItem {
+  id: AkreditasiDocId;
+  title: string;
+  subtitle: string;
+  fileName: string;
+  defaultUrl: string;
+  downloadUrl: string;
+  isCustom: boolean;
+  uploadedBy: string;
+  updatedAt: number;
+}
+
+export const MAX_AKREDITASI_UPLOAD_BYTES = 3 * 1024 * 1024;
+
+export const DEFAULT_AKREDITASI_DOCS: AkreditasiDocItem[] = [
+  {
+    id: 'man2_makassar',
+    title: 'Sertifikat Akreditasi MAN 2 Kota Makassar',
+    subtitle:
+      'Terakreditasi A (Unggul) · Nilai 95 · SK 1359/BAN-SM/SK/2022 · Berlaku s.d. 24 November 2027',
+    fileName: 'Sertifikat_Akreditasi_MAN_2_Kota_Makassar.pdf',
+    defaultUrl: '/assets/aistudio/Akreditasi_Sekolah_MAN_2_Kota_Makssar.pdf1_75bcb5b0.pdf',
+    downloadUrl: '/assets/aistudio/Akreditasi_Sekolah_MAN_2_Kota_Makssar.pdf1_75bcb5b0.pdf',
+    isCustom: false,
+    uploadedBy: 'Bawaan Sistem',
+    updatedAt: 0,
+  },
+  {
+    id: 'man2_model',
+    title: 'Sertifikat Akreditasi MAN 2 Model Makassar',
+    subtitle:
+      'Terakreditasi A (Amat Baik) · Nilai 89,30 · 30 Desember 2007 · Berlaku s.d. Tahun Ajaran 2012',
+    fileName: 'Sertifikat_Akreditasi_MAN_2_Model_Makassar.pdf',
+    defaultUrl: '/assets/aistudio/Sertifikat_Akreditasi_MAN_Model_e7a4b42a.pdf',
+    downloadUrl: '/assets/aistudio/Sertifikat_Akreditasi_MAN_Model_e7a4b42a.pdf',
+    isCustom: false,
+    uploadedBy: 'Bawaan Sistem',
+    updatedAt: 0,
+  },
+];

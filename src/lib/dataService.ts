@@ -1,7 +1,10 @@
 import {
   AdminPermission,
+  AkreditasiDocId,
+  AkreditasiDocItem,
   AuthSession,
   CustomTemplate,
+  DEFAULT_AKREDITASI_DOCS,
   CutiConfig,
   DEFAULT_PMBM_CONFIG,
   DEFAULT_TTD_CONFIG,
@@ -1015,4 +1018,42 @@ export function subscribeVisitCount(
     onError,
     15000
   );
+}
+
+// ==================== SERTIFIKAT AKREDITASI MADRASAH ====================
+export async function fetchAkreditasiDocs(): Promise<AkreditasiDocItem[]> {
+  try {
+    const res = await apiFetch<{ items: AkreditasiDocItem[] }>('/api/akreditasi');
+    if (Array.isArray(res.items) && res.items.length > 0) {
+      return res.items;
+    }
+    return DEFAULT_AKREDITASI_DOCS;
+  } catch {
+    return DEFAULT_AKREDITASI_DOCS;
+  }
+}
+
+export async function saveAkreditasiDoc(
+  id: AkreditasiDocId,
+  payload: {
+    title: string;
+    subtitle: string;
+    fileName?: string;
+    fileData?: string;
+  }
+): Promise<AkreditasiDocItem> {
+  const res = await apiFetch<{ ok: boolean; item: AkreditasiDocItem }>(
+    `/api/akreditasi/${encodeURIComponent(id)}`,
+    {
+      method: 'PUT',
+      body: JSON.stringify(payload),
+    }
+  );
+  return res.item;
+}
+
+export async function resetAkreditasiDoc(id: AkreditasiDocId): Promise<void> {
+  await apiFetch(`/api/akreditasi/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+  });
 }

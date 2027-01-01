@@ -3271,6 +3271,7 @@ export function canAccessAdminTab(
       tab === 'pmbm-admin' ||
       tab === 'akun' ||
       tab === 'template' ||
+      tab === 'akreditasi-admin' ||
       tab === 'ttd' ||
       tab === 'profil'
     );
@@ -3323,6 +3324,9 @@ export function canAccessAdminTab(
     );
   }
   if (tab === 'pmbm-admin') {
+    return hasAdminPermission(session, 'kelola_surat');
+  }
+  if (tab === 'akreditasi-admin') {
     return hasAdminPermission(session, 'kelola_surat');
   }
   if (tab === 'template') {

@@ -112,6 +112,7 @@ export function Sidebar({
   const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = ([
     { id: 'akun', label: 'Kelola Akun', shortLabel: 'Akun', Icon: UserPlus },
     { id: 'template', label: 'Format Surat', shortLabel: 'Format', Icon: FilePlus2 },
+    { id: 'akreditasi-admin', label: 'Sertifikat Akreditasi', shortLabel: 'Akreditasi', Icon: Award },
     { id: 'ttd', label: 'Pengaturan TTD', shortLabel: 'TTD', Icon: PenTool },
     { id: 'profil', label: 'Profil Akun', shortLabel: 'Profil', Icon: UserCircle },
   ] as const).filter((item) => canAccessAdminTab(session, item.id));
