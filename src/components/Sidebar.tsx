@@ -8,7 +8,6 @@ import {
   ClipboardList,
   DoorOpen,
   Eye,
-  FilePlus2,
   FileSignature,
   FileWarning,
   GraduationCap,
@@ -17,13 +16,12 @@ import {
   LogOut,
   MailCheck,
   MessageSquareWarning,
-  PenTool,
   SearchCheck,
   Send,
+  Settings,
   ShieldCheck,
   UserCheck,
   UserCircle,
-  UserPlus,
 } from 'lucide-react';
 import { AppTab, AuthSession } from '../types';
 import {
@@ -110,20 +108,23 @@ export function Sidebar({
   }>;
 
   const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = ([
-    { id: 'akun', label: 'Kelola Akun', shortLabel: 'Akun', Icon: UserPlus },
-    { id: 'template', label: 'Format Surat', shortLabel: 'Format', Icon: FilePlus2 },
+    { id: 'pengaturan', label: 'Pengaturan', shortLabel: 'Atur', Icon: Settings },
     { id: 'akreditasi-admin', label: 'Sertifikat Akreditasi', shortLabel: 'Akreditasi', Icon: Award },
-    { id: 'ttd', label: 'Pengaturan TTD', shortLabel: 'TTD', Icon: PenTool },
     { id: 'profil', label: 'Profil Akun', shortLabel: 'Profil', Icon: UserCircle },
   ] as const).filter((item) => canAccessAdminTab(session, item.id));
 
+  const isNavItemActive = (tab: AppTab) =>
+    tab === 'pengaturan'
+      ? activeTab === 'pengaturan' || activeTab === 'akun' || activeTab === 'template' || activeTab === 'ttd'
+      : activeTab === tab;
+
   const navBtnClass = (tab: AppTab) =>
-    activeTab === tab
+    isNavItemActive(tab)
       ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold'
       : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium';
 
   const iconClass = (tab: AppTab) =>
-    activeTab === tab ? 'text-lime-200' : 'text-slate-400';
+    isNavItemActive(tab) ? 'text-lime-200' : 'text-slate-400';
 
   return (
       <aside className="w-[264px] bg-white border-r border-slate-200/90 hidden md:flex flex-col shrink-0 z-40">
@@ -443,8 +444,13 @@ export function MobileBottomNav({
   const isPejabat = session?.role === 'pejabat';
   const isPenerima = session?.role === 'penerima';
 
-  const btnCls = (tab: AppTab) =>
-    activeTab === tab ? 'text-emerald-700 font-bold' : 'text-slate-500 font-medium';
+  const btnCls = (tab: AppTab) => {
+    const isActive =
+      tab === 'pengaturan'
+        ? activeTab === 'pengaturan' || activeTab === 'akun' || activeTab === 'template' || activeTab === 'ttd'
+        : activeTab === tab;
+    return isActive ? 'text-emerald-700 font-bold' : 'text-slate-500 font-medium';
+  };
 
   return (
     <nav
@@ -543,22 +549,10 @@ export function MobileBottomNav({
               <span className="text-[9px] whitespace-nowrap">PMBM</span>
             </button>
           )}
-          {canAccessAdminTab(session, 'akun') && (
-            <button type="button" onClick={() => onSelectTab('akun')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('akun')}`}>
-              <UserPlus className="w-4 h-4 mb-0.5" />
-              <span className="text-[9px] whitespace-nowrap">Akun</span>
-            </button>
-          )}
-          {canAccessAdminTab(session, 'template') && (
-            <button type="button" onClick={() => onSelectTab('template')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('template')}`}>
-              <FilePlus2 className="w-4 h-4 mb-0.5" />
-              <span className="text-[9px] whitespace-nowrap">Format</span>
-            </button>
-          )}
-          {canAccessAdminTab(session, 'ttd') && (
-            <button type="button" onClick={() => onSelectTab('ttd')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('ttd')}`}>
-              <PenTool className="w-4 h-4 mb-0.5" />
-              <span className="text-[9px] whitespace-nowrap">TTD</span>
+          {canAccessAdminTab(session, 'pengaturan') && (
+            <button type="button" onClick={() => onSelectTab('pengaturan')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('pengaturan')}`}>
+              <Settings className="w-4 h-4 mb-0.5" />
+              <span className="text-[9px] whitespace-nowrap">Pengaturan</span>
             </button>
           )}
           <button type="button" onClick={() => onSelectTab('profil')} className={`flex-1 min-w-0 flex flex-col items-center justify-center py-1.5 ${btnCls('profil')}`}>

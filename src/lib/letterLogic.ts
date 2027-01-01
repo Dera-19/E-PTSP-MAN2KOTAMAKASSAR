@@ -3506,11 +3506,12 @@ export function canAccessAdminTab(
       tab === 'template' ||
       tab === 'akreditasi-admin' ||
       tab === 'ttd' ||
+      tab === 'pengaturan' ||
       tab === 'profil'
     );
   }
   if (session.role !== 'admin_terbatas') return false;
-  if (tab === 'profil') return true;
+  if (tab === 'profil' || tab === 'pengaturan') return true;
   if (tab === 'akun' || tab === 'ttd') return false;
   if (tab === 'admin') {
     return (

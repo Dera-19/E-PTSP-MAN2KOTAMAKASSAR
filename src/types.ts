@@ -31,6 +31,7 @@ export type AppTab =
   | 'template'
   | 'akreditasi-admin'
   | 'ttd'
+  | 'pengaturan'
   | 'pejabat'
   | 'penerima'
   | 'profil';
@@ -557,6 +558,66 @@ export const LEGALISASI_AKREDITASI_LABEL = 'Legalisasi Sertifikat Akreditasi Mad
 export const MUTASI_MASUK_KATEGORI = 'Mutasi Masuk';
 
 export const KELAS_TUJUAN_MUTASI_OPTIONS = ['Kelas X', 'Kelas XI', 'Kelas XII'] as const;
+
+export const KELAS_GROUP_OPTIONS = [
+  {
+    level: 'X',
+    label: 'Kelas X',
+    classes: [
+      'X-A',
+      'X-B',
+      'X-C',
+      'X-D',
+      'X-E',
+      'X-F',
+      'X-G',
+      'X-H',
+      'X-I',
+      'X-J',
+      'X-K',
+      'X-L',
+      'X-SKS',
+    ],
+  },
+  {
+    level: 'XI',
+    label: 'Kelas XI',
+    classes: [
+      'XI-A',
+      'XI-B',
+      'XI-C',
+      'XI-D',
+      'XI-E',
+      'XI-F',
+      'XI-G',
+      'XI-H',
+      'XI-I',
+      'XI-J',
+      'XI-K',
+      'XI-L',
+      'XI-SKS',
+    ],
+  },
+  {
+    level: 'XII',
+    label: 'Kelas XII',
+    classes: [
+      'XII-A',
+      'XII-B',
+      'XII-C',
+      'XII-D',
+      'XII-E',
+      'XII-F',
+      'XII-G',
+      'XII-H',
+      'XII-I',
+      'XII-J',
+      'XII-K',
+      'XII-L',
+      'XII-SKS',
+    ],
+  },
+] as const;
 
 export const MUTASI_MASUK_REQUIREMENTS = [
   'Surat Permohonan Pindah yang ditandatangani orang tua/wali',

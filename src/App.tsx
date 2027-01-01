@@ -142,9 +142,7 @@ import { AdminCutiView } from './components/AdminCutiView';
 import { AdminDumasView } from './components/AdminDumasView';
 import { AdminIzinKeluarView } from './components/AdminIzinKeluarView';
 import { AdminPmbmView } from './components/AdminPmbmView';
-import { AdminStaffView } from './components/AdminStaffView';
-import { AdminTemplatesView } from './components/AdminTemplatesView';
-import { AdminTtdView } from './components/AdminTtdView';
+import { AdminPengaturanView } from './components/AdminPengaturanView';
 import { PenggantiIjazahView } from './components/PenggantiIjazahView';
 import { PmbmView } from './components/PmbmView';
 import { PejabatView } from './components/PejabatView';
@@ -357,6 +355,7 @@ function EptspApp() {
       'template',
       'akreditasi-admin',
       'ttd',
+      'pengaturan',
     ];
     if (isAdmin && adminOnly.includes(activeTab) && !canAccessAdminTab(session, activeTab)) {
       const fallback = getDefaultAdminTab(session);
@@ -678,6 +677,7 @@ function EptspApp() {
         'template',
         'akreditasi-admin',
         'ttd',
+        'pengaturan',
       ];
       if (adminOnly.includes(tab)) {
         if (!isAdmin) {
@@ -2318,49 +2318,64 @@ function EptspApp() {
             />
           )}
 
-          {activeTab === 'akun' && isSuperAdmin && (
-            <AdminStaffView
-              staffList={staffList}
-              profilesMap={profilesMap}
-              onAddStaff={handleAddStaff}
-              onUpdateAccess={handleUpdateStaffAccess}
-              onDeleteStaff={handleDeleteStaff}
-            />
-          )}
-
-          {activeTab === 'template' && isAdmin && canAccessAdminTab(session, 'template') && (
-            <AdminTemplatesView
-              templates={templates}
-              canDelete={canHapusData && !isReadOnlyAdmin}
-              readOnly={isReadOnlyAdmin}
-              onSave={handleSaveTemplate}
-              onDelete={handleDeleteTemplate}
-              onPreviewPDF={(tpl) => {
-                if (!tpl.isi.trim()) {
-                  addToast('Isi format surat masih kosong.', 'warning');
-                  return;
-                }
-                previewTemplatePDF(tpl, ttdConfig);
-              }}
-            />
-          )}
-
           {activeTab === 'akreditasi-admin' &&
             isAdmin &&
             canAccessAdminTab(session, 'akreditasi-admin') && (
               <AdminAkreditasiView readOnly={isReadOnlyAdmin} onToast={addToast} />
             )}
 
-          {activeTab === 'ttd' && isSuperAdmin && (
-            <AdminTtdView
-              config={ttdConfig}
-              cutiConfig={normalizeCutiConfig(cutiConfig, ttdConfig)}
-              onSavePejabatAtas={handleSavePejabatAtas}
-              onSaveTtdBawah={handleSaveTtdBawah}
-              onSaveCutiConfig={handleSaveCutiConfig}
-              onReset={handleResetTtd}
-            />
-          )}
+          {isAdmin &&
+            (activeTab === 'pengaturan' ||
+              activeTab === 'akun' ||
+              activeTab === 'template' ||
+              activeTab === 'ttd') && (
+              <AdminPengaturanView
+                initialSection={
+                  activeTab === 'akun' && isSuperAdmin
+                    ? 'akun'
+                    : activeTab === 'ttd' && isSuperAdmin
+                      ? 'ttd'
+                      : activeTab === 'template' && canAccessAdminTab(session, 'template')
+                        ? 'template'
+                        : 'grafik'
+                }
+                letters={mergedLetters}
+                requests={requests}
+                dataLoading={dataLoading}
+                canAccessAkun={isSuperAdmin}
+                canAccessTtd={isSuperAdmin}
+                canAccessTemplate={canAccessAdminTab(session, 'template')}
+                staffProps={{
+                  staffList,
+                  profilesMap,
+                  onAddStaff: handleAddStaff,
+                  onUpdateAccess: handleUpdateStaffAccess,
+                  onDeleteStaff: handleDeleteStaff,
+                }}
+                ttdProps={{
+                  config: ttdConfig,
+                  cutiConfig: normalizeCutiConfig(cutiConfig, ttdConfig),
+                  onSavePejabatAtas: handleSavePejabatAtas,
+                  onSaveTtdBawah: handleSaveTtdBawah,
+                  onSaveCutiConfig: handleSaveCutiConfig,
+                  onReset: handleResetTtd,
+                }}
+                templateProps={{
+                  templates,
+                  canDelete: canHapusData && !isReadOnlyAdmin,
+                  readOnly: isReadOnlyAdmin,
+                  onSave: handleSaveTemplate,
+                  onDelete: handleDeleteTemplate,
+                  onPreviewPDF: (tpl) => {
+                    if (!tpl.isi.trim()) {
+                      addToast('Isi format surat masih kosong.', 'warning');
+                      return;
+                    }
+                    previewTemplatePDF(tpl, ttdConfig);
+                  },
+                }}
+              />
+            )}
 
           {activeTab === 'pejabat' && isPejabat && session && (
             <PejabatView

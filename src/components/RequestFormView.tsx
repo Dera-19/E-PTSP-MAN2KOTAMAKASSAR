@@ -58,6 +58,8 @@ import {
   getTanggalHariIniIndo,
   isIzinKeluarJenis,
 } from '../lib/letterLogic';
+import { KelasSelector } from './KelasSelector';
+import { JamMenitPicker } from './JamMenitPicker';
 
 function getTodayIsoLocal(): string {
   const d = new Date();
@@ -331,12 +333,16 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
   const updateTugasTimeRange = (jm: string, js: string) => {
     setTugasJamMulai(jm);
     setTugasJamSelesai(js);
-    if (jm && js) {
-      setTugasWaktu(`Pukul ${jm} s.d. ${js} WITA`);
-    } else if (jm) {
-      setTugasWaktu(`Pukul ${jm} WITA s.d. selesai`);
-    } else if (js) {
-      setTugasWaktu(`Pukul ${js} WITA`);
+    const jmDot = jm.replace(':', '.');
+    const jsDot = js.replace(':', '.');
+    if (jmDot && jsDot) {
+      setTugasWaktu(`Pukul ${jmDot} s.d. ${jsDot} WITA`);
+    } else if (jmDot) {
+      setTugasWaktu(`Pukul ${jmDot} WITA s.d. Selesai`);
+    } else if (jsDot) {
+      setTugasWaktu(`Pukul ${jsDot} WITA`);
+    } else {
+      setTugasWaktu('');
     }
   };
 
@@ -830,6 +836,11 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
       }
     } else if (!nama.trim()) {
       onToast('Nama lengkap dan nomor WhatsApp pemohon wajib diisi.', 'warning');
+      return;
+    }
+
+    if (!isIzinKeluar && !isSuratTugas && f.kelas && f.reqKelas && !kelas.trim()) {
+      onToast('Silakan pilih kelas terlebih dahulu.', 'warning');
       return;
     }
 
@@ -1516,24 +1527,25 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                         <label htmlFor="tugas-jam-mulai" className="block text-[11px] font-semibold text-slate-600 mb-1">
                           Pilih Waktu Mulai
                         </label>
-                        <input
+                        <JamMenitPicker
                           id="tugas-jam-mulai"
-                          type="time"
+                          format="colon"
+                          compact
                           value={tugasJamMulai}
-                          onChange={(e) => updateTugasTimeRange(e.target.value, tugasJamSelesai)}
-                          className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                          onChange={(val) => updateTugasTimeRange(val, tugasJamSelesai)}
                         />
                       </div>
                       <div>
                         <label htmlFor="tugas-jam-selesai" className="block text-[11px] font-semibold text-slate-600 mb-1">
-                          Waktu Selesai (Opsional, kosong = s.d. selesai)
+                          Waktu Selesai (Opsional)
                         </label>
-                        <input
+                        <JamMenitPicker
                           id="tugas-jam-selesai"
-                          type="time"
+                          format="colon"
+                          compact
                           value={tugasJamSelesai}
-                          onChange={(e) => updateTugasTimeRange(tugasJamMulai, e.target.value)}
-                          className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                          onChange={(val) => updateTugasTimeRange(tugasJamMulai, val)}
+                          emptyHint="Kosong = Selesai"
                         />
                       </div>
                     </div>
@@ -1631,19 +1643,15 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                         />
                       </div>
 
-                      <div>
+                      <div className="sm:col-span-2">
                         <label htmlFor="izin-kelas" className="block text-xs font-bold text-slate-700 mb-1.5">
                           Kelas / Jurusan <span className="text-rose-600">*</span>
                         </label>
-                        <input
+                        <KelasSelector
                           id="izin-kelas"
-                          type="text"
                           required
-                          maxLength={FIELD_LIMITS.kelas}
                           value={kelas}
-                          onChange={(e) => setKelas(e.target.value)}
-                          placeholder="Cth: X.D Informatika"
-                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                          onChange={setKelas}
                         />
                       </div>
 
@@ -1696,16 +1704,15 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                         <label htmlFor="izin-jam-keluar" className="block text-xs font-bold text-slate-700 mb-1.5">
                           Jam Keluar <span className="text-rose-600">*</span>
                         </label>
-                        <input
+                        <JamMenitPicker
                           id="izin-jam-keluar"
-                          type="time"
+                          format="colon"
                           required
                           value={izinJamKeluarTime}
-                          onChange={(e) => {
-                            setIzinJamKeluarTime(e.target.value);
-                            setJamKeluar(e.target.value.replace(':', '.'));
+                          onChange={(val) => {
+                            setIzinJamKeluarTime(val);
+                            setJamKeluar(val.replace(':', '.'));
                           }}
-                          className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm font-mono"
                         />
                       </div>
 
@@ -2016,19 +2023,15 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
               {(f.kelas || f.tahunAjaran) && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   {f.kelas && (
-                    <div>
+                    <div className="sm:col-span-2">
                       <label htmlFor="req-kelas" className="block text-xs font-bold text-slate-700 mb-1.5">
                         Kelas {f.reqKelas && <span className="text-rose-600">*</span>}
                       </label>
-                      <input
+                      <KelasSelector
                         id="req-kelas"
-                        type="text"
                         required={f.reqKelas}
-                        maxLength={FIELD_LIMITS.kelas}
                         value={kelas}
-                        onChange={(e) => setKelas(e.target.value)}
-                        placeholder="Cth: XII-IPA 1"
-                        className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                        onChange={setKelas}
                       />
                     </div>
                   )}
@@ -2292,15 +2295,12 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                             >
                               Kelas <span className="text-rose-600">*</span>
                             </label>
-                            <input
+                            <KelasSelector
                               id={`siswa-kelas-${idx}`}
-                              type="text"
                               required
-                              maxLength={60}
+                              compact
                               value={row.kelas}
-                              onChange={(e) => updateSiswaRow(idx, 'kelas', e.target.value)}
-                              placeholder="Cth: XI-C"
-                              className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                              onChange={(val) => updateSiswaRow(idx, 'kelas', val)}
                             />
                           </div>
                         </div>
@@ -2506,36 +2506,43 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                   <div className="text-xs font-bold text-slate-800">
                     Waktu Pelaksanaan (Opsional)
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label htmlFor="req-balasan-jam-mulai" className="block text-[11px] font-medium text-slate-600 mb-1">
                         Jam Mulai
                       </label>
-                      <input
+                      <JamMenitPicker
                         id="req-balasan-jam-mulai"
-                        type="text"
-                        maxLength={FIELD_LIMITS.jam}
+                        format="dot"
+                        suffix=" WITA"
+                        compact
                         value={lombaJamMulai}
-                        onChange={(e) => setLombaJamMulai(e.target.value)}
-                        placeholder="Cth: 08.00 WITA"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        onChange={setLombaJamMulai}
                       />
                     </div>
                     <div>
                       <label htmlFor="req-balasan-jam-selesai" className="block text-[11px] font-medium text-slate-600 mb-1">
                         Jam Selesai
                       </label>
-                      <input
+                      <JamMenitPicker
                         id="req-balasan-jam-selesai"
-                        type="text"
-                        maxLength={FIELD_LIMITS.jam}
+                        format="dot"
+                        suffix=" WITA"
+                        compact
                         value={lombaJamSelesai}
-                        onChange={(e) => setLombaJamSelesai(e.target.value)}
-                        placeholder="Kosong = Selesai"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        onChange={setLombaJamSelesai}
+                        emptyHint="Kosong = Selesai"
                       />
                     </div>
                   </div>
+                  {lombaJamMulai && (
+                    <div className="text-xs text-emerald-900 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
+                      Waktu tercetak:{' '}
+                      <strong>
+                        {lombaJamMulai} - {lombaJamSelesai || 'Selesai'}
+                      </strong>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2593,36 +2600,43 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                   <div className="text-xs text-emerald-900 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
                     Pratinjau: <strong>{lombaPreview || '-'}</strong>
                   </div>
-                  <div className="grid grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label htmlFor="req-jam-mulai" className="block text-[11px] font-medium text-slate-600 mb-1">
                         Jam Mulai
                       </label>
-                      <input
+                      <JamMenitPicker
                         id="req-jam-mulai"
-                        type="text"
-                        maxLength={FIELD_LIMITS.jam}
+                        format="dot"
+                        suffix=" WITA"
+                        compact
                         value={lombaJamMulai}
-                        onChange={(e) => setLombaJamMulai(e.target.value)}
-                        placeholder="Cth: 08.00 Wita"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        onChange={setLombaJamMulai}
                       />
                     </div>
                     <div>
                       <label htmlFor="req-jam-selesai" className="block text-[11px] font-medium text-slate-600 mb-1">
                         Jam Selesai
                       </label>
-                      <input
+                      <JamMenitPicker
                         id="req-jam-selesai"
-                        type="text"
-                        maxLength={FIELD_LIMITS.jam}
+                        format="dot"
+                        suffix=" WITA"
+                        compact
                         value={lombaJamSelesai}
-                        onChange={(e) => setLombaJamSelesai(e.target.value)}
-                        placeholder="Kosong = Selesai"
-                        className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white"
+                        onChange={setLombaJamSelesai}
+                        emptyHint="Kosong = Selesai"
                       />
                     </div>
                   </div>
+                  {lombaJamMulai && (
+                    <div className="text-xs text-emerald-900 bg-emerald-50 px-3 py-2 rounded-lg border border-emerald-200">
+                      Waktu tercetak:{' '}
+                      <strong>
+                        {lombaJamMulai} - {lombaJamSelesai || 'Selesai'}
+                      </strong>
+                    </div>
+                  )}
                 </div>
               )}
 
@@ -2658,33 +2672,30 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
               )}
 
               {f.jamIzin && (
-                <div className="grid grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label htmlFor="req-jam-keluar" className="block text-xs font-bold text-slate-700 mb-1.5">
                       Jam Keluar
                     </label>
-                    <input
+                    <JamMenitPicker
                       id="req-jam-keluar"
-                      type="text"
-                      maxLength={FIELD_LIMITS.jam}
+                      format="dot"
+                      suffix=" WITA"
                       value={jamKeluar}
-                      onChange={(e) => setJamKeluar(e.target.value)}
-                      placeholder="Cth: 10.00 Wita"
-                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                      onChange={setJamKeluar}
                     />
                   </div>
                   <div>
                     <label htmlFor="req-jam-kembali" className="block text-xs font-bold text-slate-700 mb-1.5">
                       Jam Kembali
                     </label>
-                    <input
+                    <JamMenitPicker
                       id="req-jam-kembali"
-                      type="text"
-                      maxLength={FIELD_LIMITS.jam}
+                      format="dot"
+                      suffix=" WITA"
                       value={jamKembali}
-                      onChange={(e) => setJamKembali(e.target.value)}
-                      placeholder="Cth: 12.00 Wita"
-                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                      onChange={setJamKembali}
+                      emptyHint="Kosong = Selesai"
                     />
                   </div>
                 </div>

@@ -8,7 +8,6 @@ import {
   ClipboardList,
   Clock,
   DoorOpen,
-  FilePlus2,
   FileSignature,
   FileWarning,
   GraduationCap,
@@ -18,13 +17,12 @@ import {
   MailCheck,
   MessageCircle,
   MessageSquareWarning,
-  PenTool,
   SearchCheck,
   Send,
+  Settings,
   ShieldCheck,
   UserCheck,
   UserCircle,
-  UserPlus,
 } from 'lucide-react';
 import { AppTab, AuthSession, NARAHUBUNG_WA } from '../types';
 import {
@@ -71,7 +69,7 @@ const PUBLIC_TABS: SubTabItem[] = [
   { id: 'tracking', label: 'Lacak Layanan', Icon: SearchCheck },
 ];
 
-const ADMIN_CONFIG_TAB_IDS: AppTab[] = ['akun', 'template', 'ttd', 'profil'];
+const ADMIN_CONFIG_TAB_IDS: AppTab[] = ['pengaturan', 'akun', 'template', 'ttd', 'profil'];
 const ADMIN_MANAGE_TAB_IDS: AppTab[] = ['admin', 'req-admin', 'balasan-admin', 'izin-keluar-admin', 'cuti-admin', 'dumas-admin', 'pmbm-admin'];
 const PUBLIC_TAB_IDS: AppTab[] = [
   'home',
@@ -136,9 +134,7 @@ export function TopHeader({
 
   const adminConfigTabs: SubTabItem[] = (
     [
-      { id: 'akun', label: 'Kelola Akun', Icon: UserPlus },
-      { id: 'template', label: 'Format Surat', Icon: FilePlus2 },
-      { id: 'ttd', label: 'Pengaturan TTD', Icon: PenTool },
+      { id: 'pengaturan', label: 'Pengaturan', Icon: Settings },
       { id: 'profil', label: 'Profil Akun', Icon: UserCircle },
     ] as SubTabItem[]
   ).filter((item) => canAccessAdminTab(session, item.id));
