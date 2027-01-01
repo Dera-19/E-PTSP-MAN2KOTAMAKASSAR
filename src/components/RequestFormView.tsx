@@ -1,5 +1,7 @@
 import React, { useMemo, useRef, useState } from 'react';
 import {
+  AlertCircle,
+  ArrowLeft,
   BookOpenCheck,
   BriefcaseBusiness,
   CalendarCheck2,
@@ -360,6 +362,20 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
   const hideDayPicker =
     jenisRaw === 'Surat Keterangan Telah Melakukan Penelitian' ||
     jenisRaw === 'Surat Keterangan Telah Melakukan PPL';
+
+  const showLaporanAkhirNotice =
+    !fixedJenis &&
+    (jenisRaw === 'Surat Keterangan Telah Melakukan Penelitian' ||
+      jenisRaw === 'Surat Keterangan Telah Melakukan PPL');
+
+  const formTopRef = useRef<HTMLDivElement>(null);
+
+  const handleSelectJenis = (value: string) => {
+    setJenisRaw(value);
+    requestAnimationFrame(() => {
+      formTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+  };
 
   const updatePenelitianRange = (
     hm: string,
@@ -1018,7 +1034,10 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
 
   return (
     <div className="min-h-full bg-slate-50/70 py-7 px-4 sm:px-6 view-enter">
-      <div className="max-w-4xl mx-auto rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
+      <div
+        ref={formTopRef}
+        className="max-w-4xl mx-auto rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden scroll-mt-4"
+      >
         <div className="bg-gradient-to-br from-teal-950 via-emerald-900 to-teal-800 p-6 sm:p-8 text-white">
           <p className="text-xs font-medium text-lime-200 mb-1.5">
             {fixedJenis
@@ -1036,25 +1055,51 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         </div>
 
         <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 space-y-5">
-          {!fixedJenis && (
+          {!fixedJenis && jenisRaw && (() => {
+            const { Icon: SelectedIcon, boxCls: selectedBoxCls } = getJenisSuratVisual(jenisRaw);
+            const selectedLabel =
+              customTemplates.find((t) => `CUSTOM:${t.id}` === jenisRaw)?.nama ||
+              (jenisRaw === SURAT_TUGAS_JENIS_LABEL
+                ? 'Surat Tugas Guru/Pegawai (Dengan Dasar Surat)'
+                : jenisRaw);
+            return (
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-2xl border border-emerald-200 bg-emerald-50/70 p-3.5 sm:px-4 sm:py-3">
+                <div className="flex items-center gap-3 min-w-0">
+                  <span
+                    className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 shadow-xs ${selectedBoxCls}`}
+                  >
+                    <SelectedIcon className="w-5 h-5" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-semibold text-emerald-700 leading-tight">
+                      Jenis Surat Dipilih
+                    </div>
+                    <div className="text-sm font-bold text-emerald-950 leading-snug break-words">
+                      {selectedLabel}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleSelectJenis('')}
+                  className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-emerald-700 text-emerald-800 hover:text-white border border-emerald-300 text-xs font-bold transition-colors cursor-pointer shrink-0"
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  Ganti Jenis Surat
+                </button>
+              </div>
+            );
+          })()}
+
+          {!fixedJenis && !jenisRaw && (
           <div className="space-y-3">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <div id="req-jenis-label" className="text-xs font-bold text-emerald-950">
                 Pilih Jenis Surat <span className="text-rose-600">*</span>
               </div>
-              {jenisRaw ? (
-                <span className="text-xs font-medium text-emerald-700">
-                  Terpilih:{' '}
-                  {customTemplates.find((t) => `CUSTOM:${t.id}` === jenisRaw)?.nama ||
-                    (jenisRaw === SURAT_TUGAS_JENIS_LABEL
-                      ? 'Surat Tugas Guru/Pegawai (Dengan Dasar Surat)'
-                      : jenisRaw)}
-                </span>
-              ) : (
-                <span className="text-xs text-slate-500">
-                  Klik salah satu jenis surat di bawah
-                </span>
-              )}
+              <span className="text-xs text-slate-500">
+                Klik salah satu jenis surat di bawah untuk langsung mengisi formulir
+              </span>
             </div>
             <div
               role="radiogroup"
@@ -1085,25 +1130,18 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                   label: tpl.nama,
                 })),
               ].map((item) => {
-                const isSelected = jenisRaw === item.value;
                 const { Icon, boxCls } = getJenisSuratVisual(item.value);
                 return (
                   <button
                     key={item.value}
                     type="button"
                     role="radio"
-                    aria-checked={isSelected}
-                    onClick={() => setJenisRaw(item.value)}
-                    className={`group w-full min-h-[58px] px-3.5 py-2.5 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 ${
-                      isSelected
-                        ? 'bg-emerald-700 border-emerald-700 text-white shadow-sm'
-                        : 'bg-white border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/40 hover:text-emerald-950 hover:shadow-xs'
-                    }`}
+                    aria-checked={false}
+                    onClick={() => handleSelectJenis(item.value)}
+                    className="group w-full min-h-[58px] px-3.5 py-2.5 rounded-xl border text-left flex items-center gap-3 transition-all cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500 focus-visible:ring-offset-1 bg-white border-slate-200 text-slate-800 hover:border-emerald-400 hover:bg-emerald-50/40 hover:text-emerald-950 hover:shadow-xs"
                   >
                     <span
-                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${
-                        isSelected ? 'bg-white/20 text-lime-200' : boxCls
-                      }`}
+                      className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 transition-transform group-hover:scale-105 ${boxCls}`}
                     >
                       <Icon className="w-[18px] h-[18px]" />
                     </span>
@@ -1112,20 +1150,12 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                         {item.label}
                       </span>
                       {item.description && (
-                        <span
-                          className={`text-[11px] leading-snug font-normal block ${
-                            isSelected
-                              ? 'text-emerald-100/90'
-                              : 'text-slate-500 group-hover:text-emerald-900/75'
-                          }`}
-                        >
+                        <span className="text-[11px] leading-snug font-normal block text-slate-500 group-hover:text-emerald-900/75">
                           {item.description}
                         </span>
                       )}
                     </span>
-                    {isSelected && (
-                      <CheckCircle2 className="w-4 h-4 text-lime-200 shrink-0" />
-                    )}
+                    <ChevronRight className="w-4 h-4 text-slate-300 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all shrink-0" />
                   </button>
                 );
               })}
@@ -2794,6 +2824,18 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                 />
                 <p className="text-[11px] text-slate-500 mt-1">Wajib angka saja (tanpa huruf atau simbol).</p>
               </div>
+
+              {showLaporanAkhirNotice && (
+                <div
+                  role="note"
+                  className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50/90 px-4 py-3 text-xs text-amber-950 leading-relaxed"
+                >
+                  <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <p>
+                    <strong className="font-bold">Catatan:</strong> Sebelum mengambil Surat Keterangan Telah Melakukan Penelitian / PPL, pemohon wajib menyerahkan laporan akhir kegiatan terlebih dahulu ke petugas PTSP MAN 2 Kota Makassar.
+                  </p>
+                </div>
+              )}
 
               <div className="pt-2 flex flex-col sm:flex-row gap-3">
                 <button

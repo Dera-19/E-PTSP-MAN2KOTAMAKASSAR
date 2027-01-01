@@ -535,13 +535,13 @@ export const MUTASI_MASUK_KATEGORI = 'Mutasi Masuk';
 export const KELAS_TUJUAN_MUTASI_OPTIONS = ['Kelas X', 'Kelas XI', 'Kelas XII'] as const;
 
 export const MUTASI_MASUK_REQUIREMENTS = [
-  'Surat permohonan pindah dari orang tua',
-  'Ijazah SMP/MTs/sederajat',
-  'Rapor sekolah sebelumnya',
-  'Kartu Keluarga',
-  'Akreditasi sekolah asal',
-  'Print out NISN online',
-  'Piagam prestasi (bila ada)',
+  'Surat Permohonan Pindah yang ditandatangani orang tua/wali',
+  'Ijazah SMP/MTs/Sederajat yang telah dilegalisasi',
+  'Rapor Lengkap dari sekolah/madrasah asal',
+  'Kartu Keluarga (KK) terbaru',
+  'Sertifikat Akreditasi sekolah/madrasah asal',
+  'Bukti Cetak NISN Online dari situs resmi Kemendikbud/Kemenag',
+  'Piagam/Sertifikat Prestasi (opsional, jika ada)',
 ] as const;
 
 export const CUTI_JENIS_LABEL = 'Pengajuan Cuti';
