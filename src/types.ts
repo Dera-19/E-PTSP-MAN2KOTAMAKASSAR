@@ -357,6 +357,22 @@ export interface TtdConfig {
   ttdKesiswaan: string;
   ttdKurikulum: string;
   ttdSarpras: string;
+  humasNama?: string;
+  humasNip?: string;
+  humasPangkat?: string;
+  humasJabatan?: string;
+  kesiswaanNama?: string;
+  kesiswaanNip?: string;
+  kesiswaanPangkat?: string;
+  kesiswaanJabatan?: string;
+  kurikulumNama?: string;
+  kurikulumNip?: string;
+  kurikulumPangkat?: string;
+  kurikulumJabatan?: string;
+  sarprasNama?: string;
+  sarprasNip?: string;
+  sarprasPangkat?: string;
+  sarprasJabatan?: string;
   updatedAt?: unknown;
 }
 
@@ -867,6 +883,10 @@ export const DEFAULT_TTD_CONFIG: TtdConfig = {
   ttdKesiswaan: 'Muhammad Ilyas',
   ttdKurikulum: 'Nurhayati',
   ttdSarpras: 'Abdul Rahman',
+  humasJabatan: 'Wakamad Bidang Humas MAN 2 Kota Makassar',
+  kesiswaanJabatan: 'Wakamad Bidang Kesiswaan MAN 2 Kota Makassar',
+  kurikulumJabatan: 'Wakamad Bidang Akademik MAN 2 Kota Makassar',
+  sarprasJabatan: 'Wakamad Bidang Sarpras MAN 2 Kota Makassar',
 };
 
 export const SAMPLE_TEMPLATE_TEXT = `Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar menerangkan bahwa:

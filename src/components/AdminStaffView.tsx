@@ -173,6 +173,10 @@ function PermissionChecklist({
         </div>
       )}
 
+      <p className="text-[11px] text-emerald-900 bg-emerald-50/80 border border-emerald-200 rounded-xl px-3 py-2 font-medium leading-relaxed">
+        Akses dasar otomatis: setiap akun Admin Terbatas selalu dapat <strong>meneruskan surat masuk ke pejabat</strong> dan <strong>memberi nomor surat</strong> (masuk &amp; keluar).
+      </p>
+
       <p className="text-[11px] text-amber-900 font-medium">
         Catatan keamanan: Admin Terbatas tidak dapat mengakses menu Manajemen Admin maupun Pengaturan TTD/Sistem.
       </p>
@@ -193,7 +197,11 @@ export function AdminStaffView({
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [role, setRole] = useState<StaffRole>('admin_terbatas');
-  const [permissions, setPermissions] = useState<AdminPermission[]>(['kelola_surat']);
+  const [permissions, setPermissions] = useState<AdminPermission[]>([
+    'kelola_surat',
+    'disposisi_surat',
+    'penomoran_surat',
+  ]);
   const [saving, setSaving] = useState(false);
 
   // Edit modal state
@@ -237,7 +245,7 @@ export function AdminStaffView({
         setEmail('');
         setPassword('');
         setRole('admin_terbatas');
-        setPermissions(['kelola_surat']);
+        setPermissions(['kelola_surat', 'disposisi_surat', 'penomoran_surat']);
       }
     } finally {
       setSaving(false);
@@ -730,25 +738,30 @@ export function AdminStaffView({
                             <div className="text-[11px] text-slate-500 mt-1">Hanya melihat surat yang diteruskan</div>
                           )}
                           {s.role === 'admin_terbatas' && (
-                            <div className="mt-1.5 flex flex-wrap gap-1">
-                              {activePerms.length > 0 ? (
-                                activePerms.map((pid) => (
-                                  <span
-                                    key={pid}
-                                    className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-medium ${
-                                      pid === 'tidak_bisa_edit'
-                                        ? 'bg-rose-50 text-rose-800 border-rose-200 font-bold'
-                                        : 'bg-slate-100 text-slate-700 border-slate-200'
-                                    }`}
-                                  >
-                                    {permLabelMap[pid]}
+                            <div className="mt-1.5 space-y-1">
+                              <div className="flex flex-wrap gap-1">
+                                {activePerms.length > 0 ? (
+                                  activePerms.map((pid) => (
+                                    <span
+                                      key={pid}
+                                      className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-medium ${
+                                        pid === 'tidak_bisa_edit'
+                                          ? 'bg-rose-50 text-rose-800 border-rose-200 font-bold'
+                                          : 'bg-slate-100 text-slate-700 border-slate-200'
+                                      }`}
+                                    >
+                                      {permLabelMap[pid]}
+                                    </span>
+                                  ))
+                                ) : (
+                                  <span className="text-[11px] text-rose-600 font-medium">
+                                    Belum ada akses tambahan dipilih
                                   </span>
-                                ))
-                              ) : (
-                                <span className="text-[11px] text-rose-600 font-medium">
-                                  Belum ada akses dipilih (hanya profil)
-                                </span>
-                              )}
+                                )}
+                              </div>
+                              <div className="text-[10px] text-emerald-700 font-medium">
+                                Dasar otomatis: Teruskan ke Pejabat &amp; Penomoran Surat
+                              </div>
                             </div>
                           )}
                         </td>

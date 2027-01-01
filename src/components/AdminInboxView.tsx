@@ -69,6 +69,7 @@ interface Props {
   onExportJSON: () => void;
   canNumber?: boolean;
   canDispose?: boolean;
+  canForward?: boolean;
   canVerifyStatus?: boolean;
   canDelete?: boolean;
   canBackup?: boolean;
@@ -93,6 +94,7 @@ export function AdminInboxView({
   onExportJSON,
   canNumber = true,
   canDispose = true,
+  canForward,
   canVerifyStatus = true,
   canDelete = true,
   canBackup = true,
@@ -602,14 +604,14 @@ export function AdminInboxView({
                             <History className="w-3 h-3" />
                             Riwayat Disposisi
                           </button>
-                          {canDispose && (
+                          {(canForward ?? canDispose) && (
                             <button
                               type="button"
                               onClick={() => onOpenTindakLanjut(l, 'TERUSKAN')}
                               className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap cursor-pointer"
                             >
                               <Share2 className="w-3 h-3" />
-                              Teruskan / Status
+                              {canDispose ? 'Teruskan / Status' : 'Teruskan ke Pejabat'}
                             </button>
                           )}
                           {(canDispose || canVerifyStatus) &&

@@ -426,6 +426,9 @@ export function TindakLanjutModal({
   isAdmin,
   isPejabat = false,
   canDispose,
+  canForwardLetter,
+  canBalasSelesai,
+  canRejectLetter,
   isWakaOrKtu = false,
   staffList,
   currentStaffEmail,
@@ -438,6 +441,9 @@ export function TindakLanjutModal({
   isAdmin: boolean;
   isPejabat?: boolean;
   canDispose: boolean;
+  canForwardLetter?: boolean;
+  canBalasSelesai?: boolean;
+  canRejectLetter?: boolean;
   isWakaOrKtu?: boolean;
   staffList: StaffMember[];
   currentStaffEmail: string;
@@ -450,7 +456,9 @@ export function TindakLanjutModal({
     meta?: TindakLanjutMeta
   ) => Promise<void>;
 }) {
-  const canForward = isAdmin || isPejabat;
+  const canForward = isAdmin || isPejabat || Boolean(canForwardLetter);
+  const showAdminBalas = isAdmin && (canBalasSelesai ?? true);
+  const showAdminTolak = isAdmin && (canRejectLetter ?? true);
   const [aksi, setAksi] = useState<TindakLanjutAction | ''>(presetAction);
   const [tujuan, setTujuan] = useState('');
   const [catatan, setCatatan] = useState('');
@@ -494,8 +502,10 @@ export function TindakLanjutModal({
       safePreset = 'TERUSKAN';
     } else if (!canForward && safePreset === 'TERUSKAN') {
       safePreset = '';
-    } else if (!isAdmin && safePreset === 'BALAS_SELESAI') {
-      safePreset = '';
+    } else if (safePreset === 'BALAS_SELESAI' && !showAdminBalas) {
+      safePreset = canForward ? 'TERUSKAN' : '';
+    } else if (isAdmin && safePreset === 'TOLAK' && !showAdminTolak) {
+      safePreset = canForward ? 'TERUSKAN' : '';
     } else if (safePreset === 'DISPOSISI' && !canDispose) {
       safePreset = canForward ? 'TERUSKAN' : '';
     } else if (
@@ -520,7 +530,7 @@ export function TindakLanjutModal({
     setBatasDraft(letter.batasPendaftaran || '');
     setDispError('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [letter?.id, presetAction, canDispose, isAdmin, isPejabat, isWakaOrKtu]);
+  }, [letter?.id, presetAction, canDispose, canForward, showAdminBalas, showAdminTolak, isAdmin, isPejabat, isWakaOrKtu]);
 
   useEffect(() => {
     if (letter?.lembarDisposisi) {
@@ -581,6 +591,8 @@ export function TindakLanjutModal({
 
     if (!isNoteOptional && !catatan.trim()) return;
     if (aksi === 'TERUSKAN' && (!canForward || !tujuan)) return;
+    if (aksi === 'BALAS_SELESAI' && !showAdminBalas) return;
+    if (isAdmin && aksi === 'TOLAK' && !showAdminTolak) return;
     if (isTeruskanAdminAction && !canDispose) return;
     if (aksi === 'SELESAI_LANGSUNG' && !isWakaOrKtu) return;
     if (aksi === 'ACC' && !canDispose) return;
@@ -648,8 +660,10 @@ export function TindakLanjutModal({
               {isAdmin ? (
                 <>
                   <option value="TERUSKAN">Teruskan Surat (Untuk Didisposisikan)</option>
-                  <option value="BALAS_SELESAI">Balas Admin (Tandai Selesai)</option>
-                  <option value="TOLAK">Tolak / Kembalikan Surat</option>
+                  {showAdminBalas && (
+                    <option value="BALAS_SELESAI">Balas Admin (Tandai Selesai)</option>
+                  )}
+                  {showAdminTolak && <option value="TOLAK">Tolak / Kembalikan Surat</option>}
                 </>
               ) : isWakaOrKtu || canDispose ? (
                 <>

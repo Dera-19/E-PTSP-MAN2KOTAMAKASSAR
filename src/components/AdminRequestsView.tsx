@@ -34,7 +34,9 @@ import {
   isDumasJenis,
   isIzinKeluarJenis,
   isLegalisasiJenis,
+  IZIN_LOMBA_PEMBINA_PREFIX,
   isRequestEffectivelyDone,
+  parseIzinLombaPendampingList,
   parseLegalisasiMeta,
 } from '../lib/letterLogic';
 
@@ -108,8 +110,10 @@ export function AdminRequestsView({
     return nonCutiRequests.filter((r) => {
       if (!q) return true;
       const isLegalisasi = isLegalisasiJenis(r.jenis);
+      const hasPembinaMeta = Boolean(r.siswaRekomendasi?.includes(IZIN_LOMBA_PEMBINA_PREFIX));
       const fields = [
         r.nama,
+        hasPembinaMeta ? parseIzinLombaPendampingList(r).join(' ') : '',
         formatJenisDisplay(r.jenis),
         r.jenis,
         r.identitas,
@@ -467,6 +471,12 @@ export function AdminRequestsView({
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-semibold text-slate-900">{r.nama}</div>
+                        {r.siswaRekomendasi?.includes(IZIN_LOMBA_PEMBINA_PREFIX) && (
+                          <div className="text-[11px] text-slate-600 leading-snug">
+                            <span className="font-semibold text-slate-700">Pembina:</span>{' '}
+                            {parseIzinLombaPendampingList(r).join(', ')}
+                          </div>
+                        )}
                         {r.identitas && <div className="font-mono text-[11px] text-slate-600">{r.identitas}</div>}
                         {isLegalisasi && r.instansi && (
                           <div className="text-[11px] text-slate-600">{r.instansi}</div>

@@ -45,6 +45,7 @@ import {
   getCutiJenisLabel,
   getEffectiveLombaStatusLabel,
   getKodeBulanTahunSekarang,
+  getLampiranTitleForJenis,
   getSignatoryInfo,
   getStatusRekapanSuratMasuk,
   getTanggalHariIniIndo,
@@ -55,6 +56,8 @@ import {
   isRequestDone,
   isRequestEffectivelyDone,
   isSuratTugasJenis,
+  LAMPIRAN_INTRO_TEXT,
+  LAMPIRAN_NAME_THRESHOLD,
   normalizeCutiConfig,
   parseCutiMeta,
   parseDumasMeta,
@@ -317,20 +320,78 @@ function drawKopSuratPDF(doc: jsPDF): number {
   return lineY + 10;
 }
 
+interface LampiranPdfSpec {
+  title: string;
+  nomorSurat: string;
+  head: string[][];
+  body: string[][];
+  columnStyles: Record<number, { halign?: 'left' | 'center' | 'right'; cellWidth?: number }>;
+  fontSize?: number;
+  cellPadding?: { top: number; right: number; bottom: number; left: number };
+  headFontStyle?: 'bold' | 'normal';
+}
+
+function estimateSignatureHeightPDF(roleKey: SignatoryKey): number {
+  return roleKey === 'kepala' ? 38 : 44;
+}
+
+function estimateWrappedHeightPDF(
+  doc: jsPDF,
+  text: string,
+  maxWidth: number,
+  lineHeight = 5.8
+): number {
+  const cleaned = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!cleaned) return 0;
+  doc.setFont('times', 'normal');
+  doc.setFontSize(11.5);
+  const lines = doc.splitTextToSize(cleaned, Math.max(20, maxWidth)) as string[];
+  return lines.length * lineHeight;
+}
+
+function estimateFieldsHeightPDF(
+  doc: jsPDF,
+  rows: [string, string][],
+  valMaxWidth: number,
+  lineHeight = 5.8
+): number {
+  let total = 0;
+  rows.forEach(([, val]) => {
+    if (!val) return;
+    total += Math.max(lineHeight, estimateWrappedHeightPDF(doc, String(val), valMaxWidth, lineHeight));
+  });
+  return total;
+}
+
+function shouldUseLampiranPDF(
+  doc: jsPDF,
+  rowCount: number,
+  currentY: number,
+  estimatedAfterHeight: number,
+  roleKey: SignatoryKey,
+  rowHeightEstimate = 7.8,
+  headerHeightEstimate = 9
+): boolean {
+  if (rowCount > LAMPIRAN_NAME_THRESHOLD) return true;
+  const pageHeight = doc.internal.pageSize.getHeight();
+  const sigHeight = estimateSignatureHeightPDF(roleKey);
+  const tableEstimate = headerHeightEstimate + rowCount * rowHeightEstimate + 6;
+  return currentY + tableEstimate + estimatedAfterHeight + sigHeight > pageHeight - 16;
+}
+
 function drawSignaturePDF(
   doc: jsPDF,
   yStart: number,
   roleKey: SignatoryKey,
   tglCetak: string,
-  ttdConfig: TtdConfig,
-  kepalaLabelOverride?: string
+  ttdConfig: TtdConfig
 ): number {
   const sig = getSignatoryInfo(roleKey, ttdConfig);
   const pageHeight = doc.internal.pageSize.getHeight();
   const sigX = 118;
   let y = yStart;
 
-  if (y > pageHeight - 48) {
+  if (y > pageHeight - estimateSignatureHeightPDF(roleKey) - 6) {
     doc.addPage();
     y = 20;
   }
@@ -345,7 +406,7 @@ function drawSignaturePDF(
     if (matchAn) {
       const anText = matchAn[1];
       const restJabatan = matchAn[2];
-      const anOffset = doc.getTextWidth(anText) + 1.5;
+      const anOffset = doc.getTextWidth(anText) + 2.5;
       doc.text(anText, sigX - anOffset, y);
       if (restJabatan) doc.text(restJabatan, sigX, y);
     } else {
@@ -354,20 +415,67 @@ function drawSignaturePDF(
     y += 5.5;
   }
 
-  doc.text(roleKey === 'kepala' && kepalaLabelOverride ? kepalaLabelOverride : sig.jabatanBaris1, sigX, y);
+  doc.text(roleKey === 'kepala' ? 'Kepala,' : sig.jabatanBaris1, sigX, y);
   y += 22;
 
   doc.setFont('times', 'bold');
   doc.text(sig.nama, sigX, y);
-
-  if (sig.nip) {
-    y += 5.2;
-    doc.setFont('times', 'normal');
-    doc.text(sig.nip, sigX, y);
-  }
-
   doc.setFont('times', 'normal');
   return y;
+}
+
+function drawLampiranPagePDF(
+  doc: DocWithAutoTable,
+  spec: LampiranPdfSpec,
+  roleKey: SignatoryKey,
+  tglCetak: string,
+  ttdConfig: TtdConfig,
+  marginX: number
+): void {
+  doc.addPage();
+  let y = 20;
+  doc.setTextColor(0, 0, 0);
+  doc.setFont('times', 'bold');
+  doc.setFontSize(11.5);
+  doc.text(spec.title, marginX, y);
+  y += 5.8;
+
+  doc.setFont('times', 'normal');
+  doc.setFontSize(11.5);
+  doc.text('Nomor', marginX, y);
+  doc.text(':', marginX + 16, y);
+  doc.text(spec.nomorSurat || '-', marginX + 20, y);
+  y += 8;
+
+  autoTable(doc, {
+    startY: y,
+    margin: { left: marginX, right: marginX },
+    showHead: 'everyPage',
+    head: spec.head,
+    body: spec.body,
+    theme: 'grid',
+    styles: {
+      font: 'times',
+      fontSize: spec.fontSize ?? 11,
+      textColor: [0, 0, 0],
+      lineColor: [0, 0, 0],
+      lineWidth: 0.25,
+      cellPadding: spec.cellPadding ?? { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+      valign: 'middle',
+    },
+    headStyles: {
+      fillColor: [255, 255, 255],
+      textColor: [0, 0, 0],
+      fontStyle: spec.headFontStyle ?? 'bold',
+      halign: 'center',
+      lineColor: [0, 0, 0],
+      lineWidth: 0.25,
+    },
+    columnStyles: spec.columnStyles,
+  });
+
+  const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY : y + 20;
+  drawSignaturePDF(doc, finalY + 10, roleKey, tglCetak, ttdConfig);
 }
 
 function drawJustifiedParagraphPDF(
@@ -636,12 +744,14 @@ function buildLetterRequestPdfDoc(
     y = drawJustifiedParagraphPDF(doc, text, marginX, y, contentWidth, 5.8, indent ? 10 : 0) + 3;
   };
 
+  let lampiranSpec: LampiranPdfSpec | null = null;
+
   if (meta.isCustom) {
     y = renderCustomPDFDocument(doc, meta.customIsi, y, marginX, contentWidth);
   } else {
     const jenis = req.jenis;
     if (jenis === 'Surat Keterangan Aktif Murid' || jenis === 'Surat Keterangan Aktif Siswa') {
-      const data = buildAktifSiswaContentData(req, ttdConfig);
+      const data = buildAktifSiswaContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 56, marginX + 60, 5.8) + 3.5;
       y = drawJustifiedParagraphPDF(doc, 'Menerangkan bahwa peserta didik:', marginX, y, contentWidth, 5.8, 0) + 2.5;
@@ -649,7 +759,7 @@ function buildLetterRequestPdfDoc(
       y = drawJustifiedParagraphPDF(doc, data.isiUtama, marginX, y, contentWidth, 5.8, 0) + 4;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (jenis === 'Surat Keterangan Lulus') {
-      const data = buildLulusContentData(req, ttdConfig);
+      const data = buildLulusContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8) + 3.5;
       y = drawJustifiedParagraphPDF(doc, 'Menerangkan bahwa peserta didik:', marginX, y, contentWidth, 5.8, 0) + 2.5;
@@ -657,7 +767,7 @@ function buildLetterRequestPdfDoc(
       y = drawJustifiedParagraphWithBoldWordPDF(doc, data.isiUtama, 'LULUS', marginX, y, contentWidth, 5.8) + 4;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (jenis === 'Surat Keterangan Berkelakuan Baik') {
-      const data = buildBerkelakuanBaikContentData(req, ttdConfig);
+      const data = buildBerkelakuanBaikContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8) + 3.5;
       y = drawJustifiedParagraphPDF(doc, 'Menerangkan bahwa:', marginX, y, contentWidth, 5.8, 0) + 2.5;
@@ -673,7 +783,7 @@ function buildLetterRequestPdfDoc(
       ) + 4;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (jenis === 'Surat Keterangan Tidak Terbit SKHU') {
-      const data = buildTidakTerbitSKHUContentData(req, ttdConfig);
+      const data = buildTidakTerbitSKHUContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8) + 3.5;
       y = drawJustifiedParagraphPDF(doc, 'Menerangkan bahwa peserta didik:', marginX, y, contentWidth, 5.8, 0) + 2.5;
@@ -681,7 +791,7 @@ function buildLetterRequestPdfDoc(
       y = drawJustifiedParagraphPDF(doc, data.isiUtama, marginX, y, contentWidth, 5.8, 0) + 4;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (jenis === KESALAHAN_IJAZAH_JENIS_LABEL) {
-      const data = buildKesalahanIjazahContentData(req, ttdConfig);
+      const data = buildKesalahanIjazahContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8) + 4;
       y = drawJustifiedParagraphPDF(doc, data.subheadingSiswa, marginX, y, contentWidth, 5.8, 0) + 2.5;
@@ -740,7 +850,7 @@ function buildLetterRequestPdfDoc(
       doc.setFontSize(11.5);
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (jenis === 'Surat Keterangan Kelas XII') {
-      const data = buildKelasXIIContentData(req, ttdConfig);
+      const data = buildKelasXIIContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 52, marginX + 56, 5.8) + 3.5;
       y = drawJustifiedParagraphPDF(doc, 'Menerangkan bahwa peserta didik:', marginX, y, contentWidth, 5.8, 0) + 2.5;
@@ -748,7 +858,7 @@ function buildLetterRequestPdfDoc(
       y = drawJustifiedParagraphPDF(doc, data.isiUtama, marginX, y, contentWidth, 5.8, 0) + 4;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (jenis === 'Surat Keterangan Telah Melakukan Penelitian') {
-      const data = buildPenelitianContentData(req, ttdConfig);
+      const data = buildPenelitianContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 50, marginX + 54, 5.8) + 2;
       y = drawJustifiedParagraphPDF(doc, 'Menerangkan bahwa:', marginX, y, contentWidth, 5.8, 0) + 2;
@@ -756,7 +866,7 @@ function buildLetterRequestPdfDoc(
       y = drawJustifiedParagraphPDF(doc, data.isiUtama, marginX, y, contentWidth, 5.8, 0) + 3.5;
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
     } else if (jenis === 'Surat Keterangan Telah Melakukan PPL') {
-      const data = buildPPLContentData(req, ttdConfig);
+      const data = buildPPLContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 48, marginX + 52, 5.8) + 3;
       y = drawJustifiedParagraphPDF(doc, 'Menerangkan bahwa :', marginX, y, contentWidth, 5.8, 0) + 2.5;
@@ -799,48 +909,80 @@ function buildLetterRequestPdfDoc(
       jenis === 'Surat Rekomendasi Lomba Murid' ||
       jenis === 'Surat Rekomendasi Lomba Siswa'
     ) {
-      const data = buildRekomendasiContentData(req, ttdConfig);
+      const data = buildRekomendasiContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
       y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 52, marginX + 56, 5.8) + 3;
-      y = drawJustifiedParagraphPDF(
-        doc,
-        'Dengan ini memberikan Rekomendasi pada murid yang namanya tercantum di bawah ini:',
-        marginX,
-        y,
-        contentWidth,
-        5.8,
-        0
-      ) + 2.5;
-      autoTable(doc, {
-        startY: y,
-        margin: { left: marginX, right: marginX },
-        head: [['No', 'Nama', 'Kelas']],
-        body: data.students.map((st, idx) => [String(idx + 1), st.nama, st.kelas]),
-        theme: 'grid',
-        styles: {
-          font: 'times',
-          fontSize: 11,
-          textColor: [0, 0, 0],
-          lineColor: [0, 0, 0],
-          lineWidth: 0.25,
-          cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
-          valign: 'middle',
-        },
-        headStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [0, 0, 0],
-          fontStyle: 'bold',
-          halign: 'center',
-          lineColor: [0, 0, 0],
-          lineWidth: 0.25,
-        },
-        columnStyles: {
-          0: { halign: 'center', cellWidth: 14 },
-          1: { halign: 'left' },
-          2: { halign: 'center', cellWidth: 32 },
-        },
-      });
-      y = doc.lastAutoTable ? doc.lastAutoTable.finalY + 6 : y + 25;
+      const afterEst =
+        estimateWrappedHeightPDF(doc, data.kalimatKegiatan, contentWidth, 5.8) +
+        2 +
+        estimateFieldsHeightPDF(doc, data.eventRows, contentWidth - 42, 5.8) +
+        3.5 +
+        estimateWrappedHeightPDF(doc, data.penutup, contentWidth, 5.8) +
+        10;
+      const useLampiran = shouldUseLampiranPDF(doc, data.students.length, y + 8, afterEst, roleKey);
+
+      if (useLampiran) {
+        y = drawJustifiedParagraphPDF(
+          doc,
+          LAMPIRAN_INTRO_TEXT.rekomendasi,
+          marginX,
+          y,
+          contentWidth,
+          5.8,
+          0
+        ) + 3.5;
+        lampiranSpec = {
+          title: `Lampiran ${getLampiranTitleForJenis(jenis)}`,
+          nomorSurat: meta.nomorSurat,
+          head: [['No', 'Nama', 'Kelas']],
+          body: data.students.map((st, idx) => [String(idx + 1), st.nama, st.kelas]),
+          columnStyles: {
+            0: { halign: 'center', cellWidth: 14 },
+            1: { halign: 'left' },
+            2: { halign: 'center', cellWidth: 32 },
+          },
+        };
+      } else {
+        y = drawJustifiedParagraphPDF(
+          doc,
+          'Dengan ini memberikan Rekomendasi pada murid yang namanya tercantum di bawah ini:',
+          marginX,
+          y,
+          contentWidth,
+          5.8,
+          0
+        ) + 2.5;
+        autoTable(doc, {
+          startY: y,
+          margin: { left: marginX, right: marginX },
+          head: [['No', 'Nama', 'Kelas']],
+          body: data.students.map((st, idx) => [String(idx + 1), st.nama, st.kelas]),
+          theme: 'grid',
+          styles: {
+            font: 'times',
+            fontSize: 11,
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
+            lineWidth: 0.25,
+            cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+            valign: 'middle',
+          },
+          headStyles: {
+            fillColor: [255, 255, 255],
+            textColor: [0, 0, 0],
+            fontStyle: 'bold',
+            halign: 'center',
+            lineColor: [0, 0, 0],
+            lineWidth: 0.25,
+          },
+          columnStyles: {
+            0: { halign: 'center', cellWidth: 14 },
+            1: { halign: 'left' },
+            2: { halign: 'center', cellWidth: 32 },
+          },
+        });
+        y = doc.lastAutoTable ? doc.lastAutoTable.finalY + 6 : y + 25;
+      }
       doc.setFont('times', 'normal');
       doc.setFontSize(11.5);
       y = drawJustifiedParagraphPDF(doc, data.kalimatKegiatan, marginX, y, contentWidth, 5.8, 0) + 2;
@@ -856,54 +998,111 @@ function buildLetterRequestPdfDoc(
       const izinLabelX = marginX;
       const izinColonX = marginX + 26;
       const izinValX = marginX + 30;
-      y = drawAlignedFieldsPDF(
-        doc,
-        [['Pendamping', data.pendamping || '-']],
-        y,
-        izinLabelX,
-        izinColonX,
-        izinValX,
-        5.8
-      );
-      if (y > doc.internal.pageSize.getHeight() - 20) {
-        doc.addPage();
-        y = 20;
+      if (data.pendampingList.length > 1) {
+        if (y > doc.internal.pageSize.getHeight() - 20) {
+          doc.addPage();
+          y = 20;
+        }
+        doc.setFont('times', 'normal');
+        doc.setFontSize(11.5);
+        doc.text('Pendamping', izinLabelX, y);
+        doc.text(':', izinColonX, y);
+        const maxPendampingW = pageWidth - marginX - izinValX;
+        data.pendampingList.forEach((pName, idx) => {
+          const lines = doc.splitTextToSize(`${idx + 1}. ${pName}`, maxPendampingW) as string[];
+          lines.forEach((line) => {
+            if (y > doc.internal.pageSize.getHeight() - 20) {
+              doc.addPage();
+              y = 20;
+            }
+            doc.text(line, izinValX, y);
+            y += 5.8;
+          });
+        });
+      } else {
+        y = drawAlignedFieldsPDF(
+          doc,
+          [['Pendamping', data.pendamping || '-']],
+          y,
+          izinLabelX,
+          izinColonX,
+          izinValX,
+          5.8
+        );
       }
-      doc.setFont('times', 'normal');
-      doc.setFontSize(11.5);
-      doc.text('Murid', izinLabelX, y);
-      doc.text(':', izinColonX, y);
-      y += 4;
-      autoTable(doc, {
-        startY: y,
-        margin: { left: marginX, right: marginX },
-        head: [['NO.', 'NAMA', 'KELAS']],
-        body: data.students.map((st, idx) => [`${idx + 1}.`, st.nama, st.kelas]),
-        theme: 'grid',
-        styles: {
-          font: 'times',
-          fontSize: 11,
-          textColor: [0, 0, 0],
-          lineColor: [0, 0, 0],
-          lineWidth: 0.25,
-          cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
-          valign: 'middle',
-        },
-        headStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [0, 0, 0],
-          fontStyle: 'bold',
-          halign: 'center',
-          lineColor: [0, 0, 0],
-          lineWidth: 0.25,
-        },
-        columnStyles: {
-          0: { halign: 'center', cellWidth: 14 },
-          1: { halign: 'left' },
-          2: { halign: 'center', cellWidth: 34 },
-        },
-      });
-      y = doc.lastAutoTable ? doc.lastAutoTable.finalY + 6 : y + 25;
+
+      const afterEst =
+        estimateWrappedHeightPDF(doc, data.kalimatKegiatan, contentWidth, 5.8) +
+        2 +
+        estimateFieldsHeightPDF(doc, data.eventRows, contentWidth - 42, 5.8) +
+        3.5 +
+        estimateWrappedHeightPDF(doc, data.penutup, contentWidth, 5.8) +
+        10;
+      const useLampiran = shouldUseLampiranPDF(doc, data.students.length, y + 6, afterEst, roleKey);
+
+      if (useLampiran) {
+        y += 2;
+        y = drawJustifiedParagraphPDF(
+          doc,
+          LAMPIRAN_INTRO_TEXT.izinLomba,
+          marginX,
+          y,
+          contentWidth,
+          5.8,
+          0
+        ) + 3.5;
+        lampiranSpec = {
+          title: `Lampiran ${getLampiranTitleForJenis(jenis)}`,
+          nomorSurat: meta.nomorSurat,
+          head: [['NO.', 'NAMA', 'KELAS']],
+          body: data.students.map((st, idx) => [`${idx + 1}.`, st.nama, st.kelas]),
+          columnStyles: {
+            0: { halign: 'center', cellWidth: 14 },
+            1: { halign: 'left' },
+            2: { halign: 'center', cellWidth: 34 },
+          },
+        };
+      } else {
+        if (y > doc.internal.pageSize.getHeight() - 20) {
+          doc.addPage();
+          y = 20;
+        }
+        doc.setFont('times', 'normal');
+        doc.setFontSize(11.5);
+        doc.text('Murid', izinLabelX, y);
+        doc.text(':', izinColonX, y);
+        y += 4;
+        autoTable(doc, {
+          startY: y,
+          margin: { left: marginX, right: marginX },
+          head: [['NO.', 'NAMA', 'KELAS']],
+          body: data.students.map((st, idx) => [`${idx + 1}.`, st.nama, st.kelas]),
+          theme: 'grid',
+          styles: {
+            font: 'times',
+            fontSize: 11,
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
+            lineWidth: 0.25,
+            cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+            valign: 'middle',
+          },
+          headStyles: {
+            fillColor: [255, 255, 255],
+            textColor: [0, 0, 0],
+            fontStyle: 'bold',
+            halign: 'center',
+            lineColor: [0, 0, 0],
+            lineWidth: 0.25,
+          },
+          columnStyles: {
+            0: { halign: 'center', cellWidth: 14 },
+            1: { halign: 'left' },
+            2: { halign: 'center', cellWidth: 34 },
+          },
+        });
+        y = doc.lastAutoTable ? doc.lastAutoTable.finalY + 6 : y + 25;
+      }
       doc.setFont('times', 'normal');
       doc.setFontSize(11.5);
       y = drawJustifiedParagraphPDF(doc, data.kalimatKegiatan, marginX, y, contentWidth, 5.8, 0) + 2;
@@ -1008,7 +1207,7 @@ function buildLetterRequestPdfDoc(
       doc.setLineDashPattern([], 0);
       y = sigNameY + 6;
     } else if (jenis === 'Surat Balasan Kegiatan') {
-      const data = buildBalasanKegiatanContentData(req, ttdConfig);
+      const data = buildBalasanKegiatanContentData(req, ttdConfig, roleKey);
       const labelX = marginX + 6;
       const colonX = marginX + 47;
       const valX = marginX + 51;
@@ -1099,46 +1298,93 @@ function buildLetterRequestPdfDoc(
       doc.text('Memberi Tugas', pageWidth / 2, y, { align: 'center' });
       y += 7;
 
+      const afterEst =
+        6 +
+        estimateFieldsHeightPDF(
+          doc,
+          [
+            ['hari, tanggal', data.hariTanggal],
+            ['Waktu', data.waktu],
+            ['Tempat', data.tempat],
+          ],
+          contentWidth - 67,
+          5.8
+        ) +
+        16;
+      const useLampiran = shouldUseLampiranPDF(doc, data.pegawai.length, y + 6, afterEst, roleKey);
+
       doc.setFont('times', 'normal');
+      doc.setFontSize(11.5);
       doc.text('Kepada', labelX, y);
       doc.text(':', colonX, y);
-      y += 4.5;
 
-      autoTable(doc, {
-        startY: y,
-        margin: { left: valX, right: marginX },
-        tableWidth: valWidth,
-        theme: 'grid',
-        head: [['NO', 'NAMA', 'NIP', 'PANGKAT/GOL']],
-        body: data.pegawai.map((row, idx) => [
-          String(idx + 1),
-          row.nama || '-',
-          row.nip || '-',
-          row.pangkatGol || '-',
-        ]),
-        styles: {
-          font: 'times',
+      if (useLampiran) {
+        y = drawJustifiedParagraphPDF(
+          doc,
+          LAMPIRAN_INTRO_TEXT.suratTugas,
+          valX,
+          y,
+          valWidth,
+          5.8,
+          0
+        ) + 5;
+        lampiranSpec = {
+          title: `Lampiran ${getLampiranTitleForJenis(jenis)}`,
+          nomorSurat: meta.nomorSurat,
+          head: [['NO', 'NAMA', 'NIP', 'PANGKAT/GOL']],
+          body: data.pegawai.map((row, idx) => [
+            String(idx + 1),
+            row.nama || '-',
+            row.nip || '-',
+            row.pangkatGol || '-',
+          ]),
           fontSize: 10.5,
-          textColor: [0, 0, 0],
-          lineColor: [0, 0, 0],
-          lineWidth: 0.25,
           cellPadding: { top: 2, right: 2.5, bottom: 2, left: 2.5 },
-          valign: 'middle',
-        },
-        headStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [0, 0, 0],
-          fontStyle: 'bold',
-          halign: 'center',
-        },
-        columnStyles: {
-          0: { cellWidth: 11, halign: 'center' },
-          1: { cellWidth: 53 },
-          2: { cellWidth: 42 },
-          3: { cellWidth: 34 },
-        },
-      });
-      y = ((doc as DocWithAutoTable).lastAutoTable?.finalY ?? y + 14) + 7;
+          columnStyles: {
+            0: { cellWidth: 12, halign: 'center' },
+            1: { cellWidth: 66 },
+            2: { cellWidth: 50 },
+            3: { cellWidth: 42 },
+          },
+        };
+      } else {
+        y += 4.5;
+        autoTable(doc, {
+          startY: y,
+          margin: { left: valX, right: marginX },
+          tableWidth: valWidth,
+          theme: 'grid',
+          head: [['NO', 'NAMA', 'NIP', 'PANGKAT/GOL']],
+          body: data.pegawai.map((row, idx) => [
+            String(idx + 1),
+            row.nama || '-',
+            row.nip || '-',
+            row.pangkatGol || '-',
+          ]),
+          styles: {
+            font: 'times',
+            fontSize: 10.5,
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
+            lineWidth: 0.25,
+            cellPadding: { top: 2, right: 2.5, bottom: 2, left: 2.5 },
+            valign: 'middle',
+          },
+          headStyles: {
+            fillColor: [255, 255, 255],
+            textColor: [0, 0, 0],
+            fontStyle: 'bold',
+            halign: 'center',
+          },
+          columnStyles: {
+            0: { cellWidth: 11, halign: 'center' },
+            1: { cellWidth: 53 },
+            2: { cellWidth: 42 },
+            3: { cellWidth: 34 },
+          },
+        });
+        y = ((doc as DocWithAutoTable).lastAutoTable?.finalY ?? y + 14) + 7;
+      }
 
       if (y > pageHeight - 40) {
         doc.addPage();
@@ -1182,46 +1428,96 @@ function buildLetterRequestPdfDoc(
         y = 20;
       }
 
+      const afterEst =
+        7 +
+        estimateFieldsHeightPDF(
+          doc,
+          [
+            ['Hari/tanggal', data.hariTanggal],
+            ['Waktu', data.waktu],
+            ['Tempat', data.tempat],
+          ],
+          contentWidth - 44,
+          6
+        ) +
+        6 +
+        estimateWrappedHeightPDF(doc, data.penutup, contentWidth, 5.8) +
+        10;
+      const useLampiran = shouldUseLampiranPDF(doc, data.pegawai.length, y + 8, afterEst, roleKey);
+
       doc.setFont('times', 'normal');
       doc.setFontSize(11.5);
-      y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 3;
-
       const noWidth = 14;
       const pangkatWidth = 66;
       const namaWidth = contentWidth - noWidth - pangkatWidth;
-      autoTable(doc, {
-        startY: y,
-        margin: { left: marginX, right: marginX },
-        tableWidth: contentWidth,
-        theme: 'grid',
-        head: [['NO.', 'NAMA', 'Pangkat Jabatan,Gol']],
-        body: data.pegawai.map((row, idx) => [
-          String(idx + 1),
-          row.nama || '-',
-          row.pangkatGol || '-',
-        ]),
-        styles: {
-          font: 'times',
-          fontSize: 11,
-          textColor: [0, 0, 0],
-          lineColor: [0, 0, 0],
-          lineWidth: 0.25,
+
+      if (useLampiran) {
+        const kegiatanPembuka = data.pembuka.replace(
+          /,\s*Kepala Madrasah memberikan tugas kepada:\s*$/i,
+          ','
+        );
+        y = drawJustifiedParagraphPDF(
+          doc,
+          `${kegiatanPembuka} ${LAMPIRAN_INTRO_TEXT.suratTugas}`,
+          marginX,
+          y,
+          contentWidth,
+          5.8,
+          0
+        ) + 5;
+        lampiranSpec = {
+          title: `Lampiran ${getLampiranTitleForJenis(jenis)}`,
+          nomorSurat: meta.nomorSurat,
+          head: [['NO.', 'NAMA', 'Pangkat Jabatan,Gol']],
+          body: data.pegawai.map((row, idx) => [
+            String(idx + 1),
+            row.nama || '-',
+            row.pangkatGol || '-',
+          ]),
+          headFontStyle: 'normal',
           cellPadding: { top: 2, right: 3, bottom: 2, left: 3 },
-          valign: 'middle',
-        },
-        headStyles: {
-          fillColor: [255, 255, 255],
-          textColor: [0, 0, 0],
-          fontStyle: 'normal',
-          halign: 'center',
-        },
-        columnStyles: {
-          0: { cellWidth: noWidth, halign: 'center' },
-          1: { cellWidth: namaWidth, halign: 'left' },
-          2: { cellWidth: pangkatWidth, halign: 'center' },
-        },
-      });
-      y = ((doc as DocWithAutoTable).lastAutoTable?.finalY ?? y + 14) + 8;
+          columnStyles: {
+            0: { cellWidth: noWidth, halign: 'center' },
+            1: { cellWidth: namaWidth, halign: 'left' },
+            2: { cellWidth: pangkatWidth, halign: 'center' },
+          },
+        };
+      } else {
+        y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 3;
+        autoTable(doc, {
+          startY: y,
+          margin: { left: marginX, right: marginX },
+          tableWidth: contentWidth,
+          theme: 'grid',
+          head: [['NO.', 'NAMA', 'Pangkat Jabatan,Gol']],
+          body: data.pegawai.map((row, idx) => [
+            String(idx + 1),
+            row.nama || '-',
+            row.pangkatGol || '-',
+          ]),
+          styles: {
+            font: 'times',
+            fontSize: 11,
+            textColor: [0, 0, 0],
+            lineColor: [0, 0, 0],
+            lineWidth: 0.25,
+            cellPadding: { top: 2, right: 3, bottom: 2, left: 3 },
+            valign: 'middle',
+          },
+          headStyles: {
+            fillColor: [255, 255, 255],
+            textColor: [0, 0, 0],
+            fontStyle: 'normal',
+            halign: 'center',
+          },
+          columnStyles: {
+            0: { cellWidth: noWidth, halign: 'center' },
+            1: { cellWidth: namaWidth, halign: 'left' },
+            2: { cellWidth: pangkatWidth, halign: 'center' },
+          },
+        });
+        y = ((doc as DocWithAutoTable).lastAutoTable?.finalY ?? y + 14) + 8;
+      }
 
       if (y > pageHeight - 45) {
         doc.addPage();
@@ -1272,18 +1568,10 @@ function buildLetterRequestPdfDoc(
   }
 
   if (!isIzinKeluar) {
-    drawSignaturePDF(
-      doc,
-      y + 6,
-      roleKey,
-      meta.tglCetak,
-      ttdConfig,
-      req.jenis === 'Surat Balasan Kegiatan'
-        ? 'Kepala Madrasah,'
-        : isSuratTugasJenis(req.jenis)
-          ? 'Kepala'
-          : undefined
-    );
+    drawSignaturePDF(doc, y + 6, roleKey, meta.tglCetak, ttdConfig);
+    if (lampiranSpec) {
+      drawLampiranPagePDF(doc, lampiranSpec, roleKey, meta.tglCetak, ttdConfig, marginX);
+    }
   }
   const safeName = (req.nama || 'Pemohon').replace(/[^a-zA-Z0-9_-]/g, '_');
   return {
@@ -1371,6 +1659,16 @@ export function exportLetterRequestWord(
   const meta = buildLetterBodyContent(req, customTemplates);
   const jenis = req.jenis;
   let bodyHtml = '';
+  let lampiranHtml = '';
+
+  const buildLampiranWordBlock = (title: string, tableHtml: string) =>
+    `<div style="page-break-before:always;">
+      <table style="border-collapse:collapse; font-size:11.5pt; margin:0 0 12pt 0; line-height:1.35;">
+        <tr><td colspan="3" style="font-weight:bold; padding:0 0 2pt 0;">${escapeHtml(title)}</td></tr>
+        <tr><td style="width:46pt; padding:0;">Nomor</td><td style="width:10pt; padding:0;">:</td><td style="padding:0;">${escapeHtml(meta.nomorSurat || '-')}</td></tr>
+      </table>
+      ${tableHtml}
+    </div>`;
 
   if (meta.isCustom) {
     bodyHtml = meta.customIsi
@@ -1382,24 +1680,24 @@ export function exportLetterRequestWord(
       )
       .join('');
   } else if (jenis === 'Surat Keterangan Aktif Murid' || jenis === 'Surat Keterangan Aktif Siswa') {
-    const d = buildAktifSiswaContentData(req, ttdConfig);
+    const d = buildAktifSiswaContentData(req, ttdConfig, roleKey);
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 166)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 166)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Lulus') {
-    const d = buildLulusContentData(req, ttdConfig);
+    const d = buildLulusContentData(req, ttdConfig, roleKey);
     const isiHtml = escapeHtml(d.isiUtama).replace(/\bLULUS\b/, '<strong>LULUS</strong>');
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:10pt 0; text-align:justify;">${isiHtml}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Berkelakuan Baik') {
-    const d = buildBerkelakuanBaikContentData(req, ttdConfig);
+    const d = buildBerkelakuanBaikContentData(req, ttdConfig, roleKey);
     const isiHtml = escapeHtml(d.isiUtama).replace(
       '\u201CBerkelakuan Baik\u201D',
       '<strong>\u201CBerkelakuan Baik\u201D</strong>'
     );
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa:</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:10pt 0; text-align:justify;">${isiHtml}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Tidak Terbit SKHU') {
-    const d = buildTidakTerbitSKHUContentData(req, ttdConfig);
+    const d = buildTidakTerbitSKHUContentData(req, ttdConfig, roleKey);
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === KESALAHAN_IJAZAH_JENIS_LABEL) {
-    const d = buildKesalahanIjazahContentData(req, ttdConfig);
+    const d = buildKesalahanIjazahContentData(req, ttdConfig, roleKey);
     const minRowHeight = d.rows.length === 1 ? 'height:78pt;' : 'height:32pt;';
     const rowsHtml = d.rows
       .map(
@@ -1414,13 +1712,13 @@ export function exportLetterRequestWord(
     const kalimatHtml = `Benar terjadi kesalahan penulisan <strong>${escapeHtml(d.jenisKesalahan)}</strong> pada Ijazah dengan perbaikan sebagai berikut :`;
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:12pt 0 6pt 0;">${escapeHtml(d.subheadingSiswa)}</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:12pt 0 8pt 0;">${kalimatHtml}</p><table style="width:100%; border-collapse:collapse; margin:0 0 12pt 0; font-size:11.5pt;"><thead><tr><th style="width:33%; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:normal;">YANG SALAH</th><th style="width:40%; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:normal;">YANG BENAR</th><th style="width:27%; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:normal;">KETERANGAN</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="margin:6pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Kelas XII') {
-    const d = buildKelasXIIContentData(req, ttdConfig);
+    const d = buildKelasXIIContentData(req, ttdConfig, roleKey);
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 155)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Telah Melakukan Penelitian') {
-    const d = buildPenelitianContentData(req, ttdConfig);
+    const d = buildPenelitianContentData(req, ttdConfig, roleKey);
     bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="margin:6pt 0;">Menerangkan bahwa:</p>${buildFieldsTableWord(d.penelitiRows, 24, 155)}<p style="margin:8pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Telah Melakukan PPL') {
-    const d = buildPPLContentData(req, ttdConfig);
+    const d = buildPPLContentData(req, ttdConfig, roleKey);
     const rowsHtml = d.students
       .map(
         (st, idx) =>
@@ -1433,14 +1731,20 @@ export function exportLetterRequestWord(
     jenis === 'Surat Rekomendasi Lomba Murid' ||
     jenis === 'Surat Rekomendasi Lomba Siswa'
   ) {
-    const d = buildRekomendasiContentData(req, ttdConfig);
+    const d = buildRekomendasiContentData(req, ttdConfig, roleKey);
     const rowsHtml = d.students
       .map(
         (st, idx) =>
           `<tr><td style="border:1px solid #000; padding:3.5pt 6pt; text-align:center;">${idx + 1}</td><td style="border:1px solid #000; padding:3.5pt 8pt;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:3.5pt 8pt; text-align:center;">${escapeHtml(st.kelas)}</td></tr>`
       )
       .join('');
-    bodyHtml = `<p>${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="text-align:justify;">Dengan ini memberikan Rekomendasi pada murid yang namanya tercantum di bawah ini:</p><table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">No</th><th style="border:1px solid #000; padding:4pt;">Nama</th><th style="width:85pt; border:1px solid #000; padding:4pt;">Kelas</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
+    const tableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">No</th><th style="border:1px solid #000; padding:4pt;">Nama</th><th style="width:85pt; border:1px solid #000; padding:4pt;">Kelas</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    if (d.students.length > LAMPIRAN_NAME_THRESHOLD) {
+      bodyHtml = `<p>${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="text-align:justify;">${escapeHtml(LAMPIRAN_INTRO_TEXT.rekomendasi)}</p><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
+      lampiranHtml = buildLampiranWordBlock(`Lampiran ${getLampiranTitleForJenis(jenis)}`, tableHtml);
+    } else {
+      bodyHtml = `<p>${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="text-align:justify;">Dengan ini memberikan Rekomendasi pada murid yang namanya tercantum di bawah ini:</p>${tableHtml}<p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
+    }
   } else if (
     jenis === 'Surat Izin Mengikuti Lomba atau Kegiatan' ||
     jenis === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
@@ -1453,8 +1757,19 @@ export function exportLetterRequestWord(
           `<tr><td style="border:1px solid #000; padding:3.5pt 6pt; text-align:center;">${idx + 1}.</td><td style="border:1px solid #000; padding:3.5pt 8pt;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:3.5pt 8pt; text-align:center;">${escapeHtml(st.kelas)}</td></tr>`
       )
       .join('');
-    const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${escapeHtml(d.pendamping || '-')}</td></tr><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Murid</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">&nbsp;</td></tr></table>`;
-    bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">NO.</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:85pt; border:1px solid #000; padding:4pt;">KELAS</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
+    const pendampingHtml =
+      d.pendampingList.length > 1
+        ? d.pendampingList.map((pName, idx) => `${idx + 1}. ${escapeHtml(pName)}`).join('<br/>')
+        : escapeHtml(d.pendamping || '-');
+    const tableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">NO.</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:85pt; border:1px solid #000; padding:4pt;">KELAS</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    if (d.students.length > LAMPIRAN_NAME_THRESHOLD) {
+      const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${pendampingHtml}</td></tr></table>`;
+      bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}<p style="text-align:justify;">${escapeHtml(LAMPIRAN_INTRO_TEXT.izinLomba)}</p><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
+      lampiranHtml = buildLampiranWordBlock(`Lampiran ${getLampiranTitleForJenis(jenis)}`, tableHtml);
+    } else {
+      const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 6pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${pendampingHtml}</td></tr><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Murid</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">&nbsp;</td></tr></table>`;
+      bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}${tableHtml}<p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
+    }
   } else if (isIzinKeluarJenis(jenis)) {
     const d = buildIzinKeluarContentData(req);
     const rowsHtml = d.rows
@@ -1502,7 +1817,7 @@ export function exportLetterRequestWord(
         </tr>
       </table>`;
   } else if (jenis === 'Surat Balasan Kegiatan') {
-    const d = buildBalasanKegiatanContentData(req, ttdConfig);
+    const d = buildBalasanKegiatanContentData(req, ttdConfig, roleKey);
     const rincianTrs = d.rincianRows
       .map(
         ([label, val]) => `
@@ -1527,6 +1842,21 @@ export function exportLetterRequestWord(
       </tr>`
       )
       .join('');
+    const tableHtml = `<table style="width:100%; border-collapse:collapse; font-size:10.5pt; margin-top:4pt;">
+      <thead>
+        <tr>
+          <th style="border:1pt solid #000; padding:3pt 5pt; width:28pt; text-align:center;">NO</th>
+          <th style="border:1pt solid #000; padding:3pt 5pt; text-align:center;">NAMA</th>
+          <th style="border:1pt solid #000; padding:3pt 5pt; width:125pt; text-align:center;">NIP</th>
+          <th style="border:1pt solid #000; padding:3pt 5pt; width:96pt; text-align:center;">PANGKAT/GOL</th>
+        </tr>
+      </thead>
+      <tbody>${pegawaiRowsHtml}</tbody>
+    </table>`;
+    const useLampiran = d.pegawai.length > LAMPIRAN_NAME_THRESHOLD;
+    if (useLampiran) {
+      lampiranHtml = buildLampiranWordBlock(`Lampiran ${getLampiranTitleForJenis(jenis)}`, tableHtml);
+    }
     bodyHtml = `
       <table style="width:100%; border-collapse:collapse; font-size:12pt; margin-bottom:8pt;">
         <tr>
@@ -1545,18 +1875,8 @@ export function exportLetterRequestWord(
         <tr>
           <td style="width:82pt; vertical-align:top; padding:2pt 0;">Kepada</td>
           <td style="width:12pt; vertical-align:top; padding:2pt 0;">:</td>
-          <td style="padding:2pt 0;">
-            <table style="width:100%; border-collapse:collapse; font-size:10.5pt; margin-top:4pt;">
-              <thead>
-                <tr>
-                  <th style="border:1pt solid #000; padding:3pt 5pt; width:28pt; text-align:center;">NO</th>
-                  <th style="border:1pt solid #000; padding:3pt 5pt; text-align:center;">NAMA</th>
-                  <th style="border:1pt solid #000; padding:3pt 5pt; width:125pt; text-align:center;">NIP</th>
-                  <th style="border:1pt solid #000; padding:3pt 5pt; width:96pt; text-align:center;">PANGKAT/GOL</th>
-                </tr>
-              </thead>
-              <tbody>${pegawaiRowsHtml}</tbody>
-            </table>
+          <td style="padding:2pt 0; text-align:justify;">
+            ${useLampiran ? escapeHtml(LAMPIRAN_INTRO_TEXT.suratTugas) : tableHtml}
           </td>
         </tr>
         <tr>
@@ -1594,9 +1914,7 @@ export function exportLetterRequestWord(
       </tr>`
       )
       .join('');
-    bodyHtml = `
-      <p style="margin:0 0 10pt 0; text-align:justify; font-size:12pt;">${escapeHtml(d.pembuka)}</p>
-      <table style="width:100%; border-collapse:collapse; font-size:11.5pt; margin:4pt 0 12pt 0;">
+    const tableHtml = `<table style="width:100%; border-collapse:collapse; font-size:11.5pt; margin:4pt 0 12pt 0;">
         <thead>
           <tr>
             <th style="border:1pt solid #000; padding:3pt 5pt; width:36pt; text-align:center; font-weight:normal;">NO.</th>
@@ -1605,14 +1923,35 @@ export function exportLetterRequestWord(
           </tr>
         </thead>
         <tbody>${pegawaiRowsHtml}</tbody>
-      </table>
-      <p style="margin:8pt 0 6pt 8pt; font-size:12pt;">${escapeHtml(d.kalimatJadwal)}</p>
-      <table style="width:100%; border-collapse:collapse; font-size:12pt; margin:0 0 10pt 32pt;">
-        <tr><td style="width:82pt; vertical-align:top; padding:1.5pt 0;">Hari/tanggal</td><td style="width:12pt; vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.hariTanggal)}</td></tr>
-        <tr><td style="vertical-align:top; padding:1.5pt 0;">Waktu</td><td style="vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.waktu)}</td></tr>
-        <tr><td style="vertical-align:top; padding:1.5pt 0;">Tempat</td><td style="vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.tempat)}</td></tr>
-      </table>
-      <p style="margin:8pt 0 0 0; text-align:justify; font-size:12pt;">${escapeHtml(d.penutup)}</p>`;
+      </table>`;
+    const useLampiran = d.pegawai.length > LAMPIRAN_NAME_THRESHOLD;
+    if (useLampiran) {
+      const kegiatanPembuka = d.pembuka.replace(
+        /,\s*Kepala Madrasah memberikan tugas kepada:\s*$/i,
+        ','
+      );
+      bodyHtml = `
+        <p style="margin:0 0 10pt 0; text-align:justify; font-size:12pt;">${escapeHtml(`${kegiatanPembuka} ${LAMPIRAN_INTRO_TEXT.suratTugas}`)}</p>
+        <p style="margin:8pt 0 6pt 8pt; font-size:12pt;">${escapeHtml(d.kalimatJadwal)}</p>
+        <table style="width:100%; border-collapse:collapse; font-size:12pt; margin:0 0 10pt 32pt;">
+          <tr><td style="width:82pt; vertical-align:top; padding:1.5pt 0;">Hari/tanggal</td><td style="width:12pt; vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.hariTanggal)}</td></tr>
+          <tr><td style="vertical-align:top; padding:1.5pt 0;">Waktu</td><td style="vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.waktu)}</td></tr>
+          <tr><td style="vertical-align:top; padding:1.5pt 0;">Tempat</td><td style="vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.tempat)}</td></tr>
+        </table>
+        <p style="margin:8pt 0 0 0; text-align:justify; font-size:12pt;">${escapeHtml(d.penutup)}</p>`;
+      lampiranHtml = buildLampiranWordBlock(`Lampiran ${getLampiranTitleForJenis(jenis)}`, tableHtml);
+    } else {
+      bodyHtml = `
+        <p style="margin:0 0 10pt 0; text-align:justify; font-size:12pt;">${escapeHtml(d.pembuka)}</p>
+        ${tableHtml}
+        <p style="margin:8pt 0 6pt 8pt; font-size:12pt;">${escapeHtml(d.kalimatJadwal)}</p>
+        <table style="width:100%; border-collapse:collapse; font-size:12pt; margin:0 0 10pt 32pt;">
+          <tr><td style="width:82pt; vertical-align:top; padding:1.5pt 0;">Hari/tanggal</td><td style="width:12pt; vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.hariTanggal)}</td></tr>
+          <tr><td style="vertical-align:top; padding:1.5pt 0;">Waktu</td><td style="vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.waktu)}</td></tr>
+          <tr><td style="vertical-align:top; padding:1.5pt 0;">Tempat</td><td style="vertical-align:top; padding:1.5pt 0;">:</td><td style="vertical-align:top; padding:1.5pt 0;">${escapeHtml(d.tempat)}</td></tr>
+        </table>
+        <p style="margin:8pt 0 0 0; text-align:justify; font-size:12pt;">${escapeHtml(d.penutup)}</p>`;
+    }
   } else {
     bodyHtml = `<p style="text-indent:28pt; text-align:justify;">Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar menerangkan bahwa:</p>${buildFieldsTableWord([
       ['Nama Lengkap', req.nama],
@@ -1622,24 +1961,18 @@ export function exportLetterRequestWord(
     ])}<p style="text-indent:28pt; text-align:justify;">Demikian surat ini dibuat untuk dipergunakan sebagaimana mestinya.</p>`;
   }
 
-  const sigJabatanBaris1 =
-    jenis === 'Surat Balasan Kegiatan' && roleKey === 'kepala'
-      ? 'Kepala Madrasah,'
-      : isSuratTugasJenis(jenis) && roleKey === 'kepala'
-        ? 'Kepala'
-        : sig.jabatanBaris1;
+  const sigJabatanBaris1 = roleKey === 'kepala' ? 'Kepala,' : sig.jabatanBaris1;
   const matchAnWord = roleKey !== 'kepala' ? String(sig.jabatanAtas || '').match(/^(a\.n\.)\s*(.*)$/i) : null;
   const sigBlockHtml = matchAnWord
     ? `<table style="width:100%; border-collapse:collapse; table-layout:fixed; margin-top:22pt; font-size:12pt; line-height:1.3;">
-        <tr><td style="width:248pt;"></td><td style="width:24pt;"></td><td style="width:210pt;">Makassar, ${escapeHtml(meta.tglCetak)}</td></tr>
-        <tr><td></td><td style="text-align:right; padding-right:4pt; white-space:nowrap;">${escapeHtml(matchAnWord[1])}</td><td>${escapeHtml(matchAnWord[2])}</td></tr>
-        <tr><td></td><td></td><td>${escapeHtml(sigJabatanBaris1)}</td></tr>
+        <tr><td style="width:242pt;"></td><td style="width:28pt;"></td><td style="width:210pt; text-align:left;">Makassar, ${escapeHtml(meta.tglCetak)}</td></tr>
+        <tr><td></td><td style="text-align:right; padding-right:6pt; white-space:nowrap;">${escapeHtml(matchAnWord[1])}</td><td style="text-align:left;">${escapeHtml(matchAnWord[2])}</td></tr>
+        <tr><td></td><td></td><td style="text-align:left;">${escapeHtml(sigJabatanBaris1)}</td></tr>
         <tr><td colspan="3" style="height:48pt;"></td></tr>
-        <tr><td></td><td></td><td style="font-weight:bold;">${escapeHtml(sig.nama)}</td></tr>
+        <tr><td></td><td></td><td style="font-weight:bold; text-align:left;">${escapeHtml(sig.nama)}</td></tr>
       </table>`
-    : `<div style="margin-top:22pt; margin-left:56%; font-size:12pt; line-height:1.3;">
+    : `<div style="margin-top:22pt; margin-left:56%; font-size:12pt; line-height:1.3; text-align:left;">
         <div>Makassar, ${escapeHtml(meta.tglCetak)}</div>
-        ${roleKey !== 'kepala' ? `<div>${escapeHtml(sig.jabatanAtas)}</div>` : ''}
         <div>${escapeHtml(sigJabatanBaris1)}</div>
         <div style="height:48pt;"></div>
         <div style="font-weight:bold;">${escapeHtml(sig.nama)}</div>
@@ -1668,6 +2001,7 @@ export function exportLetterRequestWord(
       </div>
       ${bodyHtml}
       ${isIzinKeluarJenis(jenis) ? '' : sigBlockHtml}
+      ${!isIzinKeluarJenis(jenis) && lampiranHtml ? `${lampiranHtml}${sigBlockHtml}` : ''}
     </body>
     </html>
   `;

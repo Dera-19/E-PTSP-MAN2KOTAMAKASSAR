@@ -778,7 +778,11 @@ export function normalizeTtdConfig(raw?: Partial<TtdConfig> | null): TtdConfig {
   const src = raw && typeof raw === 'object' ? raw : {};
   const pick = (key: Exclude<keyof TtdConfig, 'updatedAt'>) => {
     const v = String(src[key] ?? '').trim();
-    return v || DEFAULT_TTD_CONFIG[key];
+    return v || String(DEFAULT_TTD_CONFIG[key] ?? '').trim();
+  };
+  const pickOpt = (key: Exclude<keyof TtdConfig, 'updatedAt'>) => {
+    const v = String(src[key] ?? '').trim();
+    return v || String(DEFAULT_TTD_CONFIG[key] ?? '').trim();
   };
   return {
     kepalaNama: pick('kepalaNama'),
@@ -790,7 +794,37 @@ export function normalizeTtdConfig(raw?: Partial<TtdConfig> | null): TtdConfig {
     ttdKesiswaan: pick('ttdKesiswaan'),
     ttdKurikulum: pick('ttdKurikulum'),
     ttdSarpras: pick('ttdSarpras'),
+    humasNama: pickOpt('humasNama'),
+    humasNip: pickOpt('humasNip'),
+    humasPangkat: pickOpt('humasPangkat'),
+    humasJabatan: pickOpt('humasJabatan'),
+    kesiswaanNama: pickOpt('kesiswaanNama'),
+    kesiswaanNip: pickOpt('kesiswaanNip'),
+    kesiswaanPangkat: pickOpt('kesiswaanPangkat'),
+    kesiswaanJabatan: pickOpt('kesiswaanJabatan'),
+    kurikulumNama: pickOpt('kurikulumNama'),
+    kurikulumNip: pickOpt('kurikulumNip'),
+    kurikulumPangkat: pickOpt('kurikulumPangkat'),
+    kurikulumJabatan: pickOpt('kurikulumJabatan'),
+    sarprasNama: pickOpt('sarprasNama'),
+    sarprasNip: pickOpt('sarprasNip'),
+    sarprasPangkat: pickOpt('sarprasPangkat'),
+    sarprasJabatan: pickOpt('sarprasJabatan'),
   };
+}
+
+export function stripAcademicTitles(name: string): string {
+  let clean = String(name || '').trim();
+  if (!clean) return '';
+  // Remove trailing academic titles after comma (e.g., ", S.Ag., M.Pd.")
+  clean = clean.replace(/,.*$/, '').trim();
+  // Remove common leading academic titles while preserving H. / Hj.
+  let prev = '';
+  while (prev !== clean) {
+    prev = clean;
+    clean = clean.replace(/^(?:Prof\.|Dr\.|Drs\.|Dra\.|Ir\.)\s+/i, '').trim();
+  }
+  return clean;
 }
 
 export function getPejabatKepalaConfig(ttdConfig?: Partial<TtdConfig> | null) {
@@ -803,37 +837,95 @@ export function getPejabatKepalaConfig(ttdConfig?: Partial<TtdConfig> | null) {
   };
 }
 
+export function getPejabatConfigForSignatory(
+  roleKey: SignatoryKey = 'kepala',
+  ttdConfig?: Partial<TtdConfig> | null
+) {
+  const cfg = normalizeTtdConfig(ttdConfig);
+  if (roleKey === 'kepala') {
+    return getPejabatKepalaConfig(cfg);
+  }
+  const map: Record<Exclude<SignatoryKey, 'kepala'>, { nama: string; nip: string; pangkat: string; jabatan: string }> = {
+    humas: {
+      nama: cfg.humasNama || cfg.ttdHumas || '-',
+      nip: cfg.humasNip || '',
+      pangkat: cfg.humasPangkat || '',
+      jabatan: cfg.humasJabatan || 'Wakamad Bidang Humas MAN 2 Kota Makassar',
+    },
+    kesiswaan: {
+      nama: cfg.kesiswaanNama || cfg.ttdKesiswaan || '-',
+      nip: cfg.kesiswaanNip || '',
+      pangkat: cfg.kesiswaanPangkat || '',
+      jabatan: cfg.kesiswaanJabatan || 'Wakamad Bidang Kesiswaan MAN 2 Kota Makassar',
+    },
+    kurikulum: {
+      nama: cfg.kurikulumNama || cfg.ttdKurikulum || '-',
+      nip: cfg.kurikulumNip || '',
+      pangkat: cfg.kurikulumPangkat || '',
+      jabatan: cfg.kurikulumJabatan || 'Wakamad Bidang Akademik MAN 2 Kota Makassar',
+    },
+    sarpras: {
+      nama: cfg.sarprasNama || cfg.ttdSarpras || '-',
+      nip: cfg.sarprasNip || '',
+      pangkat: cfg.sarprasPangkat || '',
+      jabatan: cfg.sarprasJabatan || 'Wakamad Bidang Sarpras MAN 2 Kota Makassar',
+    },
+  };
+  return map[roleKey] || getPejabatKepalaConfig(cfg);
+}
+
+export const LAMPIRAN_NAME_THRESHOLD = 5;
+
+export const LAMPIRAN_INTRO_TEXT = {
+  rekomendasi:
+    'Dengan ini memberikan rekomendasi kepada murid yang namanya tercantum pada lampiran surat ini:',
+  izinLomba:
+    'Dengan ini memberikan izin kepada murid yang namanya tercantum pada lampiran surat ini:',
+  suratTugas:
+    'Dengan ini menugaskan kepada guru/pegawai yang namanya tercantum pada lampiran surat ini:',
+} as const;
+
+export function getLampiranTitleForJenis(jenis: string): string {
+  const s = String(jenis || '').trim().toLowerCase();
+  if (s.includes('rekomendasi')) return 'Surat Rekomendasi';
+  if (s.includes('izin mengikuti lomba') || s.includes('izin lomba')) return 'Surat Izin';
+  if (s.includes('surat tugas')) return 'Surat Tugas';
+  if (s.includes('ppl')) return 'Surat Keterangan PPL';
+  return String(jenis || 'Surat').trim();
+}
+
 export function getSignatoryInfo(roleKey: SignatoryKey, ttdConfig?: Partial<TtdConfig> | null) {
   const cfg = normalizeTtdConfig(ttdConfig);
+  const kepalaTtdClean = stripAcademicTitles(cfg.ttdKepala || cfg.kepalaNama);
   const map: Record<SignatoryKey, { jabatanAtas: string; jabatanBaris1: string; nama: string; nip: string }> = {
     kepala: {
       jabatanAtas: 'Kepala,',
       jabatanBaris1: 'Kepala,',
-      nama: cfg.ttdKepala,
+      nama: kepalaTtdClean || cfg.ttdKepala,
       nip: '',
     },
     humas: {
       jabatanAtas: 'a.n. Kepala',
       jabatanBaris1: 'Wakamad Bidang Humas,',
-      nama: cfg.ttdHumas,
+      nama: cfg.ttdHumas || stripAcademicTitles(cfg.humasNama || ''),
       nip: '',
     },
     kesiswaan: {
       jabatanAtas: 'a.n. Kepala',
       jabatanBaris1: 'Wakamad Bidang Kesiswaan,',
-      nama: cfg.ttdKesiswaan,
+      nama: cfg.ttdKesiswaan || stripAcademicTitles(cfg.kesiswaanNama || ''),
       nip: '',
     },
     kurikulum: {
       jabatanAtas: 'a.n. Kepala',
       jabatanBaris1: 'Wakamad Bidang Akademik,',
-      nama: cfg.ttdKurikulum,
+      nama: cfg.ttdKurikulum || stripAcademicTitles(cfg.kurikulumNama || ''),
       nip: '',
     },
     sarpras: {
       jabatanAtas: 'a.n. Kepala',
       jabatanBaris1: 'Wakamad Bidang Sarpras,',
-      nama: cfg.ttdSarpras,
+      nama: cfg.ttdSarpras || stripAcademicTitles(cfg.sarprasNama || ''),
       nip: '',
     },
   };
@@ -1362,7 +1454,10 @@ export function parseRekomendasiStudentsList(
     return [{ nama: req.nama || '-', kelas: req.kelas || '-' }];
   }
 
-  const lines = raw.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const lines = raw
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith(IZIN_LOMBA_PEMBINA_PREFIX));
   const result: Array<{ nama: string; kelas: string }> = [];
 
   for (const line of lines) {
@@ -1421,8 +1516,12 @@ export function parseRekomendasiStudentsList(
   return result.length > 0 ? result : [{ nama: req.nama || '-', kelas: req.kelas || '-' }];
 }
 
-export function buildPenelitianContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+export function buildPenelitianContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const jenjang = req.jenjang || 'S1';
   const karyaMap: Record<string, string> = {
     S1: 'Skripsi (S1)',
@@ -1470,8 +1569,12 @@ export function buildPenelitianContentData(req: LetterRequest, ttdConfig?: Parti
   };
 }
 
-export function buildPPLContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+export function buildPPLContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const students = parsePPLStudentsList(req);
   const rawTgl =
     String(req.tglPenelitian || '')
@@ -1503,8 +1606,12 @@ export function buildPPLContentData(req: LetterRequest, ttdConfig?: Partial<TtdC
   };
 }
 
-export function buildRekomendasiContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+export function buildRekomendasiContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const students = parseRekomendasiStudentsList(req);
   const kegiatanClean = String(req.keperluan || '-').trim().replace(/[.,;]+$/, '');
   const hariTanggal = (req.lombaHariTanggal || req.tglPenelitian || '').trim();
@@ -1534,8 +1641,50 @@ export function buildRekomendasiContentData(req: LetterRequest, ttdConfig?: Part
   };
 }
 
+export const IZIN_LOMBA_PEMBINA_PREFIX = 'PEMBINAMETA:';
+
+export function encodeIzinLombaPembinaLine(names: string[]): string {
+  const cleaned = names
+    .map((n) => String(n || '').replace(/[\t\r\n]+/g, ' ').trim())
+    .filter(Boolean)
+    .slice(0, 15);
+  if (cleaned.length === 0) return '';
+  return `${IZIN_LOMBA_PEMBINA_PREFIX}${JSON.stringify(cleaned)}`;
+}
+
+export function parseIzinLombaPendampingList(
+  req: Pick<LetterRequest, 'nama' | 'siswaRekomendasi'>
+): string[] {
+  const raw = String(req.siswaRekomendasi || '').trim();
+  if (raw) {
+    const firstLine = raw
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .find((l) => l.startsWith(IZIN_LOMBA_PEMBINA_PREFIX));
+    if (firstLine) {
+      try {
+        const parsed = JSON.parse(firstLine.slice(IZIN_LOMBA_PEMBINA_PREFIX.length));
+        if (Array.isArray(parsed)) {
+          const names = parsed.map((v) => String(v || '').trim()).filter(Boolean);
+          if (names.length > 0) return names;
+        }
+      } catch {
+        // Fall back to req.nama
+      }
+    }
+  }
+  const fallback = String(req.nama || '').trim();
+  if (!fallback) return ['-'];
+  return [fallback];
+}
+
 export function buildIzinLombaContentData(req: LetterRequest) {
   const students = parseRekomendasiStudentsList(req);
+  const pendampingList = parseIzinLombaPendampingList(req);
+  const pendamping =
+    pendampingList.length > 1
+      ? pendampingList.map((n, i) => `${i + 1}. ${n}`).join('\n')
+      : pendampingList[0] || '-';
   const kegiatanClean = String(req.keperluan || '-')
     .trim()
     .replace(/^kegiatan\s+/i, '')
@@ -1550,7 +1699,8 @@ export function buildIzinLombaContentData(req: LetterRequest) {
 
   return {
     pembuka: `Dalam rangka mengikuti kegiatan ${kegiatanClean}, maka Kepala Madrasah memberikan izin kepada:`,
-    pendamping: (req.nama || '-').trim(),
+    pendamping,
+    pendampingList,
     students,
     kalimatKegiatan: 'Untuk mengikuti kegiatan tersebut, yang akan dilaksanakan pada:',
     eventRows: [
@@ -1562,8 +1712,12 @@ export function buildIzinLombaContentData(req: LetterRequest) {
   };
 }
 
-export function buildTidakTerbitSKHUContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+export function buildTidakTerbitSKHUContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2024/2025';
   return {
     pembuka: 'Yang bertanda tangan di bawah ini:',
@@ -1585,8 +1739,12 @@ export function buildTidakTerbitSKHUContentData(req: LetterRequest, ttdConfig?: 
   };
 }
 
-export function buildKelasXIIContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+export function buildKelasXIIContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const kelas = (req.kelas || '').trim() || '-';
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
   return {
@@ -1609,8 +1767,12 @@ export function buildKelasXIIContentData(req: LetterRequest, ttdConfig?: Partial
   };
 }
 
-export function buildLulusContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+export function buildLulusContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
   return {
     pembuka: 'Yang bertanda tangan di bawah ini:',
@@ -1632,8 +1794,12 @@ export function buildLulusContentData(req: LetterRequest, ttdConfig?: Partial<Tt
   };
 }
 
-export function buildBerkelakuanBaikContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+export function buildBerkelakuanBaikContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
   return {
     pembuka: 'Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar :',
@@ -1726,9 +1892,10 @@ export function parseKesalahanIjazahMeta(source?: Partial<LetterRequest> | null)
 
 export function buildKesalahanIjazahContentData(
   req: LetterRequest,
-  ttdConfig?: Partial<TtdConfig> | null
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const meta = parseKesalahanIjazahMeta(req);
   const jenisKesalahan = meta.jenisKesalahan || 'Nama';
 
@@ -1754,8 +1921,12 @@ export function buildKesalahanIjazahContentData(
   };
 }
 
-export function buildAktifSiswaContentData(req: LetterRequest, ttdConfig?: Partial<TtdConfig> | null) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+export function buildAktifSiswaContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
   const kelas = (req.kelas || '').trim() || '-';
   const keperluan = (req.keperluan || '').trim().replace(/[.,;]+$/, '') || '-';
@@ -1782,9 +1953,10 @@ export function buildAktifSiswaContentData(req: LetterRequest, ttdConfig?: Parti
 
 export function buildBalasanKegiatanContentData(
   req: LetterRequest,
-  ttdConfig?: Partial<TtdConfig> | null
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatKepalaConfig(ttdConfig);
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const nomorPermohonan = String(req.noKemenag || '').trim() || '-';
   const tglPermohonan = String(req.tglKemenag || '').trim() || '-';
   const jenisKegiatan = String(req.keperluan || '').trim() || '-';
@@ -3266,6 +3438,30 @@ export function hasAdminPermission(
   if (session.role !== 'admin_terbatas') return false;
   const perms = normalizeAdminPermissions(session.permissions);
   return perms.includes(permission);
+}
+
+/**
+ * Every Admin and Admin Terbatas account always has baseline access to forward incoming letters
+ * to leadership (pejabat) for disposition.
+ */
+export function canForwardLetterToPejabat(
+  session: Pick<AuthSession, 'email' | 'role' | 'permissions'> | null | undefined
+): boolean {
+  if (!session) return false;
+  if (isAnyAdminSession(session)) return true;
+  return hasAdminPermission(session, 'disposisi_surat');
+}
+
+/**
+ * Every Admin and Admin Terbatas account always has baseline access to assign incoming and outgoing
+ * letter numbers.
+ */
+export function canAssignLetterNumber(
+  session: Pick<AuthSession, 'email' | 'role' | 'permissions'> | null | undefined
+): boolean {
+  if (!session) return false;
+  if (isAnyAdminSession(session)) return true;
+  return hasAdminPermission(session, 'penomoran_surat');
 }
 
 export function canAccessAdminTab(

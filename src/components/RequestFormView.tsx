@@ -49,6 +49,7 @@ import {
   detectTemplateFields,
   encodeCustomFieldsMeta,
   encodeIzinKeluarMeta,
+  encodeIzinLombaPembinaLine,
   encodeKesalahanIjazahMeta,
   encodeSuratTugasMeta,
   formatSlashDateIndo,
@@ -148,6 +149,7 @@ function getJenisSuratVisual(value: string): { Icon: JenisIconComponent; boxCls:
 }
 
 export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCuti, onSuccess, onToast }: Props) {
+  const safeCustomTemplates = Array.isArray(customTemplates) ? customTemplates : [];
   const [jenisRaw, setJenisRaw] = useState(fixedJenis || '');
   const [nama, setNama] = useState('');
   const [identitas, setIdentitas] = useState('');
@@ -225,6 +227,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
     },
   ]);
 
+  const [pembinaRows, setPembinaRows] = useState<string[]>(['']);
   const [siswaRows, setSiswaRows] = useState<Array<{ nama: string; kelas: string }>>([
     { nama: '', kelas: '' },
   ]);
@@ -237,11 +240,25 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
   const isIzinKeluar = isIzinKeluarJenis(jenisRaw);
   const isKesalahanIjazah = jenisRaw === KESALAHAN_IJAZAH_JENIS_LABEL;
   const isPplListRows = jenisRaw === 'Surat Keterangan Telah Melakukan PPL';
+  const isIzinLomba =
+    jenisRaw === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
+    jenisRaw === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa';
   const isStudentListRows =
     jenisRaw === 'Surat Rekomendasi Lomba Murid' ||
     jenisRaw === 'Surat Rekomendasi Lomba Siswa' ||
-    jenisRaw === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
-    jenisRaw === 'Surat Izin Mengikuti Lomba / Kegiatan Siswa';
+    isIzinLomba;
+
+  const updatePembinaRow = (idx: number, val: string) => {
+    setPembinaRows((prev) => prev.map((row, i) => (i === idx ? val : row)));
+  };
+
+  const addPembinaRow = () => {
+    setPembinaRows((prev) => (prev.length >= 15 ? prev : [...prev, '']));
+  };
+
+  const removePembinaRow = (idx: number) => {
+    setPembinaRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
 
   const updateSiswaRow = (idx: number, field: 'nama' | 'kelas', val: string) => {
     setSiswaRows((prev) =>
@@ -346,8 +363,8 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
   const selectedCustomTpl = useMemo(() => {
     if (!jenisRaw.startsWith('CUSTOM:')) return null;
     const tplId = jenisRaw.replace('CUSTOM:', '');
-    return customTemplates.find((t) => t.id === tplId) || null;
-  }, [jenisRaw, customTemplates]);
+    return safeCustomTemplates.find((t) => t.id === tplId) || null;
+  }, [jenisRaw, safeCustomTemplates]);
 
   const lombaPreview = useMemo(
     () => composeHariTanggalRange(lombaTglMulai, lombaHariMulai, lombaTglSelesai, lombaHariSelesai),
@@ -725,6 +742,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
       },
     ]);
+    setPembinaRows(['']);
     setSiswaRows([{ nama: '', kelas: '' }]);
     setPplRows([{ nama: '', nim: '' }]);
     if (fileInputRef.current) fileInputRef.current.value = '';
@@ -798,6 +816,16 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
       }
       if (!izinTanggalSurat.trim()) {
         onToast('Tanggal izin keluar wajib diisi.', 'warning');
+        return;
+      }
+    } else if (isIzinLomba) {
+      if (!nama.trim()) {
+        onToast('Nama pemohon wajib diisi.', 'warning');
+        return;
+      }
+      const validPembina = pembinaRows.map((p) => p.trim()).filter(Boolean);
+      if (validPembina.length === 0) {
+        onToast('Isi minimal 1 nama guru / pembina pendamping.', 'warning');
         return;
       }
     } else if (!nama.trim()) {
@@ -908,6 +936,11 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
       const resolvedIzinJam = (izinJamKeluarTime || jamKeluar).trim().replace(':', '.');
       const resolvedIzinTanggal = formatSlashDateIndo(izinTanggalSurat.trim());
 
+      const cleanPembina = pembinaRows
+        .map((p) => p.replace(/[\t\r\n]+/g, ' ').trim())
+        .filter(Boolean);
+      const pembinaMetaLine = isIzinLomba ? encodeIzinLombaPembinaLine(cleanPembina) : '';
+
       const kodeReg = await createLetterRequest(
         {
           id,
@@ -917,7 +950,9 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
           bulanTahun: getKodeBulanTahunSekarang(now),
           jenis: jenisLabel,
           customTemplateId: selectedCustomTpl?.id || '',
-          nama: isSuratTugas ? cleanPegawai[0].nama.slice(0, FIELD_LIMITS.nama) : nama.trim(),
+          nama: isSuratTugas
+            ? cleanPegawai[0].nama.slice(0, FIELD_LIMITS.nama)
+            : nama.trim(),
           identitas: isSuratTugas
             ? cleanPegawai[0].nip.slice(0, FIELD_LIMITS.identitas)
             : identitas.trim() || customNisn.trim() || customNip.trim(),
@@ -960,15 +995,20 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                     rows: cleanIjazahRows,
                   })
                 : isStudentListRows
-                  ? siswaRows
-                      .map((r) => ({
-                        nama: r.nama.replace(/[\t\r\n]+/g, ' ').trim(),
-                        kelas: r.kelas.replace(/[\t\r\n]+/g, ' ').trim(),
-                      }))
-                      .filter((r) => r.nama)
-                      .map((r, idx) => `${idx + 1}\t${r.nama}\t${r.kelas || '-'}`)
-                      .join('\n')
-                      .slice(0, FIELD_LIMITS.siswaRekomendasi)
+                  ? (() => {
+                      const studentLines = siswaRows
+                        .map((r) => ({
+                          nama: r.nama.replace(/[\t\r\n]+/g, ' ').trim(),
+                          kelas: r.kelas.replace(/[\t\r\n]+/g, ' ').trim(),
+                        }))
+                        .filter((r) => r.nama)
+                        .map((r, idx) => `${idx + 1}\t${r.nama}\t${r.kelas || '-'}`)
+                        .join('\n');
+                      const combined = pembinaMetaLine
+                        ? `${pembinaMetaLine}\n${studentLines}`
+                        : studentLines;
+                      return combined.slice(0, FIELD_LIMITS.siswaRekomendasi);
+                    })()
                     : isPplListRows
                       ? pplRows
                           .map((r) => ({
@@ -1058,7 +1098,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
           {!fixedJenis && jenisRaw && (() => {
             const { Icon: SelectedIcon, boxCls: selectedBoxCls } = getJenisSuratVisual(jenisRaw);
             const selectedLabel =
-              customTemplates.find((t) => `CUSTOM:${t.id}` === jenisRaw)?.nama ||
+              safeCustomTemplates.find((t) => `CUSTOM:${t.id}` === jenisRaw)?.nama ||
               (jenisRaw === SURAT_TUGAS_JENIS_LABEL
                 ? 'Surat Tugas Guru/Pegawai (Dengan Dasar Surat)'
                 : jenisRaw);
@@ -1125,7 +1165,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                           }
                         : { value: name, label: name }
                 ),
-                ...customTemplates.map((tpl): { value: string; label: string; description?: string } => ({
+                ...safeCustomTemplates.map((tpl): { value: string; label: string; description?: string } => ({
                   value: `CUSTOM:${tpl.id}`,
                   label: tpl.nama,
                 })),
@@ -1776,7 +1816,92 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                 </div>
               )}
 
-              {!isSuratTugas && !isIzinKeluar && (
+              {!isSuratTugas && !isIzinKeluar && isIzinLomba && (
+                <div className="space-y-4">
+                  <div>
+                    <label
+                      htmlFor="req-nama-pemohon-lomba"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      Nama Pemohon <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      id="req-nama-pemohon-lomba"
+                      type="text"
+                      required
+                      maxLength={FIELD_LIMITS.nama}
+                      value={nama}
+                      onChange={(e) => setNama(e.target.value)}
+                      placeholder="Masukkan nama lengkap pemohon"
+                      className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
+                    />
+                    <p className="text-[11px] text-slate-500 mt-1">
+                      Hanya tersimpan sebagai data pemohon untuk admin dan tidak dicetak di dalam surat.
+                    </p>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div className="text-xs font-bold text-slate-800">
+                          {f.lblNama} <span className="text-rose-600">*</span>
+                        </div>
+                        <p className="text-[11px] text-amber-800 font-medium mt-0.5">
+                          Jika lebih dari 1 pembina, silakan klik tombol &ldquo;+ Tambah Baris&rdquo; untuk penulisan nama pembina selanjutnya.
+                        </p>
+                      </div>
+                    <button
+                      type="button"
+                      onClick={addPembinaRow}
+                      disabled={pembinaRows.length >= 15}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 disabled:opacity-50 border border-emerald-200 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      Tambah Baris
+                    </button>
+                  </div>
+                  <div className="space-y-2.5">
+                    {pembinaRows.map((val, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-slate-50/70 space-y-2"
+                      >
+                        <div className="flex items-center justify-between">
+                          <label
+                            htmlFor={`pembina-nama-${idx}`}
+                            className="text-[11px] font-bold text-emerald-800"
+                          >
+                            Pembina #{idx + 1} <span className="text-rose-600">*</span>
+                          </label>
+                          {pembinaRows.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => removePembinaRow(idx)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          )}
+                        </div>
+                        <input
+                          id={`pembina-nama-${idx}`}
+                          type="text"
+                          required
+                          maxLength={FIELD_LIMITS.nama}
+                          value={val}
+                          onChange={(e) => updatePembinaRow(idx, e.target.value)}
+                          placeholder="Masukkan nama lengkap guru / pembina pendamping"
+                          className="w-full px-3.5 py-2 bg-white field-input rounded-lg text-sm"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                  </div>
+                </div>
+              )}
+
+              {!isSuratTugas && !isIzinKeluar && !isIzinLomba && (
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className={f.identitas ? '' : 'sm:col-span-2'}>
                   <label htmlFor="req-nama" className="block text-xs font-bold text-slate-700 mb-1.5">

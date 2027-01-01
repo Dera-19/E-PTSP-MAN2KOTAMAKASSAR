@@ -37,15 +37,18 @@ export async function apiFetch<T>(
   });
 
   const contentType = response.headers.get('content-type') || '';
-  const data = contentType.includes('application/json')
-    ? await response.json().catch(() => ({}))
-    : {};
+  const isJson = contentType.includes('application/json');
+  const data = isJson ? await response.json().catch(() => ({})) : {};
 
   if (!response.ok) {
     const message =
       (data && typeof data === 'object' && 'error' in data && String((data as { error?: unknown }).error || '')) ||
       `Permintaan gagal (${response.status}).`;
     throw new ApiError(message, response.status);
+  }
+
+  if (!isJson && response.status !== 204) {
+    throw new ApiError('Server API belum aktif atau respons bukan JSON.', response.status);
   }
 
   return data as T;

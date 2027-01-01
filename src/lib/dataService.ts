@@ -513,8 +513,8 @@ export async function deleteLetterRequest(id: string): Promise<void> {
 
 // ==================== CUSTOM TEMPLATES ====================
 export async function fetchTemplatesOnce(): Promise<CustomTemplate[]> {
-  const res = await apiFetch<{ items: CustomTemplate[] }>('/api/templates');
-  return res.items;
+  const res = await apiFetch<{ items?: CustomTemplate[] }>('/api/templates');
+  return Array.isArray(res?.items) ? res.items : [];
 }
 
 export function subscribeTemplates(

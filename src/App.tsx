@@ -81,6 +81,8 @@ import {
 } from './lib/documentExport';
 import {
   canAccessAdminTab,
+  canAssignLetterNumber,
+  canForwardLetterToPejabat,
   emailToStaffId,
   formatAdminForwardMessage,
   formatJenisLower,
@@ -294,6 +296,8 @@ function EptspApp() {
   const canDisposisiSurat = hasAdminPermission(session, 'disposisi_surat');
   const canBuatCetakSurat = hasAdminPermission(session, 'buat_cetak_surat');
   const canPenomoranSurat = hasAdminPermission(session, 'penomoran_surat');
+  const canNumberLetters = canAssignLetterNumber(session);
+  const canForwardToPejabat = canForwardLetterToPejabat(session);
   const canKelolaSurat = hasAdminPermission(session, 'kelola_surat');
   const canVerifikasiStatus = hasAdminPermission(session, 'verifikasi_status');
   const canHapusData = hasAdminPermission(session, 'hapus_data');
@@ -829,7 +833,7 @@ function EptspApp() {
 
   // Action handlers
   const handleSaveLetterNomor = async (id: string, nomorAngka: string) => {
-    if (!canPenomoranSurat) {
+    if (!canNumberLetters) {
       addToast('Anda tidak memiliki hak akses Penomoran Surat.', 'error');
       return;
     }
@@ -879,8 +883,8 @@ function EptspApp() {
     try {
 
     if (aksi === 'TERUSKAN') {
-      if (!(isAdmin && canDisposisiSurat) && !isPejabat) {
-        addToast('Anda tidak memiliki hak akses Disposisi Surat untuk meneruskan surat.', 'error');
+      if (!canForwardToPejabat && !isPejabat) {
+        addToast('Anda tidak memiliki hak akses untuk meneruskan surat ke pejabat.', 'error');
         return;
       }
       nextTujuan = tujuan || 'Kepala Madrasah';
@@ -1353,7 +1357,7 @@ function EptspApp() {
     kodeKlasifikasi: string,
     bulanTahun: string
   ) => {
-    if (!canPenomoranSurat) {
+    if (!canNumberLetters) {
       addToast('Anda tidak memiliki hak akses Penomoran Surat.', 'error');
       return;
     }
@@ -1812,7 +1816,30 @@ function EptspApp() {
   };
 
   const handleSaveTtdBawah = async (
-    partial: Pick<TtdConfig, 'ttdKepala' | 'ttdHumas' | 'ttdKesiswaan' | 'ttdKurikulum' | 'ttdSarpras'>
+    partial: Pick<
+      TtdConfig,
+      | 'ttdKepala'
+      | 'ttdHumas'
+      | 'ttdKesiswaan'
+      | 'ttdKurikulum'
+      | 'ttdSarpras'
+      | 'humasNama'
+      | 'humasNip'
+      | 'humasPangkat'
+      | 'humasJabatan'
+      | 'kesiswaanNama'
+      | 'kesiswaanNip'
+      | 'kesiswaanPangkat'
+      | 'kesiswaanJabatan'
+      | 'kurikulumNama'
+      | 'kurikulumNip'
+      | 'kurikulumPangkat'
+      | 'kurikulumJabatan'
+      | 'sarprasNama'
+      | 'sarprasNip'
+      | 'sarprasPangkat'
+      | 'sarprasJabatan'
+    >
   ) => {
     if (!isSuperAdmin) {
       addToast('Hanya Super Admin yang dapat mengubah pengaturan sistem.', 'error');
@@ -2123,8 +2150,9 @@ function EptspApp() {
               staffList={staffList}
               profilesMap={profilesMap}
               loading={dataLoading}
-              canNumber={canPenomoranSurat}
+              canNumber={canNumberLetters}
               canDispose={canDisposisiSurat}
+              canForward={canForwardToPejabat}
               canVerifyStatus={canVerifikasiStatus}
               canDelete={canHapusData}
               canBackup={isSuperAdmin}
@@ -2169,7 +2197,7 @@ function EptspApp() {
               loading={dataLoading}
               ttdConfig={ttdConfig}
               signatoryKey={signatoryKey}
-              canNumber={canPenomoranSurat}
+              canNumber={canNumberLetters}
               canCreatePrint={canBuatCetakSurat}
               canVerifyStatus={canVerifikasiStatus}
               canDelete={canHapusData}
@@ -2469,9 +2497,12 @@ function EptspApp() {
             : null
         }
         presetAction={tindakLanjutTarget?.preset || ''}
-        isAdmin={isAdmin && (canDisposisiSurat || canVerifikasiStatus)}
+        isAdmin={isAdmin}
         isPejabat={isPejabat}
         canDispose={canDispose}
+        canForwardLetter={canForwardToPejabat}
+        canBalasSelesai={canDisposisiSurat || canVerifikasiStatus}
+        canRejectLetter={canDisposisiSurat}
         isWakaOrKtu={isWakaOrKtu}
         staffList={staffList}
         currentStaffEmail={session?.email || ''}

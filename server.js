@@ -1560,7 +1560,7 @@ app.get('/api/letters', requireDb, requireAuth, requireStaff, async (_req, res) 
 });
 
 app.patch('/api/letters/:id/nomor', requireDb, requireAuth, async (req, res) => {
-  if (!hasAdminPerm(req.user, 'penomoran_surat')) {
+  if (!isAdminUser(req.user) && !hasAdminPerm(req.user, 'penomoran_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses penomoran surat.' });
   }
   const id = req.params.id;
@@ -1621,6 +1621,13 @@ app.patch('/api/letters/:id/tindak-lanjut', requireDb, requireAuth, requireStaff
     vals.push(truncate(b.batasPendaftaran, 20));
   }
   if (b.keputusanStatus !== undefined && ['NONE', 'DISETUJUI', 'DITOLAK'].includes(b.keputusanStatus)) {
+    if (
+      req.user.role === 'admin_terbatas' &&
+      b.keputusanStatus === 'DITOLAK' &&
+      !hasAdminPerm(req.user, 'disposisi_surat')
+    ) {
+      return res.status(403).json({ error: 'Anda tidak memiliki hak akses untuk menolak surat.' });
+    }
     sets.push('keputusan_status = ?', 'keputusan_oleh = ?', 'keputusan_tanggal = ?', 'keputusan_catatan = ?');
     vals.push(
       b.keputusanStatus,
@@ -1633,6 +1640,15 @@ app.patch('/api/letters/:id/tindak-lanjut', requireDb, requireAuth, requireStaff
   const allowDirect =
     isAdminUser(req.user) || (req.user.role === 'pejabat' && isDispositionLeaderName(req.user.staffName));
   if (allowDirect && b.balasanAdminPesan !== undefined) {
+    if (
+      req.user.role === 'admin_terbatas' &&
+      !hasAdminPerm(req.user, 'verifikasi_status') &&
+      !hasAdminPerm(req.user, 'disposisi_surat')
+    ) {
+      return res
+        .status(403)
+        .json({ error: 'Anda tidak memiliki hak akses untuk membalas atau menyelesaikan surat.' });
+    }
     sets.push('balasan_admin_oleh = ?', 'balasan_admin_pesan = ?', 'balasan_admin_tanggal = ?');
     vals.push(
       truncate(b.balasanAdminOleh, 100),
@@ -1867,7 +1883,7 @@ app.get('/api/requests', requireDb, requireAuth, async (req, res) => {
 });
 
 app.patch('/api/requests/:id/nomor', requireDb, requireAuth, async (req, res) => {
-  if (!hasAdminPerm(req.user, 'penomoran_surat')) {
+  if (!isAdminUser(req.user) && !hasAdminPerm(req.user, 'penomoran_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses penomoran surat.' });
   }
   const id = req.params.id;
@@ -2225,6 +2241,22 @@ app.put('/api/settings/ttd', requireDb, requireAuth, requireSuperAdmin, async (r
     ttdKesiswaan: truncate(b.ttdKesiswaan, 100),
     ttdKurikulum: truncate(b.ttdKurikulum, 100),
     ttdSarpras: truncate(b.ttdSarpras, 100),
+    humasNama: truncate(b.humasNama, 120),
+    humasNip: truncate(b.humasNip, 40),
+    humasPangkat: truncate(b.humasPangkat, 80),
+    humasJabatan: truncate(b.humasJabatan, 120),
+    kesiswaanNama: truncate(b.kesiswaanNama, 120),
+    kesiswaanNip: truncate(b.kesiswaanNip, 40),
+    kesiswaanPangkat: truncate(b.kesiswaanPangkat, 80),
+    kesiswaanJabatan: truncate(b.kesiswaanJabatan, 120),
+    kurikulumNama: truncate(b.kurikulumNama, 120),
+    kurikulumNip: truncate(b.kurikulumNip, 40),
+    kurikulumPangkat: truncate(b.kurikulumPangkat, 80),
+    kurikulumJabatan: truncate(b.kurikulumJabatan, 120),
+    sarprasNama: truncate(b.sarprasNama, 120),
+    sarprasNip: truncate(b.sarprasNip, 40),
+    sarprasPangkat: truncate(b.sarprasPangkat, 80),
+    sarprasJabatan: truncate(b.sarprasJabatan, 120),
   };
   try {
     await pool.query(

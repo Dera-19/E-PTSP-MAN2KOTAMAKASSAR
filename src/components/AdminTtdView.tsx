@@ -2,11 +2,36 @@ import React, { useEffect, useState } from 'react';
 import { RotateCcw, Save } from 'lucide-react';
 import { CutiConfig, FIELD_LIMITS, TtdConfig } from '../types';
 
+type TtdBawahPayload = Pick<
+  TtdConfig,
+  | 'ttdKepala'
+  | 'ttdHumas'
+  | 'ttdKesiswaan'
+  | 'ttdKurikulum'
+  | 'ttdSarpras'
+  | 'humasNama'
+  | 'humasNip'
+  | 'humasPangkat'
+  | 'humasJabatan'
+  | 'kesiswaanNama'
+  | 'kesiswaanNip'
+  | 'kesiswaanPangkat'
+  | 'kesiswaanJabatan'
+  | 'kurikulumNama'
+  | 'kurikulumNip'
+  | 'kurikulumPangkat'
+  | 'kurikulumJabatan'
+  | 'sarprasNama'
+  | 'sarprasNip'
+  | 'sarprasPangkat'
+  | 'sarprasJabatan'
+>;
+
 interface Props {
   config: TtdConfig;
   cutiConfig: CutiConfig;
   onSavePejabatAtas: (partial: Pick<TtdConfig, 'kepalaNama' | 'kepalaNip' | 'kepalaPangkat' | 'kepalaJabatan'>) => Promise<void>;
-  onSaveTtdBawah: (partial: Pick<TtdConfig, 'ttdKepala' | 'ttdHumas' | 'ttdKesiswaan' | 'ttdKurikulum' | 'ttdSarpras'>) => Promise<void>;
+  onSaveTtdBawah: (partial: TtdBawahPayload) => Promise<void>;
   onSaveCutiConfig: (cfg: CutiConfig) => Promise<boolean>;
   onReset: () => Promise<void>;
 }
@@ -30,6 +55,33 @@ export function AdminTtdView({
   const [ttdKurikulum, setTtdKurikulum] = useState(config.ttdKurikulum);
   const [ttdSarpras, setTtdSarpras] = useState(config.ttdSarpras);
 
+  const [wakamadDetails, setWakamadDetails] = useState({
+    humas: {
+      nama: config.humasNama || '',
+      nip: config.humasNip || '',
+      pangkat: config.humasPangkat || '',
+      jabatan: config.humasJabatan || 'Wakamad Bidang Humas MAN 2 Kota Makassar',
+    },
+    kesiswaan: {
+      nama: config.kesiswaanNama || '',
+      nip: config.kesiswaanNip || '',
+      pangkat: config.kesiswaanPangkat || '',
+      jabatan: config.kesiswaanJabatan || 'Wakamad Bidang Kesiswaan MAN 2 Kota Makassar',
+    },
+    kurikulum: {
+      nama: config.kurikulumNama || '',
+      nip: config.kurikulumNip || '',
+      pangkat: config.kurikulumPangkat || '',
+      jabatan: config.kurikulumJabatan || 'Wakamad Bidang Akademik MAN 2 Kota Makassar',
+    },
+    sarpras: {
+      nama: config.sarprasNama || '',
+      nip: config.sarprasNip || '',
+      pangkat: config.sarprasPangkat || '',
+      jabatan: config.sarprasJabatan || 'Wakamad Bidang Sarpras MAN 2 Kota Makassar',
+    },
+  });
+
   const [atasanNama, setAtasanNama] = useState(cutiConfig.atasanNama);
   const [atasanNip, setAtasanNip] = useState(cutiConfig.atasanNip);
   const [pejabatJabatan, setPejabatJabatan] = useState(cutiConfig.pejabatJabatan);
@@ -50,6 +102,32 @@ export function AdminTtdView({
     setTtdKesiswaan(config.ttdKesiswaan);
     setTtdKurikulum(config.ttdKurikulum);
     setTtdSarpras(config.ttdSarpras);
+    setWakamadDetails({
+      humas: {
+        nama: config.humasNama || '',
+        nip: config.humasNip || '',
+        pangkat: config.humasPangkat || '',
+        jabatan: config.humasJabatan || 'Wakamad Bidang Humas MAN 2 Kota Makassar',
+      },
+      kesiswaan: {
+        nama: config.kesiswaanNama || '',
+        nip: config.kesiswaanNip || '',
+        pangkat: config.kesiswaanPangkat || '',
+        jabatan: config.kesiswaanJabatan || 'Wakamad Bidang Kesiswaan MAN 2 Kota Makassar',
+      },
+      kurikulum: {
+        nama: config.kurikulumNama || '',
+        nip: config.kurikulumNip || '',
+        pangkat: config.kurikulumPangkat || '',
+        jabatan: config.kurikulumJabatan || 'Wakamad Bidang Akademik MAN 2 Kota Makassar',
+      },
+      sarpras: {
+        nama: config.sarprasNama || '',
+        nip: config.sarprasNip || '',
+        pangkat: config.sarprasPangkat || '',
+        jabatan: config.sarprasJabatan || 'Wakamad Bidang Sarpras MAN 2 Kota Makassar',
+      },
+    });
   }, [config]);
 
   useEffect(() => {
@@ -85,6 +163,22 @@ export function AdminTtdView({
         ttdKesiswaan: ttdKesiswaan.trim(),
         ttdKurikulum: ttdKurikulum.trim(),
         ttdSarpras: ttdSarpras.trim(),
+        humasNama: wakamadDetails.humas.nama.trim(),
+        humasNip: wakamadDetails.humas.nip.trim(),
+        humasPangkat: wakamadDetails.humas.pangkat.trim(),
+        humasJabatan: wakamadDetails.humas.jabatan.trim(),
+        kesiswaanNama: wakamadDetails.kesiswaan.nama.trim(),
+        kesiswaanNip: wakamadDetails.kesiswaan.nip.trim(),
+        kesiswaanPangkat: wakamadDetails.kesiswaan.pangkat.trim(),
+        kesiswaanJabatan: wakamadDetails.kesiswaan.jabatan.trim(),
+        kurikulumNama: wakamadDetails.kurikulum.nama.trim(),
+        kurikulumNip: wakamadDetails.kurikulum.nip.trim(),
+        kurikulumPangkat: wakamadDetails.kurikulum.pangkat.trim(),
+        kurikulumJabatan: wakamadDetails.kurikulum.jabatan.trim(),
+        sarprasNama: wakamadDetails.sarpras.nama.trim(),
+        sarprasNip: wakamadDetails.sarpras.nip.trim(),
+        sarprasPangkat: wakamadDetails.sarpras.pangkat.trim(),
+        sarprasJabatan: wakamadDetails.sarpras.jabatan.trim(),
       });
     } finally {
       setSavingBawah(false);
@@ -289,6 +383,103 @@ export function AdminTtdView({
                 className="w-full px-4 py-2.5 field-input rounded-xl text-sm"
               />
             </div>
+          </div>
+          <div className="pt-2 space-y-2.5">
+            <p className="text-[11px] font-semibold text-slate-600">
+              Identitas Lengkap Wakamad (otomatis tampil di bagian &ldquo;Yang bertanda tangan di bawah ini&rdquo; saat Wakamad dipilih sebagai penandatangan):
+            </p>
+            {(
+              [
+                { key: 'humas', label: 'Wakamad Bidang Humas' },
+                { key: 'kesiswaan', label: 'Wakamad Bidang Kesiswaan' },
+                { key: 'kurikulum', label: 'Wakamad Bidang Akademik' },
+                { key: 'sarpras', label: 'Wakamad Bidang Sarpras' },
+              ] as const
+            ).map(({ key, label }) => (
+              <details key={key} className="rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-2.5">
+                <summary className="text-xs font-bold text-slate-800 cursor-pointer select-none">
+                  {label}
+                  {wakamadDetails[key].nama ? ` · ${wakamadDetails[key].nama}` : ''}
+                </summary>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3">
+                  <div>
+                    <label htmlFor={`wakamad-${key}-nama`} className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Nama Lengkap (dengan gelar)
+                    </label>
+                    <input
+                      id={`wakamad-${key}-nama`}
+                      type="text"
+                      maxLength={FIELD_LIMITS.nama}
+                      value={wakamadDetails[key].nama}
+                      onChange={(e) =>
+                        setWakamadDetails((prev) => ({
+                          ...prev,
+                          [key]: { ...prev[key], nama: e.target.value },
+                        }))
+                      }
+                      placeholder="Contoh: Dr. H. Nama Wakamad, M.Pd."
+                      className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`wakamad-${key}-nip`} className="block text-[11px] font-bold text-slate-700 mb-1">
+                      NIP
+                    </label>
+                    <input
+                      id={`wakamad-${key}-nip`}
+                      type="text"
+                      maxLength={FIELD_LIMITS.kepalaNip}
+                      value={wakamadDetails[key].nip}
+                      onChange={(e) =>
+                        setWakamadDetails((prev) => ({
+                          ...prev,
+                          [key]: { ...prev[key], nip: e.target.value },
+                        }))
+                      }
+                      placeholder="198001012005011001"
+                      className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs font-mono"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`wakamad-${key}-pangkat`} className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Pangkat / Golongan Ruang
+                    </label>
+                    <input
+                      id={`wakamad-${key}-pangkat`}
+                      type="text"
+                      maxLength={FIELD_LIMITS.kepalaPangkat}
+                      value={wakamadDetails[key].pangkat}
+                      onChange={(e) =>
+                        setWakamadDetails((prev) => ({
+                          ...prev,
+                          [key]: { ...prev[key], pangkat: e.target.value },
+                        }))
+                      }
+                      placeholder="Pembina, IV/a"
+                      className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor={`wakamad-${key}-jabatan`} className="block text-[11px] font-bold text-slate-700 mb-1">
+                      Jabatan
+                    </label>
+                    <input
+                      id={`wakamad-${key}-jabatan`}
+                      type="text"
+                      maxLength={FIELD_LIMITS.nama}
+                      value={wakamadDetails[key].jabatan}
+                      onChange={(e) =>
+                        setWakamadDetails((prev) => ({
+                          ...prev,
+                          [key]: { ...prev[key], jabatan: e.target.value },
+                        }))
+                      }
+                      className="w-full px-3 py-2 bg-white field-input rounded-lg text-xs"
+                    />
+                  </div>
+                </div>
+              </details>
+            ))}
           </div>
           <div className="flex justify-end pt-2">
             <button
