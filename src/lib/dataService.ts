@@ -4,6 +4,7 @@ import {
   doc,
   getDoc,
   getDocs,
+  increment,
   limit,
   onSnapshot,
   query,
@@ -1968,3 +1969,47 @@ export async function deletePmbmPoster(id: string): Promise<void> {
   }
 }
 
+// ==================== PORTAL VISIT COUNTER (ADMIN-ONLY READ) ====================
+
+export async function recordPortalVisit(): Promise<void> {
+  const ref = doc(db, 'visitStats', 'main');
+  try {
+    await setDoc(
+      ref,
+      {
+        id: 'main',
+        count: increment(1),
+        updatedAt: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (error) {
+    // Non-fatal: do not interrupt visitor UX if offline or rate-limited
+    console.warn('Visit counter increment failed:', error);
+  }
+}
+
+export function subscribeVisitCount(
+  onUpdate: (count: number) => void,
+  onError?: (err: unknown) => void
+): () => void {
+  const ref = doc(db, 'visitStats', 'main');
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onUpdate(0);
+        return;
+      }
+      const raw = (snap.data() as { count?: unknown })?.count;
+      onUpdate(typeof raw === 'number' && Number.isFinite(raw) ? raw : 0);
+    },
+    (error) => {
+      try {
+        handleFirestoreError(error, OperationType.GET, 'visitStats/main');
+      } catch (wrapped) {
+        onError?.(wrapped);
+      }
+    }
+  );
+}

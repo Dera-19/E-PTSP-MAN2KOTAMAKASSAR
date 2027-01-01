@@ -13,6 +13,7 @@ export type AppTab =
   | 'req-user'
   | 'legalisir'
   | 'legalisir-akreditasi'
+  | 'pengganti-ijazah'
   | 'mutasi-masuk'
   | 'cuti'
   | 'dumas'

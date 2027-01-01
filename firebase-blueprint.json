@@ -419,6 +419,17 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "title", "fileName", "fileType", "fileData", "orderIndex", "uploadedBy", "createdAt", "updatedAt"]
+    },
+    "VisitStats": {
+      "title": "VisitStats",
+      "description": "Zero-PII singleton visit counter incremented by visitors (+1) and readable strictly by Admin accounts.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "const": "main" },
+        "count": { "type": "integer", "minimum": 1, "maximum": 1000000000 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "count", "updatedAt"]
     }
   },
   "firestore": {
@@ -489,6 +500,10 @@
     "/pmbmPosters/{posterId}/fileChunks/{chunkId}": {
       "schema": { "$ref": "#/entities/FileChunk" },
       "description": "Overflow tail chunk (file_1) for PMBM PDF posters up to 1 MB."
+    },
+    "/visitStats/{statId}": {
+      "schema": { "$ref": "#/entities/VisitStats" },
+      "description": "Zero-PII singleton visit counter (id: main). Public clients may strictly increment +1 without reading; only Admin accounts may read."
     }
   }
 }

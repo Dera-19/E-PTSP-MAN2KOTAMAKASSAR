@@ -7,6 +7,7 @@ import {
   BadgeCheck,
   Copy,
   FileSignature,
+  FileWarning,
   GraduationCap,
   MessageCircle,
   MessageSquareWarning,
@@ -79,6 +80,17 @@ const SERVICES: ServiceCardItem[] = [
     categories: ['akademik'],
     Icon: Award,
     iconBoxCls: 'bg-emerald-800 text-lime-200',
+  },
+  {
+    id: 'pengganti-ijazah',
+    title: 'Layanan Surat Keterangan Pengganti Ijazah/STTB',
+    tag: 'pengganti-ijazah',
+    description:
+      'Persyaratan, prosedur pengajuan, estimasi waktu, dan biaya penerbitan Surat Keterangan Pengganti Ijazah/STTB yang hilang.',
+    footerLabel: 'Lihat info & prosedur',
+    categories: ['akademik'],
+    Icon: FileWarning,
+    iconBoxCls: 'bg-rose-700 text-white',
   },
   {
     id: 'mutasi-masuk',

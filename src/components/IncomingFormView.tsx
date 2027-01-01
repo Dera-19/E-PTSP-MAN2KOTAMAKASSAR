@@ -1,5 +1,18 @@
 import React, { useRef, useState } from 'react';
-import { CalendarRange, CloudUpload, Loader2, Send, Trophy } from 'lucide-react';
+import {
+  BookOpen,
+  CalendarRange,
+  CheckCircle2,
+  Clock,
+  CloudUpload,
+  FileText,
+  FlaskConical,
+  Loader2,
+  Send,
+  Trophy,
+  Wallet,
+  X,
+} from 'lucide-react';
 import { FIELD_LIMITS, MAX_UPLOAD_BYTES, UPLOAD_FORMAT_GUIDE } from '../types';
 import { createIncomingLetter } from '../lib/dataService';
 import { prepareUploadFileData } from '../lib/documentExport';
@@ -23,6 +36,8 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
   const [file, setFile] = useState<File | null>(null);
   const [fileError, setFileError] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
+  const [guideTab, setGuideTab] = useState<'umum' | 'penelitian'>('umum');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleKontakKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
@@ -201,13 +216,25 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
     <div className="min-h-full bg-slate-50/70 py-7 px-4 sm:px-6 view-enter">
       <div className="max-w-4xl mx-auto rounded-2xl shadow-sm border border-slate-200/90 overflow-hidden">
         <div className="bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 p-6 sm:p-8 text-white">
-          <p className="text-xs font-medium text-lime-200 mb-1.5">
-            Layanan Surat Masuk Digital · MAN 2 Kota Makassar
-          </p>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Kirim Surat</h1>
-          <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5">
-            Lengkapi identitas pengirim dan unggah file surat resmi (PDF, JPG, atau PNG maksimal 1 MB).
-          </p>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <p className="text-xs font-medium text-lime-200 mb-1.5">
+                Layanan Surat Masuk Digital · MAN 2 Kota Makassar
+              </p>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">Kirim Surat</h1>
+              <p className="text-xs sm:text-sm text-emerald-100/85 mt-1.5">
+                Lengkapi identitas pengirim dan unggah file surat resmi (PDF, JPG, atau PNG maksimal 1 MB).
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setGuideOpen(true)}
+              className="self-start sm:self-center inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-lime-300 hover:bg-lime-200 text-emerald-950 text-xs sm:text-sm font-bold shadow-xs transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4 shrink-0" />
+              <span>Persyaratan &amp; Prosedur</span>
+            </button>
+          </div>
         </div>
 
         <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 space-y-5">
@@ -406,6 +433,242 @@ export function IncomingFormView({ onBack, onSuccess, onToast }: Props) {
           </div>
         </form>
       </div>
+
+      {guideOpen && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-6"
+          onClick={() => setGuideOpen(false)}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="guide-modal-title"
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="bg-gradient-to-br from-emerald-950 via-teal-900 to-emerald-800 px-5 sm:px-6 py-4 text-white flex items-start justify-between gap-3 shrink-0">
+              <div>
+                <p className="text-[11px] font-semibold text-lime-200">
+                  Panduan Pengguna Layanan · MAN 2 Kota Makassar
+                </p>
+                <h2 id="guide-modal-title" className="text-lg font-extrabold tracking-tight mt-0.5">
+                  Persyaratan &amp; Prosedur Surat Masuk
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => setGuideOpen(false)}
+                aria-label="Tutup panduan"
+                className="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="px-5 sm:px-6 pt-4 pb-3 border-b border-slate-200 bg-slate-50/70 shrink-0">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setGuideTab('umum')}
+                  className={`flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                    guideTab === 'umum'
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <FileText className="w-4 h-4 shrink-0" />
+                  <span>A. Surat Masuk Umum</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setGuideTab('penelitian')}
+                  className={`flex items-center justify-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                    guideTab === 'penelitian'
+                      ? 'bg-emerald-700 text-white shadow-xs'
+                      : 'bg-white text-slate-600 border border-slate-200 hover:bg-slate-100'
+                  }`}
+                >
+                  <FlaskConical className="w-4 h-4 shrink-0" />
+                  <span>B. Permohonan Penelitian</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5 text-sm text-slate-700">
+              {guideTab === 'umum' ? (
+                <>
+                  <div className="space-y-2.5">
+                    <h3 className="text-sm font-extrabold text-emerald-950">Persyaratan</h3>
+                    <ul className="space-y-2">
+                      <li className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                        <span>
+                          Dokumen surat resmi yang sah (berkop, bernomor, bertanggal, bertandatangan, dan berstempel) beserta lampiran jika ada.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                        <span>
+                          Nomor WhatsApp aktif pemohon untuk konfirmasi tindak lanjut dan pelacakan status.
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <h3 className="text-sm font-extrabold text-emerald-950">Prosedur</h3>
+                    <ol className="space-y-2.5">
+                      <li className="flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center shrink-0">
+                          1
+                        </span>
+                        <span className="pt-0.5">
+                          Pemohon menyerahkan dokumen surat ke petugas PTSP (atau mengunggah salinan PDF melalui E-PTSP).
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center shrink-0">
+                          2
+                        </span>
+                        <span className="pt-0.5">
+                          Petugas PTSP memproses surat untuk di disposisi oleh pimpinan.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center shrink-0">
+                          3
+                        </span>
+                        <span className="pt-0.5">
+                          Pemohon dapat melacak progres surat secara mandiri menggunakan 4 angka terakhir nomor WhatsApp yang terdaftar, serta mengunduh langsung dokumen surat persetujuan.
+                        </span>
+                      </li>
+                    </ol>
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2.5">
+                    <h3 className="text-sm font-extrabold text-emerald-950">
+                      Estimasi Waktu &amp; Biaya
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+                      <div className="flex items-center gap-2.5 bg-white border border-emerald-100 rounded-lg px-3 py-2.5">
+                        <Clock className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <div>
+                          <div className="text-[11px] font-semibold text-slate-500">Waktu</div>
+                          <div className="font-bold text-slate-900">1 hari kerja.</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2.5 bg-white border border-emerald-100 rounded-lg px-3 py-2.5">
+                        <Wallet className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <div>
+                          <div className="text-[11px] font-semibold text-slate-500">Biaya</div>
+                          <div className="font-bold text-slate-900">Gratis (Rp0,-).</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div className="space-y-2.5">
+                    <h3 className="text-sm font-extrabold text-emerald-950">Persyaratan</h3>
+                    <ul className="space-y-2">
+                      <li className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                        <span>
+                          <strong>Jenjang D-3 / S-1:</strong> Surat Permohonan Penelitian dan Proposal dari Fakultas atau lembaga terkait.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                        <span>
+                          <strong>Jenjang S-2 / S-3:</strong> Surat Permohonan Penelitian dan Proposal dari Fakultas/lembaga terkait, ditambah Surat Rekomendasi Penelitian dari Kepala Kantor Kementerian Agama Kota Makassar.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-2.5">
+                        <CheckCircle2 className="w-4 h-4 text-emerald-600 mt-0.5 shrink-0" />
+                        <span>
+                          Nomor WhatsApp aktif pemohon untuk konfirmasi dan pelacakan layanan.
+                        </span>
+                      </li>
+                    </ul>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <h3 className="text-sm font-extrabold text-emerald-950">Prosedur</h3>
+                    <ol className="space-y-2.5">
+                      <li className="flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center shrink-0">
+                          1
+                        </span>
+                        <span className="pt-0.5">
+                          Calon peneliti menyerahkan berkas ke PTSP MAN 2 Kota Makassar dan mengisi formulir pengajuan dengan memindai Kode QR (QR Code) yang tersedia.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center shrink-0">
+                          2
+                        </span>
+                        <span className="pt-0.5">
+                          Petugas PTSP memproses surat untuk di disposisi oleh pimpinan.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center shrink-0">
+                          3
+                        </span>
+                        <span className="pt-0.5">
+                          Pemohon dapat memantau status pengajuan menggunakan 4 angka terakhir nomor WhatsApp, lalu mengunduh langsung (atau mengambil) Surat Rekomendasi Penelitian setelah diterbitkan.
+                        </span>
+                      </li>
+                      <li className="flex items-start gap-3">
+                        <span className="w-6 h-6 rounded-full bg-emerald-100 text-emerald-800 text-xs font-extrabold flex items-center justify-center shrink-0">
+                          4
+                        </span>
+                        <span className="pt-0.5">
+                          Peneliti melaksanakan penelitian sesuai jadwal yang ditentukan, menyesuaikan agenda madrasah tanpa mengganggu KBM, serta wajib mengenakan Kartu Tanda Pengunjung dari Front Office PTSP.
+                        </span>
+                      </li>
+                    </ol>
+                  </div>
+
+                  <div className="rounded-xl border border-emerald-200 bg-emerald-50/70 p-4 space-y-2.5">
+                    <h3 className="text-sm font-extrabold text-emerald-950">
+                      Estimasi Waktu &amp; Biaya
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs sm:text-sm">
+                      <div className="flex items-center gap-2.5 bg-white border border-emerald-100 rounded-lg px-3 py-2.5">
+                        <Clock className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <div>
+                          <div className="text-[11px] font-semibold text-slate-500">Waktu</div>
+                          <div className="font-bold text-slate-900">1 hari kerja setelah berkas lengkap.</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2.5 bg-white border border-emerald-100 rounded-lg px-3 py-2.5">
+                        <Wallet className="w-4 h-4 text-emerald-700 shrink-0" />
+                        <div>
+                          <div className="text-[11px] font-semibold text-slate-500">Biaya</div>
+                          <div className="font-bold text-slate-900">Gratis (Rp0,-).</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+
+            <div className="px-5 sm:px-6 py-3.5 border-t border-slate-200 bg-slate-50 flex justify-end shrink-0">
+              <button
+                type="button"
+                onClick={() => setGuideOpen(false)}
+                className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs sm:text-sm font-bold transition-colors cursor-pointer"
+              >
+                Mengerti &amp; Lanjut Isi Form
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
+

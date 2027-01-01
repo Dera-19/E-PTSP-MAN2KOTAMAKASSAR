@@ -10,6 +10,7 @@ import {
   DoorOpen,
   FilePlus2,
   FileSignature,
+  FileWarning,
   GraduationCap,
   Home,
   Inbox,
@@ -63,6 +64,7 @@ const PUBLIC_TABS: SubTabItem[] = [
   { id: 'req-user', label: 'Permohonan Surat', Icon: FileSignature },
   { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', Icon: BadgeCheck },
   { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', Icon: Award },
+  { id: 'pengganti-ijazah', label: 'Pengganti Ijazah/STTB', Icon: FileWarning },
   { id: 'mutasi-masuk', label: 'Mutasi Masuk', Icon: ArrowRightLeft },
   { id: 'dumas', label: 'Dumas (Aduan)', Icon: MessageSquareWarning },
   { id: 'pmbm', label: 'PMBM', Icon: GraduationCap },
@@ -77,6 +79,7 @@ const PUBLIC_TAB_IDS: AppTab[] = [
   'req-user',
   'legalisir',
   'legalisir-akreditasi',
+  'pengganti-ijazah',
   'cuti',
   'mutasi-masuk',
   'dumas',
@@ -181,6 +184,8 @@ export function TopHeader({
         return 'Legalisasi Ijazah / Rapor';
       case 'legalisir-akreditasi':
         return 'Legalisasi Sertifikat Akreditasi Madrasah';
+      case 'pengganti-ijazah':
+        return 'Surat Keterangan Pengganti Ijazah/STTB';
       case 'cuti':
         return 'Pengajuan Cuti Pegawai';
       case 'mutasi-masuk':
@@ -423,7 +428,7 @@ export function TopHeader({
                   type="button"
                   onClick={() => onSelectTab('home')}
                   className={topNavBtnCls(
-                    ['user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas', 'pmbm'].includes(activeTab)
+                    ['user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'pengganti-ijazah', 'cuti', 'mutasi-masuk', 'dumas', 'pmbm'].includes(activeTab)
                   )}
                 >
                   Layanan

@@ -362,7 +362,8 @@ export function AdminInboxView({
                 <th className="py-3.5 px-4 font-semibold">Penomoran Surat</th>
                 <th className="py-3.5 px-4 font-semibold">No. Surat Asli</th>
                 <th className="py-3.5 px-4 font-semibold">Pengirim</th>
-                <th className="py-3.5 px-4 font-semibold">Perihal &amp; File</th>
+                <th className="py-3.5 px-4 font-semibold">Perihal</th>
+                <th className="py-3.5 px-4 font-semibold">File</th>
                 <th className="py-3.5 px-4 font-semibold">Status &amp; Keputusan</th>
                 <th className="py-3.5 px-4 font-semibold text-center">Aksi</th>
               </tr>
@@ -370,13 +371,13 @@ export function AdminInboxView({
             <tbody className="divide-y divide-slate-100 bg-white">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-slate-500">
                     Memuat data surat masuk...
                   </td>
                 </tr>
               ) : filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-10 text-center text-slate-500">
+                  <td colSpan={7} className="py-10 text-center text-slate-500">
                     Belum ada surat masuk yang sesuai dengan filter.
                   </td>
                 </tr>
@@ -510,25 +511,27 @@ export function AdminInboxView({
                             )}
                           </div>
                         )}
-                        <div className="text-slate-800 mb-1.5 max-w-[220px]">{l.perihal}</div>
-                        <div className="flex flex-wrap gap-1.5">
+                        <div className="text-slate-800 max-w-[240px] leading-relaxed">{l.perihal}</div>
+                      </td>
+                      <td className="py-3 px-4">
+                        <div className="flex flex-col gap-1.5 min-w-[130px]">
                           {mutasiMeta && getSafeDriveHref(mutasiMeta.driveLink) && (
                             <a
                               href={getSafeDriveHref(mutasiMeta.driveLink)}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 px-2.5 py-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap"
+                              className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-[11px] font-semibold whitespace-nowrap"
                             >
-                              <ExternalLink className="w-3 h-3" />
+                              <ExternalLink className="w-3 h-3 shrink-0" />
                               Buka Folder Drive
                             </a>
                           )}
                           <button
                             type="button"
                             onClick={() => onPreviewDoc(l)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap"
+                            className="inline-flex items-center justify-center gap-1 px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg text-[11px] font-semibold cursor-pointer whitespace-nowrap"
                           >
-                            <Eye className="w-3 h-3" />
+                            <Eye className="w-3 h-3 shrink-0" />
                             {mutasiMeta ? 'Detail Berkas' : 'Lihat File'}
                           </button>
                         </div>

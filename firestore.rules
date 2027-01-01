@@ -758,6 +758,14 @@ service cloud.firestore {
         && data.createdAt == request.time;
     }
 
+    function isValidVisitStats(data) {
+      return data.keys().hasAll(['id', 'count', 'updatedAt'])
+        && data.keys().hasOnly(['id', 'count', 'updatedAt'])
+        && data.id == 'main'
+        && data.count is int && data.count >= 1 && data.count <= 1000000000
+        && data.updatedAt == request.time;
+    }
+
     // ==================== COLLECTIONS ====================
 
     // Staff RBAC registry (keyed by sanitized lowercase email)
@@ -1173,6 +1181,23 @@ service cloud.firestore {
           && chunkId == 'file_1'
           && (isSuperAdmin() || hasAdminPerm('kelola_surat') || hasAdminPerm('hapus_data'));
       }
+    }
+
+    // Zero-PII portal visit counter (Admin-only live read; public strict +1 increment without read access)
+    match /visitStats/{statId} {
+      allow get: if isValidId(statId) && statId == 'main' && isAdmin();
+      allow list: if false;
+      allow create: if isValidId(statId)
+        && statId == 'main'
+        && isValidVisitStats(incoming())
+        && incoming().count == 1;
+      allow update: if isValidId(statId)
+        && statId == 'main'
+        && isValidVisitStats(incoming())
+        && incoming().id == existing().id
+        && incoming().count == existing().count + 1
+        && incoming().diff(existing()).affectedKeys().hasOnly(['count', 'updatedAt']);
+      allow delete: if false;
     }
   }
 }

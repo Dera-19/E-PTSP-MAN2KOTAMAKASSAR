@@ -47,6 +47,7 @@ import {
   getStaffMemberByEmail,
   getStaffProfileByEmail,
   publishLetterShareAndForward,
+  recordPortalVisit,
   saveCustomTemplate,
   saveCutiConfig,
   saveLembarDisposisi,
@@ -63,6 +64,7 @@ import {
   subscribeStaffProfiles,
   subscribeTemplates,
   subscribeTtdConfig,
+  subscribeVisitCount,
   swapPmbmPosterOrder,
   syncTrackingStatus,
   updateLetterNomor,
@@ -145,6 +147,7 @@ import { AdminPmbmView } from './components/AdminPmbmView';
 import { AdminStaffView } from './components/AdminStaffView';
 import { AdminTemplatesView } from './components/AdminTemplatesView';
 import { AdminTtdView } from './components/AdminTtdView';
+import { PenggantiIjazahView } from './components/PenggantiIjazahView';
 import { PmbmView } from './components/PmbmView';
 import { PejabatView } from './components/PejabatView';
 import { TeacherShareView } from './components/TeacherShareView';
@@ -192,6 +195,8 @@ function EptspApp() {
   const [pmbmConfig, setPmbmConfig] = useState<PmbmConfig | null>(null);
   const [pmbmPosters, setPmbmPosters] = useState<PmbmPoster[]>([]);
   const [pmbmLoading, setPmbmLoading] = useState(false);
+  const [visitCount, setVisitCount] = useState<number | null>(null);
+  const visitRecordedRef = useRef(false);
   const [dataLoading, setDataLoading] = useState(false);
   const [signatoryKey, setSignatoryKey] = useState<SignatoryKey>('kepala');
 
@@ -651,8 +656,10 @@ function EptspApp() {
 
     if (isAdmin) {
       unsubs.push(subscribeCutiConfig(setCutiConfig, onErr));
+      unsubs.push(subscribeVisitCount(setVisitCount, onErr));
     } else {
       setCutiConfig(null);
+      setVisitCount(null);
     }
 
     if (canManagePmbm) {
@@ -680,6 +687,20 @@ function EptspApp() {
       unsubs.forEach((u) => u());
     };
   }, [isAdmin, isSuperAdmin, isPejabat, isPenerima, canReadLetters, canReadRequests, canManagePmbm, addToast]);
+
+  // Record 1 portal visit per browser session (safe atomic +1 increment; read restricted to Admin)
+  useEffect(() => {
+    if (visitRecordedRef.current) return;
+    visitRecordedRef.current = true;
+    const key = 'eptsp_visit_counted_v1';
+    try {
+      if (window.sessionStorage.getItem(key) === '1') return;
+      window.sessionStorage.setItem(key, '1');
+    } catch {
+      // sessionStorage may be blocked; still record once per mount ref
+    }
+    void recordPortalVisit();
+  }, []);
 
   // Fetch the signed-in user's own profile document
   useEffect(() => {
@@ -2138,6 +2159,7 @@ function EptspApp() {
             badgeDumas={badges.dumasPending}
             badgePejabat={badges.pejabatPending}
             badgeNotification={badges.notificationTotal}
+            visitCount={isAdmin ? visitCount : null}
             soundEnabled={soundEnabled}
             onToggleSound={handleToggleSound}
           />
@@ -2168,6 +2190,7 @@ function EptspApp() {
             profileDisplayName={myProfile?.namaLengkap || undefined}
             onLogout={handleLogout}
             badgeNotification={badges.notificationTotal}
+            visitCount={isAdmin ? visitCount : null}
             soundEnabled={soundEnabled}
             onToggleSound={handleToggleSound}
           />
@@ -2247,6 +2270,10 @@ function EptspApp() {
                 setConfirmState({ open: true, title, kode, wa, subtitle })
               }
             />
+          )}
+
+          {activeTab === 'pengganti-ijazah' && (
+            <PenggantiIjazahView onBack={() => navigate('home')} />
           )}
 
           {activeTab === 'pmbm' && (
@@ -2563,7 +2590,7 @@ function EptspApp() {
       </div>
 
       {/* Floating WhatsApp Widget (public pages) */}
-      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'cuti', 'mutasi-masuk', 'dumas', 'pmbm', 'tracking', 'login'].includes(activeTab) && (
+      {!isStaffShell && ['home', 'user', 'req-user', 'legalisir', 'legalisir-akreditasi', 'pengganti-ijazah', 'cuti', 'mutasi-masuk', 'dumas', 'pmbm', 'tracking', 'login'].includes(activeTab) && (
         <FloatingWhatsApp onCopyPhone={handleCopyText} />
       )}
 

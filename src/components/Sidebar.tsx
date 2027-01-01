@@ -7,8 +7,10 @@ import {
   CalendarOff,
   ClipboardList,
   DoorOpen,
+  Eye,
   FilePlus2,
   FileSignature,
+  FileWarning,
   GraduationCap,
   Home,
   Inbox,
@@ -44,6 +46,7 @@ interface Props {
   badgeDumas?: number;
   badgePejabat: number;
   badgeNotification?: number;
+  visitCount?: number | null;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
 }
@@ -61,6 +64,7 @@ export function Sidebar({
   badgeDumas = 0,
   badgePejabat,
   badgeNotification = 0,
+  visitCount = null,
   soundEnabled = true,
   onToggleSound,
 }: Props) {
@@ -77,6 +81,7 @@ export function Sidebar({
     { id: 'req-user', label: 'Permohonan Surat', shortLabel: 'Mohon', Icon: FileSignature },
     { id: 'legalisir', label: 'Legalisasi Ijazah/Rapor', shortLabel: 'Legalisasi', Icon: BadgeCheck },
     { id: 'legalisir-akreditasi', label: 'Legalisasi Sertifikat Akreditasi', shortLabel: 'Akreditasi', Icon: Award },
+    { id: 'pengganti-ijazah', label: 'Pengganti Ijazah/STTB', shortLabel: 'Pengganti', Icon: FileWarning },
     { id: 'mutasi-masuk', label: 'Mutasi Masuk', shortLabel: 'Mutasi', Icon: ArrowRightLeft },
     { id: 'pmbm', label: 'PMBM / PPDB', shortLabel: 'PMBM', Icon: GraduationCap },
     { id: 'tracking', label: 'Lacak Layanan', shortLabel: 'Lacak', Icon: SearchCheck },
@@ -121,7 +126,7 @@ export function Sidebar({
 
   return (
       <aside className="w-[264px] bg-white border-r border-slate-200/90 hidden md:flex flex-col shrink-0 z-40">
-        <div className="h-[76px] flex items-center gap-3 px-5 border-b border-slate-100 shrink-0">
+        <div className="min-h-[76px] py-3 flex items-center gap-3 px-5 border-b border-slate-100 shrink-0">
           <div className="w-10 h-10 rounded-xl bg-white border border-slate-200/90 flex items-center justify-center p-1 shrink-0">
             <img
               src="/assets/aistudio/images__1__34cdaa64.jpg"
@@ -136,6 +141,18 @@ export function Sidebar({
             <div className="text-[11px] font-medium text-slate-500 truncate">
               MAN 2 Kota Makassar
             </div>
+            {isAdmin && typeof visitCount === 'number' && (
+              <div
+                className="mt-1 inline-flex w-fit items-center gap-1 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-medium leading-tight whitespace-nowrap"
+                title="Total kunjungan portal yang tercatat otomatis (khusus akun Admin)"
+              >
+                <Eye className="w-3 h-3 text-emerald-100 shrink-0" />
+                <span className="tabular-nums font-bold">
+                  {visitCount.toLocaleString('en-US')}
+                </span>
+                <span className="text-emerald-50">kunjungan</span>
+              </div>
+            )}
           </div>
         </div>
 
@@ -266,7 +283,7 @@ export function Sidebar({
         </nav>
 
         {isLoggedInStaff && session && (
-          <div className="p-3.5 border-t border-slate-100 shrink-0">
+          <div className="p-3.5 border-t border-slate-100 shrink-0 space-y-2.5">
             <div className="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200/80">
               <button
                 type="button"
@@ -327,9 +344,10 @@ export function MobileHeader({
   profileDisplayName,
   onLogout,
   badgeNotification = 0,
+  visitCount = null,
   soundEnabled = true,
   onToggleSound,
-}: Pick<Props, 'onSelectTab' | 'session' | 'profileDisplayName' | 'onLogout' | 'badgeNotification' | 'soundEnabled' | 'onToggleSound'>) {
+}: Pick<Props, 'onSelectTab' | 'session' | 'profileDisplayName' | 'onLogout' | 'badgeNotification' | 'visitCount' | 'soundEnabled' | 'onToggleSound'>) {
   const isAdmin = isAnyAdminSession(session);
   const isPejabat = session?.role === 'pejabat';
   const isPenerima = session?.role === 'penerima';
@@ -350,7 +368,19 @@ export function MobileHeader({
               className="w-full h-full object-contain"
             />
           </span>
-          <span className="text-sm font-extrabold text-slate-900 whitespace-nowrap">E-PTSP</span>
+          <span className="flex flex-col leading-tight min-w-0">
+            <span className="text-sm font-extrabold text-slate-900 whitespace-nowrap">E-PTSP</span>
+            {isAdmin && typeof visitCount === 'number' && (
+              <span
+                className="mt-0.5 inline-flex w-fit items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[9px] font-medium leading-none whitespace-nowrap"
+                title="Total kunjungan portal"
+              >
+                <Eye className="w-2.5 h-2.5 text-emerald-100 shrink-0" />
+                <span className="tabular-nums font-bold">{visitCount.toLocaleString('en-US')}</span>
+                <span className="text-emerald-50">kunjungan</span>
+              </span>
+            )}
+          </span>
         </button>
         {isLoggedInStaff && session ? (
           <div className="flex items-center gap-2 min-w-0">
@@ -358,7 +388,7 @@ export function MobileHeader({
               type="button"
               onClick={() => onSelectTab('profil')}
               title="Buka Profil Akun"
-              className="text-xs font-semibold text-slate-700 hover:text-emerald-700 truncate max-w-[120px] cursor-pointer"
+              className="text-xs font-semibold text-slate-700 hover:text-emerald-700 truncate max-w-[100px] cursor-pointer"
             >
               {shownName}
             </button>
