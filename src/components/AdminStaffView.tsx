@@ -1,9 +1,14 @@
 import React, { useState } from 'react';
 import {
+  Check,
   CheckSquare,
+  Copy,
   Eye,
   EyeOff,
+  KeyRound,
+  Lock,
   Pencil,
+  RefreshCw,
   Shield,
   ShieldAlert,
   Square,
@@ -38,7 +43,8 @@ interface Props {
     staff: StaffMember,
     name: string,
     role: StaffRole,
-    permissions: AdminPermission[]
+    permissions: AdminPermission[],
+    newPassword?: string
   ) => Promise<boolean>;
   onDeleteStaff: (staff: StaffMember) => Promise<void>;
 }
@@ -167,6 +173,14 @@ export function AdminStaffView({
   const [editPermissions, setEditPermissions] = useState<AdminPermission[]>([]);
   const [savingEdit, setSavingEdit] = useState(false);
 
+  // Reset password modal state (held in memory only, cleared on close)
+  const [resetStaff, setResetStaff] = useState<StaffMember | null>(null);
+  const [resetPassword, setResetPassword] = useState('');
+  const [showResetPassword, setShowResetPassword] = useState(true);
+  const [copiedReset, setCopiedReset] = useState(false);
+  const [savingReset, setSavingReset] = useState(false);
+  const [resetError, setResetError] = useState('');
+
   const permLabelMap = Object.fromEntries(
     ADMIN_PERMISSIONS.map((p) => [p.id, p.label])
   ) as Record<AdminPermission, string>;
@@ -228,6 +242,75 @@ export function AdminStaffView({
       }
     } finally {
       setSavingEdit(false);
+    }
+  };
+
+  const generateStrongPassword = () => {
+    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789!@#$%&*';
+    const bytes = new Uint32Array(12);
+    window.crypto.getRandomValues(bytes);
+    let out = '';
+    for (let i = 0; i < bytes.length; i += 1) {
+      out += alphabet[bytes[i] % alphabet.length];
+    }
+    return out;
+  };
+
+  const openResetModal = (staff: StaffMember) => {
+    setResetStaff(staff);
+    setResetPassword('');
+    setShowResetPassword(true);
+    setCopiedReset(false);
+    setResetError('');
+  };
+
+  const closeResetModal = () => {
+    if (savingReset) return;
+    setResetStaff(null);
+    setResetPassword('');
+    setCopiedReset(false);
+    setResetError('');
+  };
+
+  const handleCopyResetPassword = async () => {
+    if (!resetPassword) return;
+    try {
+      await navigator.clipboard.writeText(resetPassword);
+      setCopiedReset(true);
+      setTimeout(() => setCopiedReset(false), 1800);
+    } catch {
+      setCopiedReset(false);
+    }
+  };
+
+  const handleSaveResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetStaff) return;
+    if (resetPassword.length < 6) {
+      setResetError('Sandi baru minimal 6 karakter.');
+      return;
+    }
+    setResetError('');
+    setSavingReset(true);
+    try {
+      const perms =
+        resetStaff.role === 'admin_terbatas'
+          ? normalizeAdminPermissions(resetStaff.permissions)
+          : [];
+      const ok = await onUpdateAccess(
+        resetStaff,
+        resetStaff.name,
+        resetStaff.role,
+        perms,
+        resetPassword
+      );
+      if (ok) {
+        setResetStaff(null);
+        setResetPassword('');
+        setCopiedReset(false);
+      }
+    } finally {
+      setSavingReset(false);
     }
   };
 
@@ -483,11 +566,19 @@ export function AdminStaffView({
         </form>
 
         <div className="surface-card rounded-3xl p-6 lg:col-span-7">
-          <div className="pb-3 mb-4 border-b border-slate-100">
-            <h2 className="text-base font-bold text-slate-900">Daftar Akun Pengelola Aktif</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Akun utama (<span className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</span>) selalu berstatus <strong>Super Admin</strong>. Klik tombol edit untuk mengatur peran dan daftar centang hak akses akun lainnya.
-            </p>
+          <div className="pb-3 mb-4 border-b border-slate-100 space-y-2.5">
+            <div>
+              <h2 className="text-base font-bold text-slate-900">Daftar Akun Pengelola Aktif</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Akun utama (<span className="font-mono">{BOOTSTRAPPED_ADMIN_EMAIL}</span>) selalu berstatus <strong>Super Admin</strong>. Klik tombol edit untuk mengatur peran dan daftar centang hak akses akun lainnya.
+              </p>
+            </div>
+            <div className="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3 py-2 text-[11px] text-emerald-900 leading-relaxed">
+              <Lock className="w-3.5 h-3.5 mt-0.5 shrink-0 text-emerald-700" />
+              <span>
+                Demi keamanan, sandi akun dienkripsi satu arah sehingga <strong>sandi lama tidak dapat dilihat</strong>. Jika pengguna lupa sandi, klik ikon <strong>Kunci (Reset Sandi)</strong> untuk membuat sandi baru lalu salin dan kirimkan ke pengguna.
+              </span>
+            </div>
           </div>
 
           <div className="overflow-x-auto rounded-2xl border border-slate-200">
@@ -567,6 +658,15 @@ export function AdminStaffView({
                       </td>
                       <td className="py-3 px-4">
                         <div className="flex items-center justify-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => openResetModal(s)}
+                            aria-label={`Reset sandi ${s.name}`}
+                            title="Reset sandi pengguna"
+                            className="p-1.5 bg-emerald-50 hover:bg-emerald-600 text-emerald-800 hover:text-white border border-emerald-200 rounded-lg cursor-pointer transition-colors"
+                          >
+                            <KeyRound className="w-3.5 h-3.5" />
+                          </button>
                           <button
                             type="button"
                             onClick={() => openEditModal(s)}
@@ -711,6 +811,141 @@ export function AdminStaffView({
                   className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-xl text-xs font-bold cursor-pointer"
                 >
                   {savingEdit ? 'Menyimpan...' : 'Simpan Perubahan'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Reset Sandi Pengguna */}
+      {resetStaff && (
+        <div
+          className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[2px] flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="reset-password-title"
+        >
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+            <div className="px-6 py-4 border-b border-slate-100 flex items-start justify-between gap-3">
+              <div>
+                <h3 id="reset-password-title" className="text-base font-extrabold text-slate-900">
+                  Atur Ulang Sandi Pengguna
+                </h3>
+                <p className="text-xs text-slate-600 mt-0.5">{resetStaff.name}</p>
+                <p className="text-xs font-mono text-slate-500 break-all">{resetStaff.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={closeResetModal}
+                aria-label="Tutup"
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveResetPassword}>
+              <div className="p-6 space-y-4">
+                <div>
+                  <div className="flex items-center justify-between gap-2 mb-1.5">
+                    <label
+                      htmlFor="reset-staff-password"
+                      className="block text-xs font-bold text-slate-700"
+                    >
+                      Sandi Baru (minimal 6 karakter) <span className="text-rose-600">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setResetPassword(generateStrongPassword());
+                        setShowResetPassword(true);
+                        setCopiedReset(false);
+                        setResetError('');
+                      }}
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:text-emerald-800 cursor-pointer"
+                    >
+                      <RefreshCw className="w-3 h-3" />
+                      Buat Otomatis
+                    </button>
+                  </div>
+                  <div className="relative">
+                    <input
+                      id="reset-staff-password"
+                      type={showResetPassword ? 'text' : 'password'}
+                      required
+                      minLength={6}
+                      maxLength={128}
+                      autoComplete="new-password"
+                      placeholder="Masukkan sandi baru..."
+                      value={resetPassword}
+                      onChange={(e) => {
+                        setResetPassword(e.target.value);
+                        setCopiedReset(false);
+                        if (resetError) setResetError('');
+                      }}
+                      className="w-full pl-4 pr-20 py-2.5 field-input rounded-xl text-sm font-mono"
+                    />
+                    <div className="absolute right-2 top-1/2 -translate-y-1/2 flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={handleCopyResetPassword}
+                        disabled={!resetPassword}
+                        title="Salin sandi baru"
+                        aria-label="Salin sandi baru"
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-emerald-700 hover:bg-emerald-50 disabled:opacity-40 cursor-pointer"
+                      >
+                        {copiedReset ? (
+                          <Check className="w-4 h-4 text-emerald-600" />
+                        ) : (
+                          <Copy className="w-4 h-4" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setShowResetPassword((v) => !v)}
+                        title={showResetPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+                        aria-label={showResetPassword ? 'Sembunyikan sandi' : 'Tampilkan sandi'}
+                        className="p-1.5 rounded-lg text-slate-500 hover:text-slate-800 hover:bg-slate-100 cursor-pointer"
+                      >
+                        {showResetPassword ? (
+                          <EyeOff className="w-4 h-4" />
+                        ) : (
+                          <Eye className="w-4 h-4" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+                  {resetError && (
+                    <p className="text-[11px] text-rose-600 font-medium mt-1">{resetError}</p>
+                  )}
+                  {copiedReset && (
+                    <p className="text-[11px] text-emerald-700 font-medium mt-1">
+                      Sandi baru disalin ke clipboard. Silakan kirimkan ke pengguna.
+                    </p>
+                  )}
+                </div>
+
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3 text-[11px] text-amber-900 leading-relaxed">
+                  Pastikan Anda sudah menyalin sandi baru sebelum menyimpan. Setelah disimpan, sandi langsung dienkripsi di database MySQL dan tidak dapat ditampilkan kembali.
+                </div>
+              </div>
+
+              <div className="px-6 py-4 border-t border-slate-100 bg-slate-50 flex items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={closeResetModal}
+                  disabled={savingReset}
+                  className="px-4 py-2 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-xl text-xs font-semibold cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingReset || resetPassword.length < 6}
+                  className="px-5 py-2 bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-400 text-white rounded-xl text-xs font-bold cursor-pointer"
+                >
+                  {savingReset ? 'Menyimpan...' : 'Simpan Sandi Baru'}
                 </button>
               </div>
             </form>

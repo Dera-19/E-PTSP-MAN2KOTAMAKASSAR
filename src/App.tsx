@@ -1695,7 +1695,8 @@ function EptspApp() {
     staff: StaffMember,
     name: string,
     nextRole: StaffRole,
-    permissions: AdminPermission[]
+    permissions: AdminPermission[],
+    newPassword?: string
   ): Promise<boolean> => {
     if (!isSuperAdmin) {
       addToast('Hanya Super Admin yang dapat mengubah peran atau hak akses akun.', 'error');
@@ -1705,16 +1706,28 @@ function EptspApp() {
     const cleanPerms =
       nextRole === 'admin_terbatas' ? normalizeAdminPermissions(permissions) : [];
     try {
-      await updateStaffMemberRole(staff.id, cleanName, nextRole, cleanPerms);
-      addToast(
-        nextRole === 'admin_terbatas'
-          ? `Hak akses ${cleanName} diperbarui sebagai Admin Terbatas (${cleanPerms.length} izin aktif).`
-          : `Peran ${cleanName} diubah menjadi ${getStaffRoleLabel(nextRole)}.`,
-        'success'
-      );
+      await updateStaffMemberRole(staff.id, cleanName, nextRole, cleanPerms, newPassword);
+      if (newPassword) {
+        addToast(
+          `Sandi akun ${cleanName} berhasil diperbarui dan dienkripsi di database.`,
+          'success'
+        );
+      } else {
+        addToast(
+          nextRole === 'admin_terbatas'
+            ? `Hak akses ${cleanName} diperbarui sebagai Admin Terbatas (${cleanPerms.length} izin aktif).`
+            : `Peran ${cleanName} diubah menjadi ${getStaffRoleLabel(nextRole)}.`,
+          'success'
+        );
+      }
       return true;
     } catch {
-      addToast('Gagal memperbarui peran dan hak akses akun.', 'error');
+      addToast(
+        newPassword
+          ? 'Gagal memperbarui sandi akun. Minimal 6 karakter.'
+          : 'Gagal memperbarui peran dan hak akses akun.',
+        'error'
+      );
       return false;
     }
   };

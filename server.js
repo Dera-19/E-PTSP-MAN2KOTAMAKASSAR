@@ -1231,7 +1231,8 @@ app.patch('/api/staff/:id', requireDb, requireAuth, requireSuperAdmin, async (re
     const id = req.params.id;
     if (!isValidId(id)) return res.status(400).json({ error: 'ID akun tidak valid.' });
     const name = truncate(String(req.body?.name || '').trim(), 80);
-    const role = String(req.body?.role || '');
+    const role =
+      id === emailToStaffId(BOOTSTRAPPED_ADMIN_EMAIL) ? 'admin' : String(req.body?.role || '');
     if (name.length < 2 || !VALID_ROLES.includes(role)) {
       return res.status(400).json({ error: 'Nama atau peran tidak valid.' });
     }
