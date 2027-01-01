@@ -1678,9 +1678,35 @@ export function parseIzinLombaPendampingList(
   return [fallback];
 }
 
+function formatPendampingNameCase(raw: string): string {
+  const clean = String(raw || '').trim().replace(/\s+/g, ' ');
+  if (!clean) return '';
+  return clean
+    .split(' ')
+    .map((word) =>
+      word
+        .split('-')
+        .map((dashPart) =>
+          dashPart
+            .split('.')
+            .map((dotPart) => {
+              if (!dotPart) return '';
+              const match = dotPart.match(/^([^A-Za-z]*)([A-Za-z])(.*)$/);
+              if (!match) return dotPart;
+              return `${match[1]}${match[2].toUpperCase()}${match[3].toLowerCase()}`;
+            })
+            .join('.')
+        )
+        .join('-')
+    )
+    .join(' ');
+}
+
 export function buildIzinLombaContentData(req: LetterRequest) {
   const students = parseRekomendasiStudentsList(req);
-  const pendampingList = parseIzinLombaPendampingList(req);
+  const pendampingList = parseIzinLombaPendampingList(req).map((n) =>
+    formatPendampingNameCase(n)
+  );
   const pendamping =
     pendampingList.length > 0 ? pendampingList.join('\n') : '-';
   const kegiatanClean = String(req.keperluan || '-')

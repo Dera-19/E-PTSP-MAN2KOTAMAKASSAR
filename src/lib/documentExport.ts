@@ -320,6 +320,11 @@ function drawKopSuratPDF(doc: jsPDF): number {
   return lineY + 10;
 }
 
+const LETTER_TABLE_BODY_PADDING = { top: 0.7, right: 2.5, bottom: 0.7, left: 2.5 };
+const LETTER_TABLE_HEAD_PADDING = { top: 0.8, right: 2.5, bottom: 0.8, left: 2.5 };
+const LETTER_TABLE_BODY_PADDING_SM = { top: 0.65, right: 2.2, bottom: 0.65, left: 2.2 };
+const LETTER_TABLE_HEAD_PADDING_SM = { top: 0.75, right: 2.2, bottom: 0.75, left: 2.2 };
+
 interface LampiranPdfSpec {
   title: string;
   nomorSurat: string;
@@ -328,6 +333,7 @@ interface LampiranPdfSpec {
   columnStyles: Record<number, { halign?: 'left' | 'center' | 'right'; cellWidth?: number }>;
   fontSize?: number;
   cellPadding?: { top: number; right: number; bottom: number; left: number };
+  headCellPadding?: { top: number; right: number; bottom: number; left: number };
   headFontStyle?: 'bold' | 'normal';
 }
 
@@ -369,8 +375,8 @@ function shouldUseLampiranPDF(
   currentY: number,
   estimatedAfterHeight: number,
   roleKey: SignatoryKey,
-  rowHeightEstimate = 7.8,
-  headerHeightEstimate = 9
+  rowHeightEstimate = 6.0,
+  headerHeightEstimate = 6.5
 ): boolean {
   if (rowCount > LAMPIRAN_NAME_THRESHOLD) return true;
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -460,7 +466,7 @@ function drawLampiranPagePDF(
       textColor: [0, 0, 0],
       lineColor: [0, 0, 0],
       lineWidth: 0.25,
-      cellPadding: spec.cellPadding ?? { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+      cellPadding: spec.cellPadding ?? LETTER_TABLE_BODY_PADDING,
       valign: 'middle',
     },
     headStyles: {
@@ -470,6 +476,7 @@ function drawLampiranPagePDF(
       halign: 'center',
       lineColor: [0, 0, 0],
       lineWidth: 0.25,
+      cellPadding: spec.headCellPadding ?? LETTER_TABLE_HEAD_PADDING,
     },
     columnStyles: spec.columnStyles,
   });
@@ -822,7 +829,7 @@ function buildLetterRequestPdfDoc(
           textColor: [0, 0, 0],
           lineColor: [0, 0, 0],
           lineWidth: 0.3,
-          cellPadding: { top: 4, right: 3.5, bottom: 4, left: 3.5 },
+          cellPadding: LETTER_TABLE_BODY_PADDING,
           valign: 'middle',
           halign: 'center',
         },
@@ -834,10 +841,7 @@ function buildLetterRequestPdfDoc(
           valign: 'middle',
           lineColor: [0, 0, 0],
           lineWidth: 0.3,
-          cellPadding: { top: 2.5, right: 3, bottom: 2.5, left: 3 },
-        },
-        bodyStyles: {
-          minCellHeight: data.rows.length === 1 ? 30 : 14,
+          cellPadding: LETTER_TABLE_HEAD_PADDING,
         },
         columnStyles: {
           0: { cellWidth: contentWidth * 0.33 },
@@ -882,7 +886,7 @@ function buildLetterRequestPdfDoc(
           textColor: [0, 0, 0],
           lineColor: [0, 0, 0],
           lineWidth: 0.25,
-          cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+          cellPadding: LETTER_TABLE_BODY_PADDING,
           valign: 'middle',
         },
         headStyles: {
@@ -892,6 +896,7 @@ function buildLetterRequestPdfDoc(
           halign: 'center',
           lineColor: [0, 0, 0],
           lineWidth: 0.25,
+          cellPadding: LETTER_TABLE_HEAD_PADDING,
         },
         columnStyles: {
           0: { halign: 'center', cellWidth: 14 },
@@ -964,7 +969,7 @@ function buildLetterRequestPdfDoc(
             textColor: [0, 0, 0],
             lineColor: [0, 0, 0],
             lineWidth: 0.25,
-            cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+            cellPadding: LETTER_TABLE_BODY_PADDING,
             valign: 'middle',
           },
           headStyles: {
@@ -974,6 +979,7 @@ function buildLetterRequestPdfDoc(
             halign: 'center',
             lineColor: [0, 0, 0],
             lineWidth: 0.25,
+            cellPadding: LETTER_TABLE_HEAD_PADDING,
           },
           columnStyles: {
             0: { halign: 'center', cellWidth: 14 },
@@ -1078,7 +1084,7 @@ function buildLetterRequestPdfDoc(
             textColor: [0, 0, 0],
             lineColor: [0, 0, 0],
             lineWidth: 0.25,
-            cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+            cellPadding: LETTER_TABLE_BODY_PADDING,
             valign: 'middle',
           },
           headStyles: {
@@ -1088,6 +1094,7 @@ function buildLetterRequestPdfDoc(
             halign: 'center',
             lineColor: [0, 0, 0],
             lineWidth: 0.25,
+            cellPadding: LETTER_TABLE_HEAD_PADDING,
           },
           columnStyles: {
             0: { halign: 'center', cellWidth: 14 },
@@ -1333,7 +1340,8 @@ function buildLetterRequestPdfDoc(
             row.pangkatGol || '-',
           ]),
           fontSize: 10.5,
-          cellPadding: { top: 2, right: 2.5, bottom: 2, left: 2.5 },
+          cellPadding: LETTER_TABLE_BODY_PADDING_SM,
+          headCellPadding: LETTER_TABLE_HEAD_PADDING_SM,
           columnStyles: {
             0: { cellWidth: 12, halign: 'center' },
             1: { cellWidth: 66 },
@@ -1361,7 +1369,7 @@ function buildLetterRequestPdfDoc(
             textColor: [0, 0, 0],
             lineColor: [0, 0, 0],
             lineWidth: 0.25,
-            cellPadding: { top: 2, right: 2.5, bottom: 2, left: 2.5 },
+            cellPadding: LETTER_TABLE_BODY_PADDING_SM,
             valign: 'middle',
           },
           headStyles: {
@@ -1369,6 +1377,7 @@ function buildLetterRequestPdfDoc(
             textColor: [0, 0, 0],
             fontStyle: 'bold',
             halign: 'center',
+            cellPadding: LETTER_TABLE_HEAD_PADDING_SM,
           },
           columnStyles: {
             0: { cellWidth: 11, halign: 'center' },
@@ -1469,7 +1478,8 @@ function buildLetterRequestPdfDoc(
             row.pangkatGol || '-',
           ]),
           headFontStyle: 'normal',
-          cellPadding: { top: 2, right: 3, bottom: 2, left: 3 },
+          cellPadding: LETTER_TABLE_BODY_PADDING,
+          headCellPadding: LETTER_TABLE_HEAD_PADDING,
           columnStyles: {
             0: { cellWidth: noWidth, halign: 'center' },
             1: { cellWidth: namaWidth, halign: 'left' },
@@ -1495,7 +1505,7 @@ function buildLetterRequestPdfDoc(
             textColor: [0, 0, 0],
             lineColor: [0, 0, 0],
             lineWidth: 0.25,
-            cellPadding: { top: 2, right: 3, bottom: 2, left: 3 },
+            cellPadding: LETTER_TABLE_BODY_PADDING,
             valign: 'middle',
           },
           headStyles: {
@@ -1503,6 +1513,7 @@ function buildLetterRequestPdfDoc(
             textColor: [0, 0, 0],
             fontStyle: 'normal',
             halign: 'center',
+            cellPadding: LETTER_TABLE_HEAD_PADDING,
           },
           columnStyles: {
             0: { cellWidth: noWidth, halign: 'center' },
@@ -1692,19 +1703,18 @@ export function exportLetterRequestWord(
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === KESALAHAN_IJAZAH_JENIS_LABEL) {
     const d = buildKesalahanIjazahContentData(req, ttdConfig, roleKey);
-    const minRowHeight = d.rows.length === 1 ? 'height:78pt;' : 'height:32pt;';
     const rowsHtml = d.rows
       .map(
         (row) => `
       <tr>
-        <td style="border:1pt solid #000; padding:8pt 6pt; text-align:center; vertical-align:middle; ${minRowHeight}">${escapeHtml(row.yangSalah || '-').replace(/\n/g, '<br/>')}</td>
-        <td style="border:1pt solid #000; padding:8pt 6pt; text-align:center; vertical-align:middle; ${minRowHeight}">${escapeHtml(row.yangBenar || '-').replace(/\n/g, '<br/>')}</td>
-        <td style="border:1pt solid #000; padding:8pt 6pt; text-align:center; vertical-align:middle; ${minRowHeight}">${escapeHtml(row.keterangan || '-').replace(/\n/g, '<br/>')}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center; vertical-align:middle;">${escapeHtml(row.yangSalah || '-').replace(/\n/g, '<br/>')}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center; vertical-align:middle;">${escapeHtml(row.yangBenar || '-').replace(/\n/g, '<br/>')}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center; vertical-align:middle;">${escapeHtml(row.keterangan || '-').replace(/\n/g, '<br/>')}</td>
       </tr>`
       )
       .join('');
     const kalimatHtml = `Benar terjadi kesalahan penulisan <strong>${escapeHtml(d.jenisKesalahan)}</strong> pada Ijazah dengan perbaikan sebagai berikut :`;
-    bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:12pt 0 6pt 0;">${escapeHtml(d.subheadingSiswa)}</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:12pt 0 8pt 0;">${kalimatHtml}</p><table style="width:100%; border-collapse:collapse; margin:0 0 12pt 0; font-size:11.5pt;"><thead><tr><th style="width:33%; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:normal;">YANG SALAH</th><th style="width:40%; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:normal;">YANG BENAR</th><th style="width:27%; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:normal;">KETERANGAN</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="margin:6pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
+    bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:12pt 0 6pt 0;">${escapeHtml(d.subheadingSiswa)}</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:12pt 0 8pt 0;">${kalimatHtml}</p><table style="width:100%; border-collapse:collapse; margin:0 0 10pt 0; font-size:11.5pt; line-height:1.5;"><thead><tr><th style="width:33%; border:1pt solid #000; padding:0.5pt 5pt; text-align:center; font-weight:normal;">YANG SALAH</th><th style="width:40%; border:1pt solid #000; padding:0.5pt 5pt; text-align:center; font-weight:normal;">YANG BENAR</th><th style="width:27%; border:1pt solid #000; padding:0.5pt 5pt; text-align:center; font-weight:normal;">KETERANGAN</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="margin:6pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Kelas XII') {
     const d = buildKelasXIIContentData(req, ttdConfig, roleKey);
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 155)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
@@ -1716,10 +1726,10 @@ export function exportLetterRequestWord(
     const rowsHtml = d.students
       .map(
         (st, idx) =>
-          `<tr><td style="border:1px solid #000; padding:3.5pt 6pt; text-align:center;">${idx + 1}</td><td style="border:1px solid #000; padding:3.5pt 8pt;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:3.5pt 8pt; text-align:center;">${escapeHtml(st.nim)}</td></tr>`
+          `<tr><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center;">${idx + 1}</td><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center;">${escapeHtml(st.nim)}</td></tr>`
       )
       .join('');
-    bodyHtml = `<p>${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows)}<p>Menerangkan bahwa :</p><table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:40pt; border:1px solid #000; padding:4pt;">NO</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:130pt; border:1px solid #000; padding:4pt;">NIM</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
+    bodyHtml = `<p>${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows)}<p>Menerangkan bahwa :</p><table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt; line-height:1.5;"><thead><tr><th style="width:40pt; border:1px solid #000; padding:0.5pt 5pt;">NO</th><th style="border:1px solid #000; padding:0.5pt 5pt;">NAMA</th><th style="width:130pt; border:1px solid #000; padding:0.5pt 5pt;">NIM</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;
   } else if (
     jenis === 'Surat Rekomendasi' ||
     jenis === 'Surat Rekomendasi Lomba Murid' ||
@@ -1729,10 +1739,10 @@ export function exportLetterRequestWord(
     const rowsHtml = d.students
       .map(
         (st, idx) =>
-          `<tr><td style="border:1px solid #000; padding:3.5pt 6pt; text-align:center;">${idx + 1}</td><td style="border:1px solid #000; padding:3.5pt 8pt;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:3.5pt 8pt; text-align:center;">${escapeHtml(st.kelas)}</td></tr>`
+          `<tr><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center;">${idx + 1}</td><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center;">${escapeHtml(st.kelas)}</td></tr>`
       )
       .join('');
-    const tableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">No</th><th style="border:1px solid #000; padding:4pt;">Nama</th><th style="width:85pt; border:1px solid #000; padding:4pt;">Kelas</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    const tableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt; line-height:1.5;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:0.5pt 5pt;">No</th><th style="border:1px solid #000; padding:0.5pt 5pt;">Nama</th><th style="width:85pt; border:1px solid #000; padding:0.5pt 5pt;">Kelas</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
     if (d.students.length > LAMPIRAN_NAME_THRESHOLD) {
       bodyHtml = `<p>${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="text-align:justify;">${escapeHtml(LAMPIRAN_INTRO_TEXT.rekomendasi)}</p><p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
       lampiranHtml = buildLampiranWordBlock(`Lampiran ${getLampiranTitleForJenis(jenis)}`, tableHtml);
@@ -1748,14 +1758,14 @@ export function exportLetterRequestWord(
     const rowsHtml = d.students
       .map(
         (st, idx) =>
-          `<tr><td style="border:1px solid #000; padding:3.5pt 6pt; text-align:center;">${idx + 1}.</td><td style="border:1px solid #000; padding:3.5pt 8pt;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:3.5pt 8pt; text-align:center;">${escapeHtml(st.kelas)}</td></tr>`
+          `<tr><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center;">${idx + 1}.</td><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5;">${escapeHtml(st.nama)}</td><td style="border:1px solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center;">${escapeHtml(st.kelas)}</td></tr>`
       )
       .join('');
     const pendampingHtml =
       d.pendampingList.length > 0
         ? d.pendampingList.map((pName) => escapeHtml(pName)).join('<br/>')
         : '-';
-    const tableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:4pt;">NO.</th><th style="border:1px solid #000; padding:4pt;">NAMA</th><th style="width:85pt; border:1px solid #000; padding:4pt;">KELAS</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
+    const tableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt; line-height:1.5;"><thead><tr><th style="width:38pt; border:1px solid #000; padding:0.5pt 5pt;">NO.</th><th style="border:1px solid #000; padding:0.5pt 5pt;">NAMA</th><th style="width:85pt; border:1px solid #000; padding:0.5pt 5pt;">KELAS</th></tr></thead><tbody>${rowsHtml}</tbody></table>`;
     if (d.students.length > LAMPIRAN_NAME_THRESHOLD) {
       const headerTableHtml = `<table style="width:100%; border-collapse:collapse; margin:4pt 0 10pt 0; font-size:11.5pt;"><tr><td style="width:82pt; padding:1.5pt 0; vertical-align:top;">Pendamping</td><td style="width:10pt; padding:1.5pt 0; vertical-align:top;">:</td><td style="padding:1.5pt 0; vertical-align:top;">${pendampingHtml}</td></tr><tr><td style="width:82pt; padding:6pt 0 1.5pt 0; vertical-align:top;">Murid</td><td style="width:10pt; padding:6pt 0 1.5pt 0; vertical-align:top;">:</td><td style="padding:6pt 0 1.5pt 0; vertical-align:top;">TERLAMPIR</td></tr></table>`;
       bodyHtml = `<p style="text-align:justify;">${escapeHtml(d.pembuka)}</p>${headerTableHtml}<p style="text-align:justify;">${escapeHtml(d.kalimatKegiatan)}</p>${buildFieldsTableWord(d.eventRows, 24, 110)}<p>${escapeHtml(d.penutup)}</p>`;
@@ -1829,20 +1839,20 @@ export function exportLetterRequestWord(
       .map(
         (row, idx) => `
       <tr>
-        <td style="border:1pt solid #000; padding:3pt 5pt; text-align:center;">${idx + 1}</td>
-        <td style="border:1pt solid #000; padding:3pt 5pt;">${escapeHtml(row.nama || '-')}</td>
-        <td style="border:1pt solid #000; padding:3pt 5pt;">${escapeHtml(row.nip || '-')}</td>
-        <td style="border:1pt solid #000; padding:3pt 5pt;">${escapeHtml(row.pangkatGol || '-')}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 4pt; line-height:1.5; text-align:center;">${idx + 1}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 4pt; line-height:1.5;">${escapeHtml(row.nama || '-')}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 4pt; line-height:1.5;">${escapeHtml(row.nip || '-')}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 4pt; line-height:1.5;">${escapeHtml(row.pangkatGol || '-')}</td>
       </tr>`
       )
       .join('');
-    const tableHtml = `<table style="width:100%; border-collapse:collapse; font-size:10.5pt; margin-top:4pt;">
+    const tableHtml = `<table style="width:100%; border-collapse:collapse; font-size:10.5pt; line-height:1.5; margin-top:4pt;">
       <thead>
         <tr>
-          <th style="border:1pt solid #000; padding:3pt 5pt; width:28pt; text-align:center;">NO</th>
-          <th style="border:1pt solid #000; padding:3pt 5pt; text-align:center;">NAMA</th>
-          <th style="border:1pt solid #000; padding:3pt 5pt; width:125pt; text-align:center;">NIP</th>
-          <th style="border:1pt solid #000; padding:3pt 5pt; width:96pt; text-align:center;">PANGKAT/GOL</th>
+          <th style="border:1pt solid #000; padding:0.5pt 4pt; width:28pt; text-align:center;">NO</th>
+          <th style="border:1pt solid #000; padding:0.5pt 4pt; text-align:center;">NAMA</th>
+          <th style="border:1pt solid #000; padding:0.5pt 4pt; width:125pt; text-align:center;">NIP</th>
+          <th style="border:1pt solid #000; padding:0.5pt 4pt; width:96pt; text-align:center;">PANGKAT/GOL</th>
         </tr>
       </thead>
       <tbody>${pegawaiRowsHtml}</tbody>
@@ -1902,18 +1912,18 @@ export function exportLetterRequestWord(
       .map(
         (row, idx) => `
       <tr>
-        <td style="border:1pt solid #000; padding:3pt 5pt; text-align:center;">${idx + 1}</td>
-        <td style="border:1pt solid #000; padding:3pt 6pt;">${escapeHtml(row.nama || '-')}</td>
-        <td style="border:1pt solid #000; padding:3pt 6pt; text-align:center;">${escapeHtml(row.pangkatGol || '-')}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center;">${idx + 1}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 5pt; line-height:1.5;">${escapeHtml(row.nama || '-')}</td>
+        <td style="border:1pt solid #000; padding:0.5pt 5pt; line-height:1.5; text-align:center;">${escapeHtml(row.pangkatGol || '-')}</td>
       </tr>`
       )
       .join('');
-    const tableHtml = `<table style="width:100%; border-collapse:collapse; font-size:11.5pt; margin:4pt 0 12pt 0;">
+    const tableHtml = `<table style="width:100%; border-collapse:collapse; font-size:11.5pt; line-height:1.5; margin:4pt 0 10pt 0;">
         <thead>
           <tr>
-            <th style="border:1pt solid #000; padding:3pt 5pt; width:36pt; text-align:center; font-weight:normal;">NO.</th>
-            <th style="border:1pt solid #000; padding:3pt 6pt; text-align:center; font-weight:normal;">NAMA</th>
-            <th style="border:1pt solid #000; padding:3pt 6pt; width:175pt; text-align:center; font-weight:normal;">Pangkat Jabatan,Gol</th>
+            <th style="border:1pt solid #000; padding:0.5pt 5pt; width:36pt; text-align:center; font-weight:normal;">NO.</th>
+            <th style="border:1pt solid #000; padding:0.5pt 5pt; text-align:center; font-weight:normal;">NAMA</th>
+            <th style="border:1pt solid #000; padding:0.5pt 5pt; width:175pt; text-align:center; font-weight:normal;">Pangkat Jabatan,Gol</th>
           </tr>
         </thead>
         <tbody>${pegawaiRowsHtml}</tbody>
