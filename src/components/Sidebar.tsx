@@ -91,9 +91,10 @@ export function Sidebar({
     shortLabel: string;
     Icon: typeof Home;
     badge?: number;
+    emphasized?: boolean;
   }> = ([
-    { id: 'admin', label: 'Kotak Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming },
-    { id: 'req-admin', label: 'Kelola Permintaan', shortLabel: 'Kelola', Icon: ClipboardList, badge: badgeRequests },
+    { id: 'admin', label: 'Surat Masuk', shortLabel: 'Masuk', Icon: Inbox, badge: badgeIncoming, emphasized: true },
+    { id: 'req-admin', label: 'Surat Keluar', shortLabel: 'Keluar', Icon: ClipboardList, badge: badgeRequests, emphasized: true },
     { id: 'balasan-admin', label: 'Balasan Kegiatan', shortLabel: 'Balasan', Icon: MailCheck },
     { id: 'izin-keluar-admin', label: 'Izin Keluar', shortLabel: 'Izin', Icon: DoorOpen, badge: badgeIzinKeluar },
     { id: 'cuti-admin', label: 'Pengajuan Cuti', shortLabel: 'Cuti', Icon: CalendarOff, badge: badgeCuti },
@@ -105,6 +106,7 @@ export function Sidebar({
     shortLabel: string;
     Icon: typeof Home;
     badge?: number;
+    emphasized?: boolean;
   }>;
 
   const adminConfigItems: Array<{ id: AppTab; label: string; shortLabel: string; Icon: typeof Home }> = ([
@@ -118,10 +120,10 @@ export function Sidebar({
       ? activeTab === 'pengaturan' || activeTab === 'akun' || activeTab === 'template' || activeTab === 'ttd'
       : activeTab === tab;
 
-  const navBtnClass = (tab: AppTab) =>
+  const navBtnClass = (tab: AppTab, emphasized = false) =>
     isNavItemActive(tab)
-      ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-white font-semibold'
-      : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 font-medium';
+      ? `bg-gradient-to-r from-emerald-600 to-teal-600 text-white ${emphasized ? 'font-bold' : 'font-semibold'}`
+      : `${emphasized ? 'text-slate-800 font-bold' : 'text-slate-600 font-medium'} hover:bg-slate-100 hover:text-slate-900`;
 
   const iconClass = (tab: AppTab) =>
     isNavItemActive(tab) ? 'text-lime-200' : 'text-slate-400';
@@ -196,15 +198,19 @@ export function Sidebar({
                   <div className="px-3 pb-1.5 text-[11px] font-semibold text-slate-400">
                     Menu Pengelola
                   </div>
-                  {adminMenuItems.map(({ id, label, Icon, badge }) => (
+                  {adminMenuItems.map(({ id, label, Icon, badge, emphasized }) => (
                     <button
                       key={id}
                       type="button"
                       onClick={() => onSelectTab(id)}
-                      className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-sm transition-colors whitespace-nowrap ${navBtnClass(id)}`}
+                      className={`w-full flex items-center justify-between px-3.5 ${
+                        emphasized ? 'py-3 text-[15px] tracking-tight' : 'py-2.5 text-sm'
+                      } rounded-xl transition-colors whitespace-nowrap ${navBtnClass(id, emphasized)}`}
                     >
                       <span className="flex items-center gap-3">
-                        <Icon className={`w-4 h-4 shrink-0 ${iconClass(id)}`} />
+                        <Icon
+                          className={`${emphasized ? 'w-[18px] h-[18px]' : 'w-4 h-4'} shrink-0 ${iconClass(id)}`}
+                        />
                         <span>{label}</span>
                       </span>
                       {badge && badge > 0 ? (
@@ -502,7 +508,7 @@ export function MobileBottomNav({
           {canAccessAdminTab(session, 'req-admin') && (
             <button type="button" onClick={() => onSelectTab('req-admin')} className={`relative flex-1 flex flex-col items-center justify-center py-1.5 ${btnCls('req-admin')}`}>
               <ClipboardList className="w-4 h-4 mb-0.5" />
-              <span className="text-[10px] whitespace-nowrap">Kelola</span>
+              <span className="text-[10px] whitespace-nowrap">Keluar</span>
               {badgeRequests > 0 && (
                 <span className="absolute top-0.5 right-2 text-[9px] font-mono font-bold bg-rose-600 text-white rounded-full px-1 leading-tight">
                   {badgeRequests}

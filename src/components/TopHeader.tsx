@@ -123,8 +123,8 @@ export function TopHeader({
 
   const adminManageTabs: SubTabItem[] = (
     [
-      { id: 'admin', label: 'Kotak Masuk', Icon: Inbox, badge: badgeIncoming },
-      { id: 'req-admin', label: 'Kelola Permintaan', Icon: ClipboardList, badge: badgeRequests },
+      { id: 'admin', label: 'Surat Masuk', Icon: Inbox, badge: badgeIncoming },
+      { id: 'req-admin', label: 'Surat Keluar', Icon: ClipboardList, badge: badgeRequests },
       { id: 'balasan-admin', label: 'Balasan Kegiatan', Icon: MailCheck },
       { id: 'izin-keluar-admin', label: 'Izin Keluar', Icon: DoorOpen, badge: badgeIzinKeluar },
       { id: 'cuti-admin', label: 'Pengajuan Cuti', Icon: CalendarOff, badge: badgeCuti },
@@ -477,15 +477,20 @@ export function TopHeader({
               >
                 {subTabs.map(({ id, label, badge }) => {
                   const active = activeTab === id;
+                  const emphasized = id === 'admin' || id === 'req-admin';
                   return (
                     <button
                       key={id}
                       type="button"
                       onClick={() => onSelectTab(id)}
-                      className={`relative pb-3 text-[13px] whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer border-b-2 focus:outline-none ${
+                      className={`relative pb-3 ${
+                        emphasized ? 'text-[14.5px] font-bold tracking-tight' : 'text-[13px]'
+                      } whitespace-nowrap transition-colors flex items-center gap-2 cursor-pointer border-b-2 focus:outline-none ${
                         active
-                          ? 'text-white font-semibold border-lime-300'
-                          : 'text-emerald-100/75 hover:text-white font-medium border-transparent'
+                          ? `text-white ${emphasized ? '' : 'font-semibold '}border-lime-300`
+                          : emphasized
+                            ? 'text-white/95 hover:text-white border-transparent'
+                            : 'text-emerald-100/75 hover:text-white font-medium border-transparent'
                       }`}
                     >
                       <span>{label}</span>
