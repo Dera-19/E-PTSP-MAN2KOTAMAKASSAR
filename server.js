@@ -22,6 +22,7 @@ const ADMIN_PERMISSION_IDS = [
   'kelola_surat',
   'verifikasi_status',
   'hapus_data',
+  'tidak_bisa_edit',
 ];
 const VALID_ROLES = ['admin', 'admin_terbatas', 'pejabat', 'penerima'];
 const VALID_REQUEST_STATUSES = [
@@ -54,7 +55,7 @@ const DEFAULT_AKREDITASI_DOCS = [
     title: 'Sertifikat Akreditasi MAN 2 Kota Makassar',
     subtitle: 'Terakreditasi A (Unggul) · Nilai 95 · SK 1359/BAN-SM/SK/2022 · Berlaku s.d. 24 November 2027',
     fileName: 'Sertifikat_Akreditasi_MAN_2_Kota_Makassar.pdf',
-    defaultUrl: '/assets/aistudio/Akreditasi_Sekolah_MAN_2_Kota_Makssar.pdf1_75bcb5b0.pdf',
+    defaultUrl: '/assets/aistudio/Agreditasi_sekolah_MAN_2_Kota_Makassar.2_pdf_171175e5.pdf',
   },
   {
     id: 'man2_model',
@@ -773,6 +774,22 @@ function requireAdmin(req, res, next) {
 function requireSuperAdmin(req, res, next) {
   if (req.user?.role !== 'admin') {
     return res.status(403).json({ error: 'Akses khusus Super Admin.' });
+  }
+  return next();
+}
+
+function isReadOnlyUser(user) {
+  return (
+    user?.role === 'admin_terbatas' &&
+    normalizePermissions(user.permissions).includes('tidak_bisa_edit')
+  );
+}
+
+function blockReadOnlyAdmin(req, res, next) {
+  if (isReadOnlyUser(req.user)) {
+    return res
+      .status(403)
+      .json({ error: 'Akun Anda memiliki akses Hanya Lihat dan tidak dapat mengedit atau menghapus data.' });
   }
   return next();
 }
@@ -1539,7 +1556,7 @@ app.get('/api/letters', requireDb, requireAuth, requireStaff, async (_req, res) 
   }
 });
 
-app.patch('/api/letters/:id/nomor', requireDb, requireAuth, async (req, res) => {
+app.patch('/api/letters/:id/nomor', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'penomoran_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses penomoran surat.' });
   }
@@ -1561,7 +1578,7 @@ app.patch('/api/letters/:id/nomor', requireDb, requireAuth, async (req, res) => 
   }
 });
 
-app.patch('/api/letters/:id/tindak-lanjut', requireDb, requireAuth, requireStaff, async (req, res) => {
+app.patch('/api/letters/:id/tindak-lanjut', requireDb, requireAuth, requireStaff, blockReadOnlyAdmin, async (req, res) => {
   const id = req.params.id;
   if (!isValidId(id)) return res.status(400).json({ error: 'ID surat tidak valid.' });
   if (req.user.role === 'penerima') {
@@ -1653,7 +1670,7 @@ app.patch('/api/letters/:id/tindak-lanjut', requireDb, requireAuth, requireStaff
   }
 });
 
-app.patch('/api/letters/:id/disposisi', requireDb, requireAuth, requireStaff, async (req, res) => {
+app.patch('/api/letters/:id/disposisi', requireDb, requireAuth, requireStaff, blockReadOnlyAdmin, async (req, res) => {
   const id = req.params.id;
   if (!isValidId(id)) return res.status(400).json({ error: 'ID surat tidak valid.' });
   const canSave =
@@ -1683,7 +1700,7 @@ app.patch('/api/letters/:id/disposisi', requireDb, requireAuth, requireStaff, as
   }
 });
 
-app.delete('/api/letters/:id', requireDb, requireAuth, async (req, res) => {
+app.delete('/api/letters/:id', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'hapus_data')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses hapus data.' });
   }
@@ -1846,7 +1863,7 @@ app.get('/api/requests', requireDb, requireAuth, async (req, res) => {
   }
 });
 
-app.patch('/api/requests/:id/nomor', requireDb, requireAuth, async (req, res) => {
+app.patch('/api/requests/:id/nomor', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'penomoran_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses penomoran surat.' });
   }
@@ -1869,7 +1886,7 @@ app.patch('/api/requests/:id/nomor', requireDb, requireAuth, async (req, res) =>
   }
 });
 
-app.patch('/api/requests/:id/status', requireDb, requireAuth, async (req, res) => {
+app.patch('/api/requests/:id/status', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'verifikasi_status') && !hasAdminPerm(req.user, 'buat_cetak_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses mengubah status.' });
   }
@@ -1910,7 +1927,7 @@ app.patch('/api/requests/:id/status', requireDb, requireAuth, async (req, res) =
   }
 });
 
-app.patch('/api/requests/:id/hasil', requireDb, requireAuth, async (req, res) => {
+app.patch('/api/requests/:id/hasil', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'verifikasi_status') && !hasAdminPerm(req.user, 'buat_cetak_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki izin mengunggah hasil surat.' });
   }
@@ -1935,7 +1952,7 @@ app.patch('/api/requests/:id/hasil', requireDb, requireAuth, async (req, res) =>
   }
 });
 
-app.delete('/api/requests/:id', requireDb, requireAuth, async (req, res) => {
+app.delete('/api/requests/:id', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'hapus_data')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses hapus data.' });
   }
@@ -1966,7 +1983,7 @@ app.get('/api/tracking/:waLast4', requireDb, async (req, res) => {
   }
 });
 
-app.post('/api/tracking/sync', requireDb, requireAuth, requireStaff, async (req, res) => {
+app.post('/api/tracking/sync', requireDb, requireAuth, requireStaff, blockReadOnlyAdmin, async (req, res) => {
   const b = req.body || {};
   const waLast4 = getWaLast4(b.waPhone);
   const kodeReg = String(b.kodeReg || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
@@ -2085,7 +2102,7 @@ app.post('/api/tracking/sync', requireDb, requireAuth, requireStaff, async (req,
   }
 });
 
-app.delete('/api/tracking/:waLast4/:kodeReg', requireDb, requireAuth, async (req, res) => {
+app.delete('/api/tracking/:waLast4/:kodeReg', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'hapus_data')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses hapus data.' });
   }
@@ -2112,7 +2129,7 @@ app.get('/api/templates', requireDb, async (_req, res) => {
   }
 });
 
-app.put('/api/templates/:id', requireDb, requireAuth, async (req, res) => {
+app.put('/api/templates/:id', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'buat_cetak_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki izin mengelola format surat.' });
   }
@@ -2169,7 +2186,7 @@ app.put('/api/templates/:id', requireDb, requireAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/templates/:id', requireDb, requireAuth, async (req, res) => {
+app.delete('/api/templates/:id', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (!hasAdminPerm(req.user, 'hapus_data')) {
     return res.status(403).json({ error: 'Anda tidak memiliki hak akses hapus data.' });
   }
@@ -2262,7 +2279,7 @@ app.get('/api/shares', requireDb, requireAuth, requireStaff, async (_req, res) =
   }
 });
 
-app.post('/api/shares/publish', requireDb, requireAuth, requireStaff, async (req, res) => {
+app.post('/api/shares/publish', requireDb, requireAuth, requireStaff, blockReadOnlyAdmin, async (req, res) => {
   const canShare =
     hasAdminPerm(req.user, 'disposisi_surat') ||
     (req.user.role === 'pejabat' && isDispositionLeaderName(req.user.staffName));
@@ -2393,7 +2410,7 @@ app.get('/api/pmbm/config', requireDb, async (_req, res) => {
   }
 });
 
-app.put('/api/pmbm/config', requireDb, requireAuth, async (req, res) => {
+app.put('/api/pmbm/config', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (req.user.role !== 'admin' && !hasAdminPerm(req.user, 'kelola_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki izin mengelola PMBM.' });
   }
@@ -2432,7 +2449,7 @@ app.get('/api/pmbm/posters', requireDb, async (_req, res) => {
   }
 });
 
-app.post('/api/pmbm/posters', requireDb, requireAuth, async (req, res) => {
+app.post('/api/pmbm/posters', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (req.user.role !== 'admin' && !hasAdminPerm(req.user, 'kelola_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki izin mengelola poster PMBM.' });
   }
@@ -2463,7 +2480,7 @@ app.post('/api/pmbm/posters', requireDb, requireAuth, async (req, res) => {
   }
 });
 
-app.patch('/api/pmbm/posters/:id', requireDb, requireAuth, async (req, res) => {
+app.patch('/api/pmbm/posters/:id', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (req.user.role !== 'admin' && !hasAdminPerm(req.user, 'kelola_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki izin mengelola poster PMBM.' });
   }
@@ -2488,7 +2505,7 @@ app.patch('/api/pmbm/posters/:id', requireDb, requireAuth, async (req, res) => {
   }
 });
 
-app.post('/api/pmbm/posters/swap', requireDb, requireAuth, async (req, res) => {
+app.post('/api/pmbm/posters/swap', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (req.user.role !== 'admin' && !hasAdminPerm(req.user, 'kelola_surat')) {
     return res.status(403).json({ error: 'Anda tidak memiliki izin mengelola poster PMBM.' });
   }
@@ -2519,7 +2536,7 @@ app.post('/api/pmbm/posters/swap', requireDb, requireAuth, async (req, res) => {
   }
 });
 
-app.delete('/api/pmbm/posters/:id', requireDb, requireAuth, async (req, res) => {
+app.delete('/api/pmbm/posters/:id', requireDb, requireAuth, blockReadOnlyAdmin, async (req, res) => {
   if (req.user.role !== 'admin' && !hasAdminPerm(req.user, 'kelola_surat') && !hasAdminPerm(req.user, 'hapus_data')) {
     return res.status(403).json({ error: 'Anda tidak memiliki izin menghapus poster PMBM.' });
   }
@@ -2661,7 +2678,7 @@ app.get('/api/akreditasi/:id/download', requireDb, async (req, res) => {
   }
 });
 
-app.put('/api/akreditasi/:id', requireDb, requireAuth, requireAdmin, async (req, res) => {
+app.put('/api/akreditasi/:id', requireDb, requireAuth, requireAdmin, blockReadOnlyAdmin, async (req, res) => {
   try {
     const def = getDefaultAkreditasiDoc(req.params.id);
     if (!def) return res.status(404).json({ error: 'Slot sertifikat akreditasi tidak valid.' });
@@ -2722,7 +2739,7 @@ app.put('/api/akreditasi/:id', requireDb, requireAuth, requireAdmin, async (req,
   }
 });
 
-app.delete('/api/akreditasi/:id', requireDb, requireAuth, requireAdmin, async (req, res) => {
+app.delete('/api/akreditasi/:id', requireDb, requireAuth, requireAdmin, blockReadOnlyAdmin, async (req, res) => {
   try {
     const def = getDefaultAkreditasiDoc(req.params.id);
     if (!def) return res.status(404).json({ error: 'Slot sertifikat akreditasi tidak valid.' });

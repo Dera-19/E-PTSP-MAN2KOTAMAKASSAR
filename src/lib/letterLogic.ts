@@ -3245,14 +3245,30 @@ export function isAnyAdminSession(
   return isSuperAdminSession(session) || isLimitedAdminSession(session);
 }
 
+export function isReadOnlyAdminSession(
+  session?: Pick<AuthSession, 'email' | 'role' | 'permissions'> | null
+): boolean {
+  if (!session || isSuperAdminSession(session) || session.role !== 'admin_terbatas') {
+    return false;
+  }
+  return normalizeAdminPermissions(session.permissions).includes('tidak_bisa_edit');
+}
+
 export function hasAdminPermission(
   session: Pick<AuthSession, 'email' | 'role' | 'permissions'> | null | undefined,
   permission: AdminPermission
 ): boolean {
   if (!session) return false;
+  if (permission === 'tidak_bisa_edit') {
+    return isReadOnlyAdminSession(session);
+  }
   if (isSuperAdminSession(session)) return true;
   if (session.role !== 'admin_terbatas') return false;
-  return normalizeAdminPermissions(session.permissions).includes(permission);
+  const perms = normalizeAdminPermissions(session.permissions);
+  if (perms.includes('tidak_bisa_edit') && permission !== 'kelola_surat') {
+    return false;
+  }
+  return perms.includes(permission);
 }
 
 export function canAccessAdminTab(

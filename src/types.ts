@@ -43,7 +43,8 @@ export type AdminPermission =
   | 'penomoran_surat'
   | 'kelola_surat'
   | 'verifikasi_status'
-  | 'hapus_data';
+  | 'hapus_data'
+  | 'tidak_bisa_edit';
 
 export interface AdminPermissionMeta {
   id: AdminPermission;
@@ -81,6 +82,11 @@ export const ADMIN_PERMISSIONS: readonly AdminPermissionMeta[] = [
     id: 'hapus_data',
     label: 'Hapus Data',
     description: 'Menghapus data surat masuk, permintaan surat keluar, cuti, dumas, atau format surat.',
+  },
+  {
+    id: 'tidak_bisa_edit',
+    label: 'Tidak Bisa Mengedit (Hanya Lihat)',
+    description: 'Membatasi akun agar hanya bisa melihat dan mengunduh data tanpa dapat mengedit, menomori, mengubah status, mendisposisi, mengganti dokumen, atau menghapus data.',
   },
 ] as const;
 
@@ -896,8 +902,8 @@ export const DEFAULT_AKREDITASI_DOCS: AkreditasiDocItem[] = [
     subtitle:
       'Terakreditasi A (Unggul) · Nilai 95 · SK 1359/BAN-SM/SK/2022 · Berlaku s.d. 24 November 2027',
     fileName: 'Sertifikat_Akreditasi_MAN_2_Kota_Makassar.pdf',
-    defaultUrl: '/assets/aistudio/Akreditasi_Sekolah_MAN_2_Kota_Makssar.pdf1_75bcb5b0.pdf',
-    downloadUrl: '/assets/aistudio/Akreditasi_Sekolah_MAN_2_Kota_Makssar.pdf1_75bcb5b0.pdf',
+    defaultUrl: '/assets/aistudio/Agreditasi_sekolah_MAN_2_Kota_Makassar.2_pdf_171175e5.pdf',
+    downloadUrl: '/assets/aistudio/Agreditasi_sekolah_MAN_2_Kota_Makassar.2_pdf_171175e5.pdf',
     isCustom: false,
     uploadedBy: 'Bawaan Sistem',
     updatedAt: 0,

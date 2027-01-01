@@ -93,6 +93,7 @@ import {
   getStatusRekapanSuratMasuk,
   getTanggalJamSekarangIndo,
   hasAdminPermission,
+  isReadOnlyAdminSession,
   hasAtasanAcc,
   isAnyAdminSession,
   isCutiJenis,
@@ -296,6 +297,7 @@ function EptspApp() {
   const canKelolaSurat = hasAdminPermission(session, 'kelola_surat');
   const canVerifikasiStatus = hasAdminPermission(session, 'verifikasi_status');
   const canHapusData = hasAdminPermission(session, 'hapus_data');
+  const isReadOnlyAdmin = isReadOnlyAdminSession(session);
   const canReadLetters = isPejabat || isPenerima || canAccessAdminTab(session, 'admin');
   const canReadRequests =
     isAdmin &&
@@ -1866,8 +1868,8 @@ function EptspApp() {
   const handleSavePmbmConfig = async (
     cfg: Pick<PmbmConfig, 'title' | 'description' | 'buttonLabel' | 'registrationUrl' | 'isOpen'>
   ) => {
-    if (!canAccessAdminTab(session, 'pmbm-admin')) {
-      addToast('Anda tidak memiliki izin mengelola informasi PMBM.', 'error');
+    if (!canAccessAdminTab(session, 'pmbm-admin') || isReadOnlyAdmin) {
+      addToast('Akun Anda memiliki akses Hanya Lihat dan tidak dapat mengubah informasi PMBM.', 'error');
       return;
     }
     try {
@@ -1888,16 +1890,16 @@ function EptspApp() {
     orderIndex: number;
     uploadedBy: string;
   }) => {
-    if (!canAccessAdminTab(session, 'pmbm-admin')) {
-      addToast('Anda tidak memiliki izin mengunggah poster PMBM.', 'error');
+    if (!canAccessAdminTab(session, 'pmbm-admin') || isReadOnlyAdmin) {
+      addToast('Akun Anda memiliki akses Hanya Lihat dan tidak dapat mengunggah poster PMBM.', 'error');
       return;
     }
     await createPmbmPoster(poster);
   };
 
   const handleUpdatePmbmPosterTitle = async (id: string, title: string) => {
-    if (!canAccessAdminTab(session, 'pmbm-admin')) {
-      addToast('Anda tidak memiliki izin mengubah poster PMBM.', 'error');
+    if (!canAccessAdminTab(session, 'pmbm-admin') || isReadOnlyAdmin) {
+      addToast('Akun Anda memiliki akses Hanya Lihat dan tidak dapat mengubah poster PMBM.', 'error');
       return;
     }
     try {
@@ -1909,7 +1911,7 @@ function EptspApp() {
   };
 
   const handleSwapPmbmPosterOrder = async (a: PmbmPoster, b: PmbmPoster) => {
-    if (!canAccessAdminTab(session, 'pmbm-admin')) return;
+    if (!canAccessAdminTab(session, 'pmbm-admin') || isReadOnlyAdmin) return;
     try {
       await swapPmbmPosterOrder(a, b);
     } catch {
@@ -1918,8 +1920,8 @@ function EptspApp() {
   };
 
   const handleDeletePmbmPoster = async (id: string) => {
-    if (!canAccessAdminTab(session, 'pmbm-admin') && !canHapusData) {
-      addToast('Anda tidak memiliki izin menghapus poster PMBM.', 'error');
+    if (isReadOnlyAdmin || (!canAccessAdminTab(session, 'pmbm-admin') && !canHapusData)) {
+      addToast('Akun Anda memiliki akses Hanya Lihat dan tidak dapat menghapus poster PMBM.', 'error');
       return;
     }
     try {
@@ -2267,6 +2269,7 @@ function EptspApp() {
               posters={pmbmPosters}
               loading={pmbmLoading}
               adminName={myProfile?.namaLengkap || session?.staffName || 'Admin PTSP'}
+              readOnly={isReadOnlyAdmin}
               onSaveConfig={handleSavePmbmConfig}
               onUploadPoster={handleUploadPmbmPoster}
               onUpdatePosterTitle={handleUpdatePmbmPosterTitle}
@@ -2306,7 +2309,7 @@ function EptspApp() {
           {activeTab === 'akreditasi-admin' &&
             isAdmin &&
             canAccessAdminTab(session, 'akreditasi-admin') && (
-              <AdminAkreditasiView onToast={addToast} />
+              <AdminAkreditasiView readOnly={isReadOnlyAdmin} onToast={addToast} />
             )}
 
           {activeTab === 'ttd' && isSuperAdmin && (

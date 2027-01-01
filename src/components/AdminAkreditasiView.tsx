@@ -5,6 +5,7 @@ import {
   ExternalLink,
   FileUp,
   Loader2,
+  Lock,
   RotateCcw,
   Save,
 } from 'lucide-react';
@@ -21,6 +22,7 @@ import {
 } from '../lib/dataService';
 
 interface Props {
+  readOnly?: boolean;
   onToast: (message: string, type: 'success' | 'error' | 'warning' | 'info') => void;
 }
 
@@ -48,7 +50,7 @@ function formatUpdatedDate(ts: number): string {
   }
 }
 
-export function AdminAkreditasiView({ onToast }: Props) {
+export function AdminAkreditasiView({ readOnly = false, onToast }: Props) {
   const [docs, setDocs] = useState<AkreditasiDocItem[]>(DEFAULT_AKREDITASI_DOCS);
   const [loading, setLoading] = useState(true);
   const [drafts, setDrafts] = useState<
@@ -190,6 +192,15 @@ export function AdminAkreditasiView({ onToast }: Props) {
           </p>
         </div>
 
+        {readOnly && (
+          <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-900">
+            <Lock className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+            <p className="leading-relaxed">
+              <strong>Mode Hanya Lihat:</strong> Akun Anda memiliki pembatasan <em>Tidak Bisa Mengedit</em>. Anda hanya dapat melihat dan mengunduh sertifikat akreditasi aktif tanpa dapat mengganti atau mengembalikan dokumen.
+            </p>
+          </div>
+        )}
+
         {loading ? (
           <div className="surface-card rounded-3xl p-10 flex items-center justify-center gap-2.5 text-sm text-slate-500">
             <Loader2 className="w-4 h-4 animate-spin text-emerald-600" />
@@ -258,7 +269,7 @@ export function AdminAkreditasiView({ onToast }: Props) {
                       <ExternalLink className="w-3.5 h-3.5" />
                       <span>Pratinjau PDF</span>
                     </a>
-                    {doc.isCustom && (
+                    {!readOnly && doc.isCustom && (
                       <button
                         type="button"
                         onClick={() => handleReset(doc)}
@@ -275,6 +286,7 @@ export function AdminAkreditasiView({ onToast }: Props) {
                     )}
                   </div>
 
+                  {!readOnly && (
                   <div className="pt-4 border-t border-slate-100 space-y-3.5">
                     <div>
                       <label
@@ -378,6 +390,7 @@ export function AdminAkreditasiView({ onToast }: Props) {
                       </span>
                     </button>
                   </div>
+                  )}
                 </div>
               );
             })}

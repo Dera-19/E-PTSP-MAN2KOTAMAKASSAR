@@ -70,10 +70,22 @@ function PermissionChecklist({
   onChange: (next: AdminPermission[]) => void;
   idPrefix: string;
 }) {
+  const isReadOnlyChecked = selected.includes('tidak_bisa_edit');
+  const editablePermissionIds = ADMIN_PERMISSION_IDS.filter((id) => id !== 'tidak_bisa_edit');
+
   const toggle = (id: AdminPermission) => {
-    const next = selected.includes(id)
-      ? selected.filter((item) => item !== id)
-      : [...selected, id];
+    if (id === 'tidak_bisa_edit') {
+      if (selected.includes('tidak_bisa_edit')) {
+        onChange(normalizeAdminPermissions(selected.filter((item) => item !== 'tidak_bisa_edit')));
+      } else {
+        onChange(['kelola_surat', 'tidak_bisa_edit']);
+      }
+      return;
+    }
+    const base = selected.filter((item) => item !== 'tidak_bisa_edit');
+    const next = base.includes(id)
+      ? base.filter((item) => item !== id)
+      : [...base, id];
     onChange(normalizeAdminPermissions(next));
   };
 
@@ -92,7 +104,7 @@ function PermissionChecklist({
         <div className="flex items-center gap-2 text-[11px] font-semibold">
           <button
             type="button"
-            onClick={() => onChange([...ADMIN_PERMISSION_IDS])}
+            onClick={() => onChange([...editablePermissionIds])}
             className="text-emerald-700 hover:text-emerald-900 underline underline-offset-2 cursor-pointer"
           >
             Centang Semua
@@ -110,6 +122,7 @@ function PermissionChecklist({
 
       <div className="grid grid-cols-1 gap-2">
         {ADMIN_PERMISSIONS.map((perm) => {
+          const isReadOnlyOption = perm.id === 'tidak_bisa_edit';
           const checked = selected.includes(perm.id);
           const inputId = `${idPrefix}-${perm.id}`;
           return (
@@ -117,9 +130,15 @@ function PermissionChecklist({
               key={perm.id}
               htmlFor={inputId}
               className={`flex items-start gap-2.5 p-2.5 rounded-xl border transition-colors cursor-pointer select-none ${
-                checked
-                  ? 'bg-white border-emerald-300 text-slate-900'
-                  : 'bg-white/60 border-amber-200/80 text-slate-700 hover:bg-white'
+                isReadOnlyOption
+                  ? checked
+                    ? 'bg-rose-50 border-rose-300 text-rose-950'
+                    : 'bg-white/80 border-rose-200/80 text-slate-800 hover:bg-rose-50/40'
+                  : checked
+                    ? 'bg-white border-emerald-300 text-slate-900'
+                    : isReadOnlyChecked && perm.id !== 'kelola_surat'
+                      ? 'bg-slate-50/70 border-slate-200 text-slate-400 hover:bg-white hover:text-slate-700'
+                      : 'bg-white/60 border-amber-200/80 text-slate-700 hover:bg-white'
               }`}
             >
               <input
@@ -130,18 +149,31 @@ function PermissionChecklist({
                 className="sr-only"
               />
               {checked ? (
-                <CheckSquare className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                <CheckSquare
+                  className={`w-4 h-4 shrink-0 mt-0.5 ${
+                    isReadOnlyOption ? 'text-rose-600' : 'text-emerald-600'
+                  }`}
+                />
               ) : (
                 <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
               )}
               <span className="min-w-0 leading-snug">
-                <span className="block text-xs font-bold">{perm.label}</span>
+                <span className="flex items-center gap-1.5 text-xs font-bold">
+                  {isReadOnlyOption && <Lock className="w-3.5 h-3.5 text-rose-600 shrink-0" />}
+                  <span>{perm.label}</span>
+                </span>
                 <span className="block text-[11px] text-slate-500 mt-0.5">{perm.description}</span>
               </span>
             </label>
           );
         })}
       </div>
+
+      {isReadOnlyChecked && (
+        <p className="text-[11px] text-rose-800 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2 font-medium leading-relaxed">
+          Mode Hanya Lihat aktif: akun ini dapat membuka menu surat masuk/keluar, izin keluar, cuti, dumas, PMBM, dan sertifikat akreditasi untuk melihat &amp; mengunduh saja, tetapi seluruh aksi edit, penomoran, disposisi, ubah status, dan hapus data diblokir di layar maupun server.
+        </p>
+      )}
 
       <p className="text-[11px] text-amber-900 font-medium">
         Catatan keamanan: Admin Terbatas tidak dapat mengakses menu Manajemen Admin maupun Pengaturan TTD/Sistem.
@@ -705,7 +737,11 @@ export function AdminStaffView({
                                 activePerms.map((pid) => (
                                   <span
                                     key={pid}
-                                    className="inline-block px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-medium"
+                                    className={`inline-block px-1.5 py-0.5 rounded border text-[10px] font-medium ${
+                                      pid === 'tidak_bisa_edit'
+                                        ? 'bg-rose-50 text-rose-800 border-rose-200 font-bold'
+                                        : 'bg-slate-100 text-slate-700 border-slate-200'
+                                    }`}
                                   >
                                     {permLabelMap[pid]}
                                   </span>
