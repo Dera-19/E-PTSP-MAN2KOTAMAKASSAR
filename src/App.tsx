@@ -1,13 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  onAuthStateChanged,
-  sendEmailVerification,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  updateProfile,
-} from 'firebase/auth';
-import {
   AdminPermission,
   AppTab,
   AuthSession,
@@ -32,7 +24,6 @@ import {
   ToastItem,
   TtdConfig,
 } from './types';
-import { auth, createAuthAccountForStaff, googleProvider } from './lib/firebase';
 import {
   createPmbmPoster,
   createStaffMember,
@@ -43,11 +34,14 @@ import {
   deleteStaffMember,
   deleteStaffProfile,
   deleteTrackingByCodeAndWa,
+  fetchAuthStatus,
   fetchTemplatesOnce,
-  getStaffMemberByEmail,
   getStaffProfileByEmail,
+  loginWithPassword,
+  logoutServer,
   publishLetterShareAndForward,
   recordPortalVisit,
+  setupInitialAdmin,
   saveCustomTemplate,
   saveCutiConfig,
   saveLembarDisposisi,
@@ -181,6 +175,7 @@ function EptspApp() {
   const [session, setSession] = useState<AuthSession | null>(null);
   const [authLoading, setAuthLoading] = useState(true);
   const [signingIn, setSigningIn] = useState(false);
+  const [adminSetupRequired, setAdminSetupRequired] = useState(false);
 
   const [letters, setLetters] = useState<IncomingLetter[]>([]);
   const [letterShares, setLetterShares] = useState<Record<string, LetterShare>>({});
@@ -269,101 +264,25 @@ function EptspApp() {
       });
   }, []);
 
-  // Auth state observer + RBAC resolution
+  // Check initial server auth status (detects first-run Admin password claim)
   useEffect(() => {
-    let onlineRetryHandler: (() => void) | null = null;
-    const clearOnlineRetry = () => {
-      if (onlineRetryHandler) {
-        window.removeEventListener('online', onlineRetryHandler);
-        onlineRetryHandler = null;
-      }
-    };
-
-    const resolveSession = async (user: NonNullable<typeof auth.currentUser>) => {
-      if (!user.email) {
-        setSession(null);
-        setAuthLoading(false);
-        return;
-      }
-
-      const emailLower = user.email.toLowerCase();
-      let role: AuthSession['role'] = 'unauthorized';
-      let staffName = user.displayName || emailLower;
-      let permissions: AdminPermission[] = [];
-
-      if (user.emailVerified && emailLower === BOOTSTRAPPED_ADMIN_EMAIL) {
-        role = 'admin';
-        staffName = user.displayName || 'Admin TU';
-      } else if (user.emailVerified) {
-        try {
-          const staffDoc = await getStaffMemberByEmail(emailLower);
-          if (staffDoc) {
-            role = staffDoc.role;
-            staffName = staffDoc.name;
-            permissions =
-              staffDoc.role === 'admin_terbatas'
-                ? normalizeAdminPermissions(staffDoc.permissions)
-                : [];
-          }
-          clearOnlineRetry();
-        } catch (err) {
-          const msg = String(err instanceof Error ? err.message : err || '').toLowerCase();
-          if (msg.includes('client is offline') || msg.includes('unavailable')) {
-            addToast(
-              'Koneksi ke server sedang terputus. Periksa jaringan internet Anda, sistem akan mencoba kembali otomatis saat online.',
-              'warning'
-            );
-            clearOnlineRetry();
-            onlineRetryHandler = () => {
-              resolveSession(user);
-            };
-            window.addEventListener('online', onlineRetryHandler, { once: true });
-          }
-          role = 'unauthorized';
-          permissions = [];
-        }
-      }
-
-      const nextSession: AuthSession = {
-        uid: user.uid,
-        email: emailLower,
-        emailVerified: user.emailVerified,
-        displayName: user.displayName || staffName,
-        photoURL: user.photoURL,
-        role,
-        staffName,
-        permissions,
-      };
-      setSession(nextSession);
-      setAuthLoading(false);
-
-      if (role === 'admin' || role === 'admin_terbatas') {
-        const defaultTab = getDefaultAdminTab(nextSession);
-        setActiveTab((prev) => (prev === 'login' || prev === 'home' ? defaultTab : prev));
-      } else if (role === 'pejabat') {
-        setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'pejabat' : prev));
-      } else if (role === 'penerima') {
-        setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'penerima' : prev));
-      }
-    };
-
-    const unsub = onAuthStateChanged(auth, (user) => {
-      clearOnlineRetry();
-      if (!user || !user.email) {
-        setSession(null);
-        setAuthLoading(false);
-        return;
-      }
-      resolveSession(user);
-    });
-
+    let active = true;
+    fetchAuthStatus()
+      .then((res) => {
+        if (active) setAdminSetupRequired(Boolean(res.adminSetupRequired));
+      })
+      .catch(() => {
+        if (active) setAdminSetupRequired(false);
+      })
+      .finally(() => {
+        if (active) setAuthLoading(false);
+      });
     return () => {
-      clearOnlineRetry();
-      unsub();
+      active = false;
     };
-  }, [addToast]);
+  }, []);
 
-  // Live Firestore subscriptions gated on verified staff role & granular permissions
+  // Live MySQL REST API subscriptions gated on verified staff role & granular permissions
   const staffRole = session?.role;
   const isSuperAdmin = isSuperAdminSession(session);
   const isLimitedAdmin = isLimitedAdminSession(session);
@@ -796,136 +715,50 @@ function EptspApp() {
     [isAdmin, isPejabat, isPenerima, session, addToast]
   );
 
+  const applyAuthenticatedSession = useCallback((nextSession: AuthSession) => {
+    setSession(nextSession);
+    if (nextSession.role === 'admin' || nextSession.role === 'admin_terbatas') {
+      const defaultTab = getDefaultAdminTab(nextSession);
+      setActiveTab((prev) => (prev === 'login' || prev === 'home' ? defaultTab : prev));
+    } else if (nextSession.role === 'pejabat') {
+      setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'pejabat' : prev));
+    } else if (nextSession.role === 'penerima') {
+      setActiveTab((prev) => (prev === 'login' || prev === 'home' ? 'penerima' : prev));
+    }
+  }, []);
+
   const handleEmailSignIn = async (email: string, password: string) => {
     setSigningIn(true);
     try {
-      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-      if (!cred.user.emailVerified) {
-        addToast('Email belum diverifikasi. Periksa kotak masuk email Anda.', 'warning');
-      } else {
-        addToast('Berhasil masuk ke portal.', 'success');
-      }
+      const nextSession = await loginWithPassword(email, password);
+      applyAuthenticatedSession(nextSession);
+      addToast('Berhasil masuk ke portal.', 'success');
     } catch (err: unknown) {
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/operation-not-allowed') {
-        addToast(
-          'Login Email & Password belum aktif. Aktifkan dulu di Firebase Console (Authentication → Sign-in method).',
-          'error'
-        );
-      } else if (
-        code === 'auth/invalid-credential' ||
-        code === 'auth/user-not-found' ||
-        code === 'auth/wrong-password'
-      ) {
-        addToast('Email atau password salah.', 'error');
-      } else if (code === 'auth/invalid-email') {
-        addToast('Format email tidak valid.', 'warning');
-      } else if (code === 'auth/too-many-requests') {
-        addToast('Terlalu banyak percobaan gagal. Coba lagi beberapa saat.', 'warning');
-      } else {
-        addToast('Gagal masuk. Periksa koneksi dan coba lagi.', 'error');
-      }
+      const msg = err instanceof Error ? err.message : 'Email atau password salah.';
+      addToast(msg, 'error');
     } finally {
       setSigningIn(false);
     }
   };
 
-  const handleGoogleSignIn = async () => {
+  const handleSetupAdmin = async (password: string, name: string) => {
     setSigningIn(true);
     try {
-      await signInWithPopup(auth, googleProvider);
-      addToast('Berhasil masuk dengan akun Google.', 'success');
+      const nextSession = await setupInitialAdmin(password, name);
+      setAdminSetupRequired(false);
+      applyAuthenticatedSession(nextSession);
+      addToast('Password Admin utama berhasil dibuat. Selamat datang di Dashboard Admin!', 'success');
     } catch (err: unknown) {
-      console.error(err);
-      const code = (err as { code?: string })?.code || '';
-      if (code === 'auth/unauthorized-domain') {
-        const host = window.location.hostname;
-        addToast(
-          `Domain ${host} belum diizinkan di Firebase Auth (Authentication → Settings → Authorized domains).`,
-          'error'
-        );
-      } else if (code === 'auth/popup-blocked') {
-        addToast('Pop-up login diblokir browser. Izinkan pop-up untuk situs ini lalu coba lagi.', 'warning');
-      } else if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') {
-        addToast('Login dibatalkan sebelum selesai.', 'info');
-      } else if (code === 'auth/operation-not-allowed') {
-        addToast('Login Google belum aktif di Firebase Console (Authentication → Sign-in method).', 'error');
-      } else if (code === 'auth/network-request-failed') {
-        addToast('Koneksi jaringan bermasalah. Periksa internet Anda lalu coba lagi.', 'error');
-      } else {
-        addToast(`Gagal masuk dengan Google${code ? ` (${code})` : ''}. Coba lagi.`, 'error');
-      }
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan password Admin utama.';
+      addToast(msg, 'error');
     } finally {
       setSigningIn(false);
-    }
-  };
-
-  const handleResendVerification = async () => {
-    if (!auth.currentUser) return;
-    try {
-      await sendEmailVerification(auth.currentUser);
-      addToast('Tautan verifikasi berhasil dikirim ulang ke email Anda.', 'success');
-    } catch {
-      addToast('Gagal mengirim ulang email verifikasi. Tunggu sebentar lalu coba lagi.', 'warning');
-    }
-  };
-
-  const handleRefreshVerification = async () => {
-    if (!auth.currentUser) return;
-    await auth.currentUser.reload();
-    const user = auth.currentUser;
-    if (!user.emailVerified || !user.email) {
-      addToast('Email masih belum terverifikasi. Klik tautan di kotak masuk Anda.', 'info');
-      return;
-    }
-    const emailLower = user.email.toLowerCase();
-    let role: AuthSession['role'] = 'unauthorized';
-    let staffName = user.displayName || emailLower;
-    let permissions: AdminPermission[] = [];
-    if (emailLower === BOOTSTRAPPED_ADMIN_EMAIL) {
-      role = 'admin';
-      staffName = user.displayName || 'Admin TU';
-    } else {
-      try {
-        const staffDoc = await getStaffMemberByEmail(emailLower);
-        if (staffDoc) {
-          role = staffDoc.role;
-          staffName = staffDoc.name;
-          permissions =
-            staffDoc.role === 'admin_terbatas'
-              ? normalizeAdminPermissions(staffDoc.permissions)
-              : [];
-        }
-      } catch {
-        role = 'unauthorized';
-        permissions = [];
-      }
-    }
-    const nextSession: AuthSession = {
-      uid: user.uid,
-      email: emailLower,
-      emailVerified: true,
-      displayName: user.displayName || staffName,
-      photoURL: user.photoURL,
-      role,
-      staffName,
-      permissions,
-    };
-    setSession(nextSession);
-    if (role === 'admin' || role === 'admin_terbatas') {
-      setActiveTab(getDefaultAdminTab(nextSession));
-      addToast('Email terverifikasi. Selamat datang di Dashboard Admin!', 'success');
-    } else if (role === 'pejabat') {
-      setActiveTab('pejabat');
-      addToast('Email terverifikasi. Selamat datang di Ruang Disposisi!', 'success');
-    } else if (role === 'penerima') {
-      setActiveTab('penerima');
-      addToast('Email terverifikasi. Selamat datang di Kotak Surat Penerima!', 'success');
     }
   };
 
   const handleLogout = async () => {
-    await signOut(auth);
+    await logoutServer();
+    setSession(null);
     setActiveTab('home');
     addToast('Anda telah keluar dari portal.', 'info');
   };
@@ -1836,44 +1669,9 @@ function EptspApp() {
       return false;
     }
 
-    let authCreated = false;
-    let verificationSent = false;
-    let alreadyInAuth = false;
-
-    if (password) {
-      if (password.length < 6) {
-        addToast('Password minimal 6 karakter.', 'warning');
-        return false;
-      }
-      try {
-        const result = await createAuthAccountForStaff(cleanEmail, password, cleanName);
-        authCreated = true;
-        verificationSent = result.verificationSent;
-      } catch (err: unknown) {
-        const code = (err as { code?: string })?.code || '';
-        if (code === 'auth/operation-not-allowed') {
-          addToast(
-            'Aktifkan penyedia Email/Password di Firebase Console terlebih dahulu (Authentication → Sign-in method).',
-            'error'
-          );
-          return false;
-        }
-        if (code === 'auth/email-already-in-use') {
-          alreadyInAuth = true;
-        } else if (code === 'auth/weak-password') {
-          addToast('Password terlalu lemah. Gunakan minimal 6 karakter.', 'warning');
-          return false;
-        } else if (code === 'auth/invalid-email') {
-          addToast('Format email tidak valid.', 'warning');
-          return false;
-        } else if (code === 'auth/network-request-failed') {
-          addToast('Koneksi jaringan bermasalah. Periksa internet lalu coba lagi.', 'error');
-          return false;
-        } else {
-          addToast(`Gagal membuat akun login baru${code ? ` (${code})` : ''}.`, 'error');
-          return false;
-        }
-      }
+    if (!password || password.length < 6) {
+      addToast('Password minimal 6 karakter wajib diisi.', 'warning');
+      return false;
     }
 
     try {
@@ -1881,29 +1679,16 @@ function EptspApp() {
         cleanEmail,
         cleanName,
         role,
-        role === 'admin_terbatas' ? normalizeAdminPermissions(permissions) : []
+        role === 'admin_terbatas' ? normalizeAdminPermissions(permissions) : [],
+        password
       );
-    } catch {
-      addToast('Gagal menyimpan profil dan peran ke Firestore.', 'error');
+      addToast(`Akun ${cleanName} (${getStaffRoleLabel(role)}) berhasil disimpan ke database MySQL.`, 'success');
+      return true;
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan akun ke server database MySQL.';
+      addToast(msg, 'error');
       return false;
     }
-
-    if (authCreated) {
-      addToast(
-        verificationSent
-          ? `Akun ${cleanName} (${getStaffRoleLabel(role)}) berhasil dibuat. Email verifikasi terkirim.`
-          : `Akun ${cleanName} (${getStaffRoleLabel(role)}) berhasil dibuat.`,
-        'success'
-      );
-    } else if (alreadyInAuth) {
-      addToast(
-        `Email sudah ada di Firebase Auth; profil & peran ${cleanName} berhasil disimpan ke Firestore.`,
-        'info'
-      );
-    } else {
-      addToast(`Akun Google ${cleanName} (${getStaffRoleLabel(role)}) berhasil didaftarkan ke Firestore.`, 'success');
-    }
-    return true;
   };
 
   const handleUpdateStaffAccess = async (
@@ -1950,12 +1735,7 @@ function EptspApp() {
     try {
       const saved = await saveStaffProfile(data);
       setMyProfile(saved);
-      if (saved.namaLengkap && auth.currentUser) {
-        try {
-          await updateProfile(auth.currentUser, { displayName: saved.namaLengkap });
-        } catch {
-          // Non-fatal: Firestore profile is already persisted
-        }
+      if (saved.namaLengkap) {
         setSession((prev) =>
           prev
             ? {
@@ -2032,9 +1812,9 @@ function EptspApp() {
       return true;
     } catch (err: unknown) {
       const msg = String(err instanceof Error ? err.message : err || '');
-      if (/permission/i.test(msg)) {
+      if (/permission|forbidden|unauthorized|akses/i.test(msg)) {
         addToast(
-          'Gagal menyimpan: perbarui aturan keamanan Firestore agar akses pengaturan cuti aktif untuk Super Admin.',
+          'Gagal menyimpan: akses pengaturan cuti hanya diperbolehkan untuk Super Admin.',
           'error'
         );
       } else {
@@ -2300,10 +2080,9 @@ function EptspApp() {
               session={session}
               authLoading={authLoading}
               signingIn={signingIn}
+              adminSetupRequired={adminSetupRequired}
               onEmailSignIn={handleEmailSignIn}
-              onGoogleSignIn={handleGoogleSignIn}
-              onResendVerification={handleResendVerification}
-              onRefreshVerification={handleRefreshVerification}
+              onSetupAdmin={handleSetupAdmin}
               onLogout={handleLogout}
               onBack={() => navigate('home')}
             />

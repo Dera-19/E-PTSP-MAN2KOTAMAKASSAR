@@ -156,7 +156,6 @@ export function AdminStaffView({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [googleOnly, setGoogleOnly] = useState(false);
   const [role, setRole] = useState<StaffRole>('admin_terbatas');
   const [permissions, setPermissions] = useState<AdminPermission[]>(['kelola_surat']);
   const [saving, setSaving] = useState(false);
@@ -175,21 +174,20 @@ export function AdminStaffView({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !email.trim()) return;
-    if (!googleOnly && password.length < 6) return;
+    if (password.length < 6) return;
     setSaving(true);
     try {
       const ok = await onAddStaff(
         email.trim(),
         name.trim(),
         role,
-        googleOnly ? undefined : password,
+        password,
         role === 'admin_terbatas' ? permissions : []
       );
       if (ok) {
         setName('');
         setEmail('');
         setPassword('');
-        setGoogleOnly(false);
         setRole('admin_terbatas');
         setPermissions(['kelola_surat']);
       }
@@ -392,52 +390,35 @@ export function AdminStaffView({
             />
           </div>
 
-          <div className="space-y-2">
-            <label className="flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
-              <input
-                type="checkbox"
-                checked={googleOnly}
-                onChange={(e) => {
-                  setGoogleOnly(e.target.checked);
-                  if (e.target.checked) setPassword('');
-                }}
-                className="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-              />
-              <span>Login pakai akun Google saja (tanpa password)</span>
+          <div>
+            <label htmlFor="staff-password" className="block text-xs font-bold text-slate-700 mb-1.5">
+              Password Awal <span className="text-rose-600">*</span>{' '}
+              <span className="font-normal text-slate-400">(min. 6 karakter)</span>
             </label>
-
-            {!googleOnly && (
-              <div>
-                <label htmlFor="staff-password" className="block text-xs font-bold text-slate-700 mb-1.5">
-                  Password Awal <span className="text-rose-600">*</span>{' '}
-                  <span className="font-normal text-slate-400">(min. 6 karakter)</span>
-                </label>
-                <div className="relative">
-                  <input
-                    id="staff-password"
-                    type={showPassword ? 'text' : 'password'}
-                    required={!googleOnly}
-                    minLength={6}
-                    autoComplete="new-password"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Masukkan password awal petugas"
-                    className="w-full px-4 py-2.5 pr-10 field-input rounded-xl text-sm"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
-                  >
-                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-                  </button>
-                </div>
-                <p className="text-[11px] text-slate-400 mt-1">
-                  Tautan verifikasi dikirim otomatis ke email petugas setelah akun dibuat.
-                </p>
-              </div>
-            )}
+            <div className="relative">
+              <input
+                id="staff-password"
+                type={showPassword ? 'text' : 'password'}
+                required
+                minLength={6}
+                autoComplete="new-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Masukkan password awal petugas"
+                className="w-full px-4 py-2.5 pr-10 field-input rounded-xl text-sm"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword((prev) => !prev)}
+                aria-label={showPassword ? 'Sembunyikan password' : 'Lihat password'}
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+              </button>
+            </div>
+            <p className="text-[11px] text-slate-400 mt-1">
+              Password dienkripsi aman di server database MySQL.
+            </p>
           </div>
 
           <div>
