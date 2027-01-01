@@ -42,6 +42,7 @@
     "typescript": "^7.0.2"
   },
   "overrides": {
+    "dompurify": "^3.5.3",
     "@opentelemetry/core": "^3.2.0",
     "@opentelemetry/resources": "^3.2.0",
     "@opentelemetry/sdk-logs": "^3.2.0",
