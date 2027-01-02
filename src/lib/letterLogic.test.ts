@@ -469,12 +469,25 @@ test('principal header identity stays separated from bottom signatory selection'
   const customCfg = {
     ...DEFAULT_TTD_CONFIG,
     kepalaNama: 'Dr. H. Kepala Tetap',
+    kepalaNip: '197202021998032001',
+    kepalaPangkat: 'Pembina Utama Muda, IV/c',
+    kepalaJabatan: 'Kepala MAN 2 Kota Makassar',
     ttdHumas: 'Nama Waka Humas',
+    humasNama: 'Nama Waka Humas',
+    humasNip: '198001012005011001',
+    humasPangkat: 'Pembina, IV/a',
+    humasJabatan: 'Wakamad Bidang Humas MAN 2 Kota Makassar',
   };
-  const aktifData = buildAktifSiswaContentData(baseRequest, customCfg);
+  const aktifData = buildAktifSiswaContentData(baseRequest, customCfg, 'humas');
+  const perbaikanData = buildPerbaikanIdentitasContentData(baseRequest, customCfg, 'humas');
   const sig = getSignatoryInfo('humas', customCfg);
 
-  assert.equal(aktifData.pejabatRows[0][1], 'Dr. H. Kepala Tetap');
+  for (const data of [aktifData, perbaikanData]) {
+    assert.equal(data.pejabatRows[0][1], 'Dr. H. Kepala Tetap');
+    assert.equal(data.pejabatRows[1][1], '197202021998032001');
+    assert.equal(data.pejabatRows[2][1], 'Pembina Utama Muda, IV/c');
+    assert.equal(data.pejabatRows[3][1], 'Kepala MAN 2 Kota Makassar');
+  }
   assert.equal(sig.jabatanAtas, 'a.n. Kepala');
   assert.equal(sig.nama, 'Nama Waka Humas');
 });

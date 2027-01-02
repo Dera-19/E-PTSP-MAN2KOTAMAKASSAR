@@ -1524,7 +1524,7 @@ export function buildPenelitianContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const jenjang = req.jenjang || 'S1';
   const karyaMap: Record<string, string> = {
     S1: 'Skripsi (S1)',
@@ -1577,7 +1577,7 @@ export function buildPPLContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const students = parsePPLStudentsList(req);
   const rawTgl =
     String(req.tglPenelitian || '')
@@ -1614,7 +1614,7 @@ export function buildRekomendasiContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const students = parseRekomendasiStudentsList(req);
   const kegiatanClean = String(req.keperluan || '-').trim().replace(/[.,;]+$/, '');
   const hariTanggal = (req.lombaHariTanggal || req.tglPenelitian || '').trim();
@@ -1744,7 +1744,7 @@ export function buildTidakTerbitSKHUContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2024/2025';
   return {
     pembuka: 'Yang bertanda tangan di bawah ini:',
@@ -1771,7 +1771,7 @@ export function buildKelasXIIContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const kelas = (req.kelas || '').trim() || '-';
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
   return {
@@ -1799,7 +1799,7 @@ export function buildLulusContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
   return {
     pembuka: 'Yang bertanda tangan di bawah ini:',
@@ -1826,7 +1826,7 @@ export function buildBerkelakuanBaikContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
   return {
     pembuka: 'Yang bertanda tangan di bawah ini Kepala Madrasah Aliyah Negeri 2 Kota Makassar :',
@@ -1925,7 +1925,7 @@ export function buildKesalahanIjazahContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const meta = parseKesalahanIjazahMeta(req);
   const jenisKesalahan = meta.jenisKesalahan;
   const kalimatKesalahan = jenisKesalahan
@@ -2055,7 +2055,7 @@ export function buildPerbaikanIdentitasContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const meta = parsePerbaikanIdentitasMeta(req);
   const keteranganKesalahan = (meta.keteranganKesalahan || 'penulisan identitas pada ijazah')
     .trim()
@@ -2094,7 +2094,7 @@ export function buildAktifSiswaContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const tahunPelajaran = (req.tahunAjaran || '').trim() || '2025/2026';
   const kelas = (req.kelas || '').trim() || '-';
   const keperluan = (req.keperluan || '').trim().replace(/[.,;]+$/, '') || '-';
@@ -2124,7 +2124,7 @@ export function buildBalasanKegiatanContentData(
   ttdConfig?: Partial<TtdConfig> | null,
   roleKey: SignatoryKey = 'kepala'
 ) {
-  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const pejabat = getPejabatKepalaConfig(ttdConfig);
   const nomorPermohonan = String(req.noKemenag || '').trim() || '-';
   const tglPermohonan = String(req.tglKemenag || '').trim() || '-';
   const jenisKegiatan = String(req.keperluan || '').trim() || '-';
