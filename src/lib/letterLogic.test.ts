@@ -12,6 +12,7 @@ import {
   buildLombaShareUrl,
   buildLulusContentData,
   buildPenelitianContentData,
+  buildPerbaikanIdentitasContentData,
   buildPPLContentData,
   buildSuratTugasContentData,
   buildSuratTugasTanpaDasarContentData,
@@ -33,6 +34,7 @@ import {
   encodeIzinKeluarMeta,
   encodeKesalahanIjazahMeta,
   encodeMutasiMeta,
+  encodePerbaikanIdentitasMeta,
   encodeSuratTugasMeta,
   formatSlashDateIndo,
   formatAdminForwardMessage,
@@ -1828,6 +1830,58 @@ test('buildKesalahanIjazahContentData matches official Surat Keterangan Kesalaha
   assert.equal(
     data.penutup,
     'Demikian surat keterangan ini diberikan untuk digunakan sebagaimana mestinya.'
+  );
+});
+
+test('buildPerbaikanIdentitasContentData matches official Surat Keterangan Perbaikan Identitas format', () => {
+  const jenis = 'Surat Keterangan Perbaikan Identitas';
+  const encoded = encodePerbaikanIdentitasMeta({
+    keteranganKesalahan: 'penulisan nama, tidak menggunakan tanda titik (.) di belakang nama pada ijazah',
+    kolomHeader: 'NAMA',
+    rows: [
+      {
+        yangSalah: 'MUHAMMAD TAUFIQURRAHMAN RESPATI.',
+        yangBenar: 'MUHAMMAD TAUFIQURRAHMAN RESPATI',
+      },
+    ],
+  });
+  const req = {
+    ...baseRequest,
+    jenis,
+    nama: 'Muhammad Taufiqurrahman Respati',
+    ttl: 'Makassar, 28 April 2008',
+    namaOrtu: 'Yusri Respati, SH.',
+    identitas: '0086722808',
+    keperluan: 'penulisan nama, tidak menggunakan tanda titik (.) di belakang nama pada ijazah',
+    siswaRekomendasi: encoded,
+  };
+  assert.equal(buildLetterBodyContent(req, []).judul, 'SURAT KETERANGAN');
+
+  const data = buildPerbaikanIdentitasContentData(req, DEFAULT_TTD_CONFIG);
+  assert.equal(data.pembuka, 'Yang bertanda tangan di bawah ini:');
+  assert.equal(data.subheadingSiswa, 'Menerangkan bahwa:');
+  assert.equal(data.pejabatRows[2][0], 'Pangkat, Gol. Ruang');
+  assert.deepEqual(data.siswaRows, [
+    ['Nama', 'MUHAMMAD TAUFIQURRAHMAN RESPATI'],
+    ['Tempat/Tanggal Lahir', 'Makassar, 28 April 2008'],
+    ['Nama Orang Tua', 'Yusri Respati, SH.'],
+    ['No. Induk', '0086722808'],
+  ]);
+  assert.equal(data.headerSalah, 'NAMA YANG SALAH');
+  assert.equal(data.headerBenar, 'NAMA YANG BENAR');
+  assert.equal(
+    data.kalimatKesalahan,
+    'Benar terjadi kesalahan penulisan nama, tidak menggunakan tanda titik (.) di belakang nama pada ijazah, dengan perbaikan sebagai berikut:'
+  );
+  assert.deepEqual(data.rows, [
+    {
+      yangSalah: 'MUHAMMAD TAUFIQURRAHMAN RESPATI.',
+      yangBenar: 'MUHAMMAD TAUFIQURRAHMAN RESPATI',
+    },
+  ]);
+  assert.equal(
+    data.penutup,
+    'Demikian surat keterangan ini diberikan untuk dipergunakan sebagaimana mestinya.'
   );
 });
 

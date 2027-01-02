@@ -9,6 +9,7 @@ import {
   IncomingLetter,
   KESALAHAN_IJAZAH_JENIS_LABEL,
   LetterRequest,
+  PERBAIKAN_IDENTITAS_JENIS_LABEL,
   MAX_DATA_URL_CHARS,
   MAX_TOTAL_DATA_URL_CHARS,
   MAX_UPLOAD_BYTES,
@@ -30,6 +31,7 @@ import {
   buildLetterBodyContent,
   buildLulusContentData,
   buildPenelitianContentData,
+  buildPerbaikanIdentitasContentData,
   buildPPLContentData,
   buildRekomendasiContentData,
   buildSuratTugasContentData,
@@ -584,8 +586,14 @@ function drawJustifiedParagraphWithBoldWordPDF(
       if (w.replace(/[^A-Za-z0-9]/g, '') === target) boldFlags[idx] = true;
     });
   } else {
+    const stripTrailPunct = (s: string) => s.replace(/[,.;:]+$/, '');
     for (let i = 0; i <= words.length - phraseWords.length; i++) {
-      const match = phraseWords.every((pw, offset) => words[i + offset] === pw);
+      const match = phraseWords.every((pw, offset) => {
+        if (offset === phraseWords.length - 1) {
+          return words[i + offset] === pw || stripTrailPunct(words[i + offset]) === stripTrailPunct(pw);
+        }
+        return words[i + offset] === pw;
+      });
       if (match) {
         for (let offset = 0; offset < phraseWords.length; offset++) {
           boldFlags[i + offset] = true;
@@ -657,7 +665,8 @@ function drawAlignedFieldsPDF(
   labelX = 28,
   colonX = 76,
   valX = 80,
-  lineHeight = 5.8
+  lineHeight = 5.8,
+  boldRowIndices: number[] = []
 ): number {
   const pageWidth = doc.internal.pageSize.getWidth();
   const pageHeight = doc.internal.pageSize.getHeight();
@@ -667,18 +676,23 @@ function drawAlignedFieldsPDF(
   doc.setFont('times', 'normal');
   doc.setFontSize(11.5);
 
-  rows.forEach(([label, val]) => {
+  rows.forEach(([label, val], idx) => {
     if (!val) return;
     if (y > pageHeight - 20) {
       doc.addPage();
       y = 20;
     }
+    doc.setFont('times', 'normal');
     doc.text(String(label || ''), labelX, y);
     doc.text(':', colonX, y);
+    const isBold = boldRowIndices.includes(idx);
+    doc.setFont('times', isBold ? 'bold' : 'normal');
     const nextY = drawJustifiedParagraphPDF(doc, String(val), valX, y, maxValWidth, lineHeight, 0);
+    doc.setFont('times', 'normal');
     y = nextY >= y ? Math.max(y + lineHeight, nextY) : nextY;
   });
 
+  doc.setFont('times', 'normal');
   return y;
 }
 
@@ -850,6 +864,58 @@ function buildLetterRequestPdfDoc(
         },
       });
       y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y + 32) + 6;
+      doc.setFont('times', 'normal');
+      doc.setFontSize(11.5);
+      y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
+    } else if (jenis === PERBAIKAN_IDENTITAS_JENIS_LABEL) {
+      const data = buildPerbaikanIdentitasContentData(req, ttdConfig, roleKey);
+      y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
+      y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8, [0]) + 4;
+      y = drawJustifiedParagraphPDF(doc, data.subheadingSiswa, marginX, y, contentWidth, 5.8, 0) + 2.5;
+      y = drawAlignedFieldsPDF(doc, data.siswaRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8, [0]) + 5;
+      y = drawJustifiedParagraphWithBoldWordPDF(
+        doc,
+        data.kalimatKesalahan,
+        data.keteranganKesalahan,
+        marginX,
+        y,
+        contentWidth,
+        5.8
+      ) + 3.5;
+      autoTable(doc, {
+        startY: y,
+        margin: { left: marginX, right: marginX },
+        tableWidth: contentWidth,
+        head: [[data.headerSalah, data.headerBenar]],
+        body: data.rows.map((row) => [row.yangSalah || '-', row.yangBenar || '-']),
+        theme: 'grid',
+        styles: {
+          font: 'times',
+          fontSize: 10.5,
+          fontStyle: 'bold',
+          textColor: [0, 0, 0],
+          lineColor: [0, 0, 0],
+          lineWidth: 0.3,
+          cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+          valign: 'middle',
+          halign: 'center',
+        },
+        headStyles: {
+          fillColor: [241, 245, 249],
+          textColor: [0, 0, 0],
+          fontStyle: 'bold',
+          halign: 'center',
+          valign: 'middle',
+          lineColor: [0, 0, 0],
+          lineWidth: 0.3,
+          cellPadding: { top: 2.2, right: 3, bottom: 2.2, left: 3 },
+        },
+        columnStyles: {
+          0: { cellWidth: contentWidth * 0.5 },
+          1: { cellWidth: contentWidth * 0.5 },
+        },
+      });
+      y = (doc.lastAutoTable ? doc.lastAutoTable.finalY : y + 24) + 6;
       doc.setFont('times', 'normal');
       doc.setFontSize(11.5);
       y = drawJustifiedParagraphPDF(doc, data.penutup, marginX, y, contentWidth, 5.8, 0) + 3;
@@ -1638,16 +1704,21 @@ function buildKopWord(): string {
   `;
 }
 
-function buildFieldsTableWord(rows: [string, string][], indentPt = 24, labelWidthPt = 155): string {
+function buildFieldsTableWord(
+  rows: [string, string][],
+  indentPt = 24,
+  labelWidthPt = 155,
+  boldRowIndices: number[] = []
+): string {
   const validRows = rows.filter(([, val]) => val);
   if (validRows.length === 0) return '';
   const trs = validRows
     .map(
-      ([label, val]) => `
+      ([label, val], idx) => `
     <tr>
       <td style="width:${labelWidthPt}pt; padding:2pt 0 2pt ${indentPt}pt; vertical-align:top;">${escapeHtml(label)}</td>
       <td style="width:12pt; padding:2pt 0; vertical-align:top;">:</td>
-      <td style="padding:2pt 0; vertical-align:top; text-align:justify;">${escapeHtml(val)}</td>
+      <td style="padding:2pt 0; vertical-align:top; text-align:justify;${boldRowIndices.includes(idx) ? ' font-weight:bold;' : ''}">${escapeHtml(val)}</td>
     </tr>`
     )
     .join('');
@@ -1715,6 +1786,19 @@ export function exportLetterRequestWord(
       .join('');
     const kalimatHtml = `Benar terjadi kesalahan penulisan <strong>${escapeHtml(d.jenisKesalahan)}</strong> pada Ijazah dengan perbaikan sebagai berikut :`;
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:12pt 0 6pt 0;">${escapeHtml(d.subheadingSiswa)}</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:12pt 0 8pt 0;">${kalimatHtml}</p><table style="width:100%; border-collapse:collapse; margin:0 0 10pt 0; font-size:11.5pt; line-height:1.5;"><thead><tr><th style="width:33%; border:1pt solid #000; padding:0.5pt 5pt; text-align:center; font-weight:normal;">YANG SALAH</th><th style="width:40%; border:1pt solid #000; padding:0.5pt 5pt; text-align:center; font-weight:normal;">YANG BENAR</th><th style="width:27%; border:1pt solid #000; padding:0.5pt 5pt; text-align:center; font-weight:normal;">KETERANGAN</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="margin:6pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
+  } else if (jenis === PERBAIKAN_IDENTITAS_JENIS_LABEL) {
+    const d = buildPerbaikanIdentitasContentData(req, ttdConfig, roleKey);
+    const rowsHtml = d.rows
+      .map(
+        (row) => `
+      <tr>
+        <td style="border:1pt solid #000; padding:4pt 6pt; line-height:1.5; text-align:center; vertical-align:middle; font-weight:bold;">${escapeHtml(row.yangSalah || '-').replace(/\n/g, '<br/>')}</td>
+        <td style="border:1pt solid #000; padding:4pt 6pt; line-height:1.5; text-align:center; vertical-align:middle; font-weight:bold;">${escapeHtml(row.yangBenar || '-').replace(/\n/g, '<br/>')}</td>
+      </tr>`
+      )
+      .join('');
+    const kalimatHtml = `Benar terjadi kesalahan <strong>${escapeHtml(d.keteranganKesalahan)}</strong>, dengan perbaikan sebagai berikut:`;
+    bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156, [0])}<p style="margin:12pt 0 6pt 0;">${escapeHtml(d.subheadingSiswa)}</p>${buildFieldsTableWord(d.siswaRows, 24, 156, [0])}<p style="margin:12pt 0 8pt 0; text-align:justify;">${kalimatHtml}</p><table style="width:100%; border-collapse:collapse; margin:0 0 10pt 0; font-size:11pt; line-height:1.5;"><thead><tr><th style="width:50%; background:#f1f5f9; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:bold;">${escapeHtml(d.headerSalah)}</th><th style="width:50%; background:#f1f5f9; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:bold;">${escapeHtml(d.headerBenar)}</th></tr></thead><tbody>${rowsHtml}</tbody></table><p style="margin:6pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Kelas XII') {
     const d = buildKelasXIIContentData(req, ttdConfig, roleKey);
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 155)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;

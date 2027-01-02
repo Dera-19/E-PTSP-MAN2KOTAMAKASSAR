@@ -809,6 +809,7 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Keterangan Berkelakuan Baik',
   'Surat Keterangan Tidak Terbit SKHU',
   'Surat Keterangan Kesalahan Penulisan Ijazah',
+  'Surat Keterangan Perbaikan Identitas',
   'Surat Keterangan Telah Melakukan Penelitian',
   'Surat Keterangan Telah Melakukan PPL',
   'Surat Rekomendasi Lomba Murid',
@@ -840,6 +841,30 @@ export interface KesalahanIjazahRow {
 export interface KesalahanIjazahMeta {
   jenisKesalahan: string;
   rows: KesalahanIjazahRow[];
+}
+
+export const PERBAIKAN_IDENTITAS_JENIS_LABEL = 'Surat Keterangan Perbaikan Identitas';
+
+export const PERBAIKAN_IDENTITAS_COLUMN_OPTIONS = [
+  'NAMA',
+  'TEMPAT LAHIR',
+  'TANGGAL LAHIR',
+  'TEMPAT/TANGGAL LAHIR',
+  'NAMA ORANG TUA',
+  'NO. INDUK',
+  'NISN',
+  'LAINNYA',
+] as const;
+
+export interface PerbaikanIdentitasRow {
+  yangSalah: string;
+  yangBenar: string;
+}
+
+export interface PerbaikanIdentitasMeta {
+  keteranganKesalahan: string;
+  kolomHeader: string;
+  rows: PerbaikanIdentitasRow[];
 }
 
 export const SURAT_TUGAS_JENIS_LABEL = 'Surat Tugas Guru/Pegawai';

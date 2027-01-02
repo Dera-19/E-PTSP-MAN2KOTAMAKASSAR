@@ -23,6 +23,9 @@ import {
   KODE_KATEGORI_DEFAULT,
   KesalahanIjazahMeta,
   KesalahanIjazahRow,
+  PERBAIKAN_IDENTITAS_JENIS_LABEL,
+  PerbaikanIdentitasMeta,
+  PerbaikanIdentitasRow,
   LEGALISASI_MEKANISME_OPTIONS,
   LetterRequest,
   LetterShare,
@@ -1945,6 +1948,126 @@ export function buildKesalahanIjazahContentData(
   };
 }
 
+// ==================== SURAT KETERANGAN PERBAIKAN IDENTITAS ====================
+export const PERBAIKAN_IDENTITAS_META_PREFIX = 'PERBAIKANMETA:';
+
+export function isPerbaikanIdentitasJenis(jenis?: string | null): boolean {
+  return String(jenis || '').trim().toLowerCase() === PERBAIKAN_IDENTITAS_JENIS_LABEL.toLowerCase();
+}
+
+export function encodePerbaikanIdentitasMeta(meta: PerbaikanIdentitasMeta): string {
+  const maxEncodedLen = 4000;
+  const keteranganKesalahan =
+    truncate(
+      String(meta.keteranganKesalahan || '').trim(),
+      350
+    ) || 'penulisan identitas pada ijazah';
+  const kolomHeader = truncate(String(meta.kolomHeader || '').trim().toUpperCase(), 60);
+  let rows: PerbaikanIdentitasRow[] = (Array.isArray(meta.rows) ? meta.rows : [])
+    .map((row) => ({
+      yangSalah: truncate(String(row.yangSalah || '').trim(), 250),
+      yangBenar: truncate(String(row.yangBenar || '').trim(), 250),
+    }))
+    .filter((row) => row.yangSalah || row.yangBenar)
+    .slice(0, 10);
+
+  const encode = () =>
+    `${PERBAIKAN_IDENTITAS_META_PREFIX}${JSON.stringify({
+      keteranganKesalahan,
+      kolomHeader,
+      rows,
+    })}`;
+  let encoded = encode();
+
+  while (encoded.length > maxEncodedLen && rows.length > 1) {
+    rows = rows.slice(0, -1);
+    encoded = encode();
+  }
+
+  if (encoded.length > maxEncodedLen && rows.length === 1) {
+    rows = [
+      {
+        yangSalah: truncate(rows[0].yangSalah, 180),
+        yangBenar: truncate(rows[0].yangBenar, 180),
+      },
+    ];
+    encoded = encode();
+  }
+
+  return encoded;
+}
+
+export function parsePerbaikanIdentitasMeta(
+  source?: Partial<LetterRequest> | null
+): PerbaikanIdentitasMeta {
+  const raw = String(source?.siswaRekomendasi || '').trim();
+  let parsed: Partial<PerbaikanIdentitasMeta> = {};
+  if (raw.startsWith(PERBAIKAN_IDENTITAS_META_PREFIX)) {
+    try {
+      const obj = JSON.parse(raw.slice(PERBAIKAN_IDENTITAS_META_PREFIX.length));
+      if (obj && typeof obj === 'object') parsed = obj as Partial<PerbaikanIdentitasMeta>;
+    } catch {
+      parsed = {};
+    }
+  }
+  const rows: PerbaikanIdentitasRow[] = Array.isArray(parsed.rows)
+    ? parsed.rows
+        .map((row) => ({
+          yangSalah: String(row?.yangSalah || '').trim(),
+          yangBenar: String(row?.yangBenar || '').trim(),
+        }))
+        .filter((row) => row.yangSalah || row.yangBenar)
+    : [];
+
+  return {
+    keteranganKesalahan:
+      String(
+        parsed.keteranganKesalahan || source?.keperluan || 'penulisan identitas pada ijazah'
+      ).trim() || 'penulisan identitas pada ijazah',
+    kolomHeader: String(parsed.kolomHeader || '').trim().toUpperCase(),
+    rows: rows.length > 0 ? rows : [{ yangSalah: '-', yangBenar: '-' }],
+  };
+}
+
+export function buildPerbaikanIdentitasContentData(
+  req: LetterRequest,
+  ttdConfig?: Partial<TtdConfig> | null,
+  roleKey: SignatoryKey = 'kepala'
+) {
+  const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
+  const meta = parsePerbaikanIdentitasMeta(req);
+  const keteranganKesalahan = (meta.keteranganKesalahan || 'penulisan identitas pada ijazah')
+    .trim()
+    .replace(/[.,;]+$/, '');
+  const rawHeader = (meta.kolomHeader || '').trim().toUpperCase();
+  const headerSalah = rawHeader ? `${rawHeader} YANG SALAH` : 'YANG SALAH';
+  const headerBenar = rawHeader ? `${rawHeader} YANG BENAR` : 'YANG BENAR';
+  const namaSiswa = (req.nama || '-').trim().toUpperCase();
+
+  return {
+    pembuka: 'Yang bertanda tangan di bawah ini:',
+    pejabatRows: [
+      ['Nama', pejabat.nama],
+      ['NIP', pejabat.nip],
+      ['Pangkat, Gol. Ruang', pejabat.pangkat],
+      ['Jabatan', pejabat.jabatan],
+    ] as [string, string][],
+    subheadingSiswa: 'Menerangkan bahwa:',
+    siswaRows: [
+      ['Nama', namaSiswa],
+      ['Tempat/Tanggal Lahir', req.ttl || '-'],
+      ['Nama Orang Tua', req.namaOrtu || '-'],
+      ['No. Induk', req.identitas || '-'],
+    ] as [string, string][],
+    keteranganKesalahan,
+    kalimatKesalahan: `Benar terjadi kesalahan ${keteranganKesalahan}, dengan perbaikan sebagai berikut:`,
+    headerSalah,
+    headerBenar,
+    rows: meta.rows,
+    penutup: 'Demikian surat keterangan ini diberikan untuk dipergunakan sebagaimana mestinya.',
+  };
+}
+
 export function buildAktifSiswaContentData(
   req: LetterRequest,
   ttdConfig?: Partial<TtdConfig> | null,
@@ -2457,7 +2580,8 @@ export function buildLetterBodyContent(
                     jenis === 'Surat Keterangan Lulus' ||
                     jenis === 'Surat Keterangan Aktif Murid' ||
                     jenis === 'Surat Keterangan Aktif Siswa' ||
-                    jenis === KESALAHAN_IJAZAH_JENIS_LABEL
+                    jenis === KESALAHAN_IJAZAH_JENIS_LABEL ||
+                    jenis === PERBAIKAN_IDENTITAS_JENIS_LABEL
                   ? 'SURAT KETERANGAN'
                   : jenis.toUpperCase();
 

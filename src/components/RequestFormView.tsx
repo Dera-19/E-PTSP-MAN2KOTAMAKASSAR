@@ -35,6 +35,8 @@ import {
   KESALAHAN_IJAZAH_JENIS_LABEL,
   KesalahanIjazahRow,
   MAX_UPLOAD_BYTES,
+  PERBAIKAN_IDENTITAS_JENIS_LABEL,
+  PerbaikanIdentitasRow,
   SURAT_TUGAS_JENIS_LABEL,
   SURAT_TUGAS_TANPA_DASAR_JENIS_LABEL,
   SuratTugasPegawaiRow,
@@ -51,6 +53,7 @@ import {
   encodeIzinKeluarMeta,
   encodeIzinLombaPembinaLine,
   encodeKesalahanIjazahMeta,
+  encodePerbaikanIdentitasMeta,
   encodeSuratTugasMeta,
   formatSlashDateIndo,
   getDefaultKodeForJenis,
@@ -106,6 +109,10 @@ const JENIS_SURAT_VISUALS: Record<string, { Icon: JenisIconComponent; boxCls: st
   'Surat Keterangan Kesalahan Penulisan Ijazah': {
     Icon: FilePenLine,
     boxCls: 'bg-amber-100 text-amber-700',
+  },
+  'Surat Keterangan Perbaikan Identitas': {
+    Icon: UserCheck,
+    boxCls: 'bg-emerald-100 text-emerald-700',
   },
   'Surat Keterangan Telah Melakukan Penelitian': {
     Icon: Microscope,
@@ -229,6 +236,11 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
     },
   ]);
 
+  const [perbaikanKeterangan, setPerbaikanKeterangan] = useState('');
+  const [perbaikanRows, setPerbaikanRows] = useState<PerbaikanIdentitasRow[]>([
+    { yangSalah: '', yangBenar: '' },
+  ]);
+
   const [pembinaRows, setPembinaRows] = useState<string[]>(['']);
   const [siswaRows, setSiswaRows] = useState<Array<{ nama: string; kelas: string }>>([
     { nama: '', kelas: '' },
@@ -241,6 +253,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
   const isSuratTugas = jenisRaw === SURAT_TUGAS_JENIS_LABEL || isSuratTugasTanpaDasar;
   const isIzinKeluar = isIzinKeluarJenis(jenisRaw);
   const isKesalahanIjazah = jenisRaw === KESALAHAN_IJAZAH_JENIS_LABEL;
+  const isPerbaikanIdentitas = jenisRaw === PERBAIKAN_IDENTITAS_JENIS_LABEL;
   const isPplListRows = jenisRaw === 'Surat Keterangan Telah Melakukan PPL';
   const isIzinLomba =
     jenisRaw === 'Surat Izin Mengikuti Lomba / Kegiatan Murid' ||
@@ -302,6 +315,26 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
     setIjazahRows((prev) =>
       prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row))
     );
+  };
+
+  const updatePerbaikanRow = (
+    idx: number,
+    field: keyof PerbaikanIdentitasRow,
+    val: string
+  ) => {
+    setPerbaikanRows((prev) =>
+      prev.map((row, i) => (i === idx ? { ...row, [field]: val } : row))
+    );
+  };
+
+  const addPerbaikanRow = () => {
+    setPerbaikanRows((prev) =>
+      prev.length >= 10 ? prev : [...prev, { yangSalah: '', yangBenar: '' }]
+    );
+  };
+
+  const removePerbaikanRow = (idx: number) => {
+    setPerbaikanRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
   };
 
   const addIjazahRow = () => {
@@ -555,6 +588,15 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         cfg.namaOrtu = true;
         cfg.bukti = true;
         break;
+      case PERBAIKAN_IDENTITAS_JENIS_LABEL:
+        cfg.lblNama = 'Nama Lengkap';
+        cfg.lblIdentitas = 'No. Induk';
+        cfg.reqIdentitas = true;
+        cfg.ttl = true;
+        cfg.reqTtl = true;
+        cfg.namaOrtu = true;
+        cfg.bukti = true;
+        break;
       case 'Surat Keterangan Telah Melakukan Penelitian':
         cfg.lblNama = 'Nama Lengkap Peneliti';
         cfg.lblIdentitas = 'NIM';
@@ -748,6 +790,8 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
       },
     ]);
+    setPerbaikanKeterangan('');
+    setPerbaikanRows([{ yangSalah: '', yangBenar: '' }]);
     setPembinaRows(['']);
     setSiswaRows([{ nama: '', kelas: '' }]);
     setPplRows([{ nama: '', nim: '' }]);
@@ -866,6 +910,20 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
       }
     }
 
+    if (isPerbaikanIdentitas) {
+      if (!perbaikanKeterangan.trim()) {
+        onToast('Silakan isi keterangan kesalahan (cth: penulisan nama, tidak menggunakan tanda titik (.) di belakang nama pada ijazah).', 'warning');
+        return;
+      }
+      const validPerbaikanRows = perbaikanRows
+        .map((r) => ({ yangSalah: r.yangSalah.trim(), yangBenar: r.yangBenar.trim() }))
+        .filter((r) => r.yangSalah && r.yangBenar);
+      if (validPerbaikanRows.length === 0) {
+        onToast('Isi minimal 1 baris data pada kolom Yang Salah dan Yang Benar.', 'warning');
+        return;
+      }
+    }
+
     if (isStudentListRows) {
       const validSiswa = siswaRows
         .map((r) => ({ nama: r.nama.trim(), kelas: r.kelas.trim() }))
@@ -940,6 +998,10 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
         }))
         .filter((r) => r.yangSalah || r.yangBenar);
 
+      const cleanPerbaikanRows = perbaikanRows
+        .map((r) => ({ yangSalah: r.yangSalah.trim(), yangBenar: r.yangBenar.trim() }))
+        .filter((r) => r.yangSalah || r.yangBenar);
+
       const resolvedIzinTransport =
         izinTransport === 'Lainnya' ? izinTransportLain.trim() : izinTransport.trim();
       const resolvedIzinAtasPermintaan =
@@ -1005,7 +1067,13 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                     jenisKesalahan: resolvedJenisKesalahan,
                     rows: cleanIjazahRows,
                   })
-                : isStudentListRows
+                : isPerbaikanIdentitas
+                  ? encodePerbaikanIdentitasMeta({
+                      keteranganKesalahan: perbaikanKeterangan.trim(),
+                      kolomHeader: '',
+                      rows: cleanPerbaikanRows,
+                    })
+                  : isStudentListRows
                   ? (() => {
                       const studentLines = siswaRows
                         .map((r) => ({
@@ -1050,7 +1118,9 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
             ? tugasMenimbang.trim().slice(0, FIELD_LIMITS.keperluan)
             : isKesalahanIjazah
               ? resolvedJenisKesalahan.slice(0, FIELD_LIMITS.keperluan)
-              : keperluan.trim(),
+              : isPerbaikanIdentitas
+                ? perbaikanKeterangan.trim().slice(0, FIELD_LIMITS.keperluan)
+                : keperluan.trim(),
           kontak: kontak.trim(),
           buktiName,
           buktiType,
@@ -2896,10 +2966,165 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                 </div>
               )}
 
+              {isPerbaikanIdentitas && (
+                <div className="space-y-4 p-4 rounded-2xl border border-emerald-200 bg-emerald-50/40">
+                  <div>
+                    <label
+                      htmlFor="perbaikan-keterangan"
+                      className="block text-xs font-bold text-slate-700 mb-1.5"
+                    >
+                      Jenis / Keterangan Kesalahan <span className="text-rose-600">*</span>
+                    </label>
+                    <textarea
+                      id="perbaikan-keterangan"
+                      rows={2}
+                      required
+                      maxLength={350}
+                      value={perbaikanKeterangan}
+                      onChange={(e) => setPerbaikanKeterangan(e.target.value)}
+                      placeholder="Cth: penulisan nama, tidak menggunakan tanda titik (.) di belakang nama pada ijazah"
+                      className="w-full px-4 py-2.5 bg-white field-input rounded-xl text-sm"
+                    />
+                    <p className="text-[11px] text-slate-600 mt-1 leading-relaxed">
+                      Pratinjau kalimat surat:{' '}
+                      <span>
+                        Benar terjadi kesalahan{' '}
+                        <strong className="text-emerald-950">
+                          {perbaikanKeterangan.trim().replace(/[.,;]+$/, '') ||
+                            'penulisan nama, tidak menggunakan tanda titik (.) di belakang nama pada ijazah'}
+                        </strong>
+                        , dengan perbaikan sebagai berikut:
+                      </span>
+                    </p>
+                  </div>
+
+                  {/* Live 2-column table preview matching printed letter */}
+                  <div className="overflow-x-auto rounded-lg border border-slate-800 bg-white">
+                    <table className="w-full border-collapse text-xs">
+                      <thead>
+                        <tr className="bg-slate-100">
+                          <th className="w-1/2 border-b border-r border-slate-800 px-3 py-2 text-center font-bold text-slate-900">
+                            YANG SALAH
+                          </th>
+                          <th className="w-1/2 border-b border-slate-800 px-3 py-2 text-center font-bold text-slate-900">
+                            YANG BENAR
+                          </th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {perbaikanRows.map((row, idx) => (
+                          <tr key={idx}>
+                            <td
+                              className={`border-r border-slate-800 px-3 py-2 text-center font-bold text-slate-900 ${
+                                idx < perbaikanRows.length - 1 ? 'border-b' : ''
+                              }`}
+                            >
+                              {row.yangSalah.trim() || (
+                                <span className="font-normal italic text-slate-400">
+                                  (isi yang salah)
+                                </span>
+                              )}
+                            </td>
+                            <td
+                              className={`px-3 py-2 text-center font-bold text-slate-900 ${
+                                idx < perbaikanRows.length - 1 ? 'border-b' : ''
+                              }`}
+                            >
+                              {row.yangBenar.trim() || (
+                                <span className="font-normal italic text-slate-400">
+                                  (isi yang benar)
+                                </span>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+
+                  <div className="space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-800">
+                        Isi Kolom Perbaikan (YANG SALAH &amp; YANG BENAR)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={addPerbaikanRow}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white hover:bg-emerald-50 border border-emerald-300 text-emerald-800 text-xs font-bold transition-colors cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Tambah Baris
+                      </button>
+                    </div>
+
+                    {perbaikanRows.map((row, idx) => (
+                      <div
+                        key={idx}
+                        className="p-3.5 rounded-xl border border-slate-200 bg-white space-y-2.5"
+                      >
+                        {perbaikanRows.length > 1 && (
+                          <div className="flex items-center justify-between">
+                            <span className="text-[11px] font-bold text-emerald-800">
+                              Perbaikan #{idx + 1}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => removePerbaikanRow(idx)}
+                              className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-600 hover:text-rose-700 cursor-pointer"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                              Hapus
+                            </button>
+                          </div>
+                        )}
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label
+                              htmlFor={`perbaikan-salah-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-700 mb-1"
+                            >
+                              YANG SALAH <span className="text-rose-600">*</span>
+                            </label>
+                            <textarea
+                              id={`perbaikan-salah-${idx}`}
+                              rows={2}
+                              required
+                              maxLength={250}
+                              value={row.yangSalah}
+                              onChange={(e) => updatePerbaikanRow(idx, 'yangSalah', e.target.value)}
+                              placeholder="Cth: MUHAMMAD TAUFIQURRAHMAN RESPATI."
+                              className="w-full px-3 py-2 field-input rounded-lg text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor={`perbaikan-benar-${idx}`}
+                              className="block text-[11px] font-semibold text-slate-700 mb-1"
+                            >
+                              YANG BENAR <span className="text-rose-600">*</span>
+                            </label>
+                            <textarea
+                              id={`perbaikan-benar-${idx}`}
+                              rows={2}
+                              required
+                              maxLength={250}
+                              value={row.yangBenar}
+                              onChange={(e) => updatePerbaikanRow(idx, 'yangBenar', e.target.value)}
+                              placeholder="Cth: MUHAMMAD TAUFIQURRAHMAN RESPATI"
+                              className="w-full px-3 py-2 field-input rounded-lg text-xs"
+                            />
+                          </div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {f.bukti && (
                 <div>
                   <label htmlFor="req-bukti" className="block text-xs font-bold text-slate-700 mb-1.5">
-                    {isKesalahanIjazah
+                    {isKesalahanIjazah || isPerbaikanIdentitas
                       ? 'Dokumen Pendukung (Scan Ijazah / Akta / KTP / KK, Opsional, maks 1 MB)'
                       : 'Dokumen Pendukung / Surat Pengantar (Opsional, maks 1 MB)'}
                   </label>
