@@ -1831,6 +1831,33 @@ test('buildKesalahanIjazahContentData matches official Surat Keterangan Kesalaha
     data.penutup,
     'Demikian surat keterangan ini diberikan untuk digunakan sebagaimana mestinya.'
   );
+
+  const newJenis = 'Surat Keterangan Kesalahan Penulisan Ijazah / Identitas Lainnya';
+  assert.equal(getDefaultKodeForJenis(newJenis), 'PP.006');
+  assert.equal(isDownloadableKeluarJenis(newJenis), true);
+  const newEncoded = encodeKesalahanIjazahMeta({
+    jenisKesalahan: '',
+    rows: [
+      {
+        yangSalah: 'MUH AKRAM',
+        yangBenar: 'MUHAMMAD AKRAM',
+        keterangan: 'Sesuai Akta Kelahiran',
+      },
+    ],
+  });
+  const newReq = {
+    ...baseRequest,
+    jenis: newJenis,
+    keperluan: '',
+    siswaRekomendasi: newEncoded,
+  };
+  assert.equal(buildLetterBodyContent(newReq, []).judul, 'SURAT KETERANGAN');
+  const newData = buildKesalahanIjazahContentData(newReq, DEFAULT_TTD_CONFIG);
+  assert.equal(newData.jenisKesalahan, '');
+  assert.equal(
+    newData.kalimatKesalahan,
+    'Benar terjadi kesalahan penulisan pada Ijazah / Identitas Lainnya dengan perbaikan sebagai berikut :'
+  );
 });
 
 test('buildPerbaikanIdentitasContentData matches official Surat Keterangan Perbaikan Identitas format', () => {
@@ -1883,6 +1910,29 @@ test('buildPerbaikanIdentitasContentData matches official Surat Keterangan Perba
     data.penutup,
     'Demikian surat keterangan ini diberikan untuk dipergunakan sebagaimana mestinya.'
   );
+
+  const encoded3 = encodePerbaikanIdentitasMeta({
+    keteranganKesalahan: 'penulisan nama pada ijazah',
+    kolomHeader: 'NAMA',
+    rows: [
+      {
+        yangSalah: 'MUH AKRAM',
+        yangBenar: 'MUHAMMAD AKRAM',
+        keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
+      },
+    ],
+  });
+  const data3 = buildPerbaikanIdentitasContentData(
+    { ...baseRequest, jenis, siswaRekomendasi: encoded3 },
+    DEFAULT_TTD_CONFIG
+  );
+  assert.deepEqual(data3.rows, [
+    {
+      yangSalah: 'MUH AKRAM',
+      yangBenar: 'MUHAMMAD AKRAM',
+      keterangan: 'Sesuai Bukti Akta Kelahiran, KTP, Kartu Keluarga',
+    },
+  ]);
 });
 
 test('1 MB upload constants and Firestore data URL chunk split/merge helpers', () => {

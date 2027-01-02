@@ -726,7 +726,7 @@ export function getDefaultKodeForJenis(jenis: string, customTpl?: CustomTemplate
     return 'HM.01';
   }
   if (jenis === 'Surat Balasan Kegiatan') return 'HM.01';
-  if (jenis === KESALAHAN_IJAZAH_JENIS_LABEL) return 'PP.006';
+  if (isKesalahanIjazahJenis(jenis)) return 'PP.006';
   if (isSuratTugasJenis(jenis)) return 'KP.01.2';
   return 'PP.00.6';
 }
@@ -1851,12 +1851,16 @@ export function buildBerkelakuanBaikContentData(
 export const KESALAHAN_IJAZAH_META_PREFIX = 'IJAZAHMETA:';
 
 export function isKesalahanIjazahJenis(jenis?: string | null): boolean {
-  return String(jenis || '').trim().toLowerCase() === KESALAHAN_IJAZAH_JENIS_LABEL.toLowerCase();
+  const normalized = String(jenis || '').trim().toLowerCase();
+  return (
+    normalized === KESALAHAN_IJAZAH_JENIS_LABEL.toLowerCase() ||
+    normalized === 'surat keterangan kesalahan penulisan ijazah'
+  );
 }
 
 export function encodeKesalahanIjazahMeta(meta: KesalahanIjazahMeta): string {
   const maxEncodedLen = 4000;
-  const jenisKesalahan = truncate(meta.jenisKesalahan || 'Nama', 100) || 'Nama';
+  const jenisKesalahan = truncate(String(meta.jenisKesalahan || '').trim(), 100);
   let rows: KesalahanIjazahRow[] = (Array.isArray(meta.rows) ? meta.rows : [])
     .map((row) => ({
       yangSalah: truncate(row.yangSalah, 250),
@@ -1911,8 +1915,7 @@ export function parseKesalahanIjazahMeta(source?: Partial<LetterRequest> | null)
     : [];
 
   return {
-    jenisKesalahan:
-      String(parsed.jenisKesalahan || source?.keperluan || 'Nama').trim() || 'Nama',
+    jenisKesalahan: String(parsed.jenisKesalahan || source?.keperluan || '').trim(),
     rows: rows.length > 0 ? rows : [{ yangSalah: '-', yangBenar: '-', keterangan: '-' }],
   };
 }
@@ -1924,7 +1927,10 @@ export function buildKesalahanIjazahContentData(
 ) {
   const pejabat = getPejabatConfigForSignatory(roleKey, ttdConfig);
   const meta = parseKesalahanIjazahMeta(req);
-  const jenisKesalahan = meta.jenisKesalahan || 'Nama';
+  const jenisKesalahan = meta.jenisKesalahan;
+  const kalimatKesalahan = jenisKesalahan
+    ? `Benar terjadi kesalahan penulisan ${jenisKesalahan} pada Ijazah dengan perbaikan sebagai berikut :`
+    : 'Benar terjadi kesalahan penulisan pada Ijazah / Identitas Lainnya dengan perbaikan sebagai berikut :';
 
   return {
     pembuka: 'Yang bertanda tangan di bawah ini :',
@@ -1942,7 +1948,7 @@ export function buildKesalahanIjazahContentData(
       ['NISN', req.identitas || '-'],
     ] as [string, string][],
     jenisKesalahan,
-    kalimatKesalahan: `Benar terjadi kesalahan penulisan ${jenisKesalahan} pada Ijazah dengan perbaikan sebagai berikut :`,
+    kalimatKesalahan,
     rows: meta.rows,
     penutup: 'Demikian surat keterangan ini diberikan untuk digunakan sebagaimana mestinya.',
   };
@@ -1964,10 +1970,14 @@ export function encodePerbaikanIdentitasMeta(meta: PerbaikanIdentitasMeta): stri
     ) || 'penulisan identitas pada ijazah';
   const kolomHeader = truncate(String(meta.kolomHeader || '').trim().toUpperCase(), 60);
   let rows: PerbaikanIdentitasRow[] = (Array.isArray(meta.rows) ? meta.rows : [])
-    .map((row) => ({
-      yangSalah: truncate(String(row.yangSalah || '').trim(), 250),
-      yangBenar: truncate(String(row.yangBenar || '').trim(), 250),
-    }))
+    .map((row) => {
+      const yangSalah = truncate(String(row.yangSalah || '').trim(), 250);
+      const yangBenar = truncate(String(row.yangBenar || '').trim(), 250);
+      const keterangan = truncate(String(row.keterangan || '').trim(), 300);
+      return keterangan
+        ? { yangSalah, yangBenar, keterangan }
+        : { yangSalah, yangBenar };
+    })
     .filter((row) => row.yangSalah || row.yangBenar)
     .slice(0, 10);
 
@@ -1985,11 +1995,18 @@ export function encodePerbaikanIdentitasMeta(meta: PerbaikanIdentitasMeta): stri
   }
 
   if (encoded.length > maxEncodedLen && rows.length === 1) {
+    const truncatedKet = truncate(String(rows[0].keterangan || ''), 220);
     rows = [
-      {
-        yangSalah: truncate(rows[0].yangSalah, 180),
-        yangBenar: truncate(rows[0].yangBenar, 180),
-      },
+      truncatedKet
+        ? {
+            yangSalah: truncate(rows[0].yangSalah, 180),
+            yangBenar: truncate(rows[0].yangBenar, 180),
+            keterangan: truncatedKet,
+          }
+        : {
+            yangSalah: truncate(rows[0].yangSalah, 180),
+            yangBenar: truncate(rows[0].yangBenar, 180),
+          },
     ];
     encoded = encode();
   }
@@ -2012,10 +2029,14 @@ export function parsePerbaikanIdentitasMeta(
   }
   const rows: PerbaikanIdentitasRow[] = Array.isArray(parsed.rows)
     ? parsed.rows
-        .map((row) => ({
-          yangSalah: String(row?.yangSalah || '').trim(),
-          yangBenar: String(row?.yangBenar || '').trim(),
-        }))
+        .map((row) => {
+          const yangSalah = String(row?.yangSalah || '').trim();
+          const yangBenar = String(row?.yangBenar || '').trim();
+          const keterangan = String(row?.keterangan || '').trim();
+          return keterangan
+            ? { yangSalah, yangBenar, keterangan }
+            : { yangSalah, yangBenar };
+        })
         .filter((row) => row.yangSalah || row.yangBenar)
     : [];
 
@@ -2580,7 +2601,7 @@ export function buildLetterBodyContent(
                     jenis === 'Surat Keterangan Lulus' ||
                     jenis === 'Surat Keterangan Aktif Murid' ||
                     jenis === 'Surat Keterangan Aktif Siswa' ||
-                    jenis === KESALAHAN_IJAZAH_JENIS_LABEL ||
+                    isKesalahanIjazahJenis(jenis) ||
                     jenis === PERBAIKAN_IDENTITAS_JENIS_LABEL
                   ? 'SURAT KETERANGAN'
                   : jenis.toUpperCase();

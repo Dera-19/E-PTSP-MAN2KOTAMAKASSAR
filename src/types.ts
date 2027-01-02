@@ -808,7 +808,6 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Keterangan Lulus',
   'Surat Keterangan Berkelakuan Baik',
   'Surat Keterangan Tidak Terbit SKHU',
-  'Surat Keterangan Kesalahan Penulisan Ijazah',
   'Surat Keterangan Perbaikan Identitas',
   'Surat Keterangan Telah Melakukan Penelitian',
   'Surat Keterangan Telah Melakukan PPL',
@@ -820,7 +819,8 @@ export const BUILTIN_JENIS_SURAT = [
   'Surat Tugas Guru/Pegawai (Tanpa Dasar Surat)',
 ] as const;
 
-export const KESALAHAN_IJAZAH_JENIS_LABEL = 'Surat Keterangan Kesalahan Penulisan Ijazah';
+export const KESALAHAN_IJAZAH_JENIS_LABEL =
+  'Surat Keterangan Kesalahan Penulisan Ijazah / Identitas Lainnya';
 
 export const KESALAHAN_IJAZAH_FIELD_OPTIONS = [
   'Nama',
@@ -859,6 +859,7 @@ export const PERBAIKAN_IDENTITAS_COLUMN_OPTIONS = [
 export interface PerbaikanIdentitasRow {
   yangSalah: string;
   yangBenar: string;
+  keterangan?: string;
 }
 
 export interface PerbaikanIdentitasMeta {
