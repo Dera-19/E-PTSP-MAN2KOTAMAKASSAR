@@ -872,18 +872,10 @@ function buildLetterRequestPdfDoc(
     } else if (jenis === PERBAIKAN_IDENTITAS_JENIS_LABEL) {
       const data = buildPerbaikanIdentitasContentData(req, ttdConfig, roleKey);
       y = drawJustifiedParagraphPDF(doc, data.pembuka, marginX, y, contentWidth, 5.8, 0) + 2;
-      y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8, [0]) + 4;
+      y = drawAlignedFieldsPDF(doc, data.pejabatRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8) + 4;
       y = drawJustifiedParagraphPDF(doc, data.subheadingSiswa, marginX, y, contentWidth, 5.8, 0) + 2.5;
-      y = drawAlignedFieldsPDF(doc, data.siswaRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8, [0]) + 5;
-      y = drawJustifiedParagraphWithBoldWordPDF(
-        doc,
-        data.kalimatKesalahan,
-        data.keteranganKesalahan,
-        marginX,
-        y,
-        contentWidth,
-        5.8
-      ) + 3.5;
+      y = drawAlignedFieldsPDF(doc, data.siswaRows, y, marginX + 8, marginX + 54, marginX + 58, 5.8) + 5;
+      y = drawJustifiedParagraphPDF(doc, data.kalimatKesalahan, marginX, y, contentWidth, 5.8, 0) + 3.5;
       const hasKeteranganCol = data.rows.some((row) => Boolean(row.keterangan?.trim()));
       autoTable(doc, {
         startY: y,
@@ -1824,8 +1816,8 @@ export function exportLetterRequestWord(
     const theadHtml = hasKeteranganCol
       ? `<tr><th style="width:33%; background:#f1f5f9; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:bold;">${escapeHtml(d.headerSalah)}</th><th style="width:37%; background:#f1f5f9; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:bold;">${escapeHtml(d.headerBenar)}</th><th style="width:30%; background:#f1f5f9; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:bold;">KETERANGAN</th></tr>`
       : `<tr><th style="width:50%; background:#f1f5f9; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:bold;">${escapeHtml(d.headerSalah)}</th><th style="width:50%; background:#f1f5f9; border:1pt solid #000; padding:4pt 6pt; text-align:center; font-weight:bold;">${escapeHtml(d.headerBenar)}</th></tr>`;
-    const kalimatHtml = `Benar terjadi kesalahan <strong>${escapeHtml(d.keteranganKesalahan)}</strong>, dengan perbaikan sebagai berikut:`;
-    bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156, [0])}<p style="margin:12pt 0 6pt 0;">${escapeHtml(d.subheadingSiswa)}</p>${buildFieldsTableWord(d.siswaRows, 24, 156, [0])}<p style="margin:12pt 0 8pt 0; text-align:justify;">${kalimatHtml}</p><table style="width:100%; border-collapse:collapse; margin:0 0 10pt 0; font-size:11pt; line-height:1.5;"><thead>${theadHtml}</thead><tbody>${rowsHtml}</tbody></table><p style="margin:6pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
+    const kalimatHtml = escapeHtml(d.kalimatKesalahan);
+    bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 156)}<p style="margin:12pt 0 6pt 0;">${escapeHtml(d.subheadingSiswa)}</p>${buildFieldsTableWord(d.siswaRows, 24, 156)}<p style="margin:12pt 0 8pt 0; text-align:justify;">${kalimatHtml}</p><table style="width:100%; border-collapse:collapse; margin:0 0 10pt 0; font-size:11pt; line-height:1.5;"><thead>${theadHtml}</thead><tbody>${rowsHtml}</tbody></table><p style="margin:6pt 0 0 0; text-align:justify;">${escapeHtml(d.penutup)}</p>`;
   } else if (jenis === 'Surat Keterangan Kelas XII') {
     const d = buildKelasXIIContentData(req, ttdConfig, roleKey);
     bodyHtml = `<p style="margin:0 0 6pt 0;">${escapeHtml(d.pembuka)}</p>${buildFieldsTableWord(d.pejabatRows, 24, 155)}<p style="margin:10pt 0 6pt 0;">Menerangkan bahwa peserta didik:</p>${buildFieldsTableWord(d.siswaRows, 24, 155)}<p style="margin:10pt 0; text-align:justify;">${escapeHtml(d.isiUtama)}</p><p>${escapeHtml(d.penutup)}</p>`;

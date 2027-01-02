@@ -3005,7 +3005,7 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                       htmlFor="perbaikan-keterangan"
                       className="block text-xs font-bold text-slate-700 mb-1.5"
                     >
-                      Keterangan Kesalahan (Dicetak Tebal di Surat) <span className="text-rose-600">*</span>
+                      Keterangan Kesalahan <span className="text-rose-600">*</span>
                     </label>
                     <textarea
                       id="perbaikan-keterangan"
@@ -3021,10 +3021,10 @@ export function RequestFormView({ customTemplates, fixedJenis, onBack, onOpenCut
                       Pratinjau kalimat surat:{' '}
                       <span>
                         Benar terjadi kesalahan{' '}
-                        <strong className="text-emerald-950">
+                        <span className="text-slate-900">
                           {perbaikanKeterangan.trim().replace(/[.,;]+$/, '') ||
                             'penulisan nama, tidak menggunakan tanda titik (.) di belakang nama pada ijazah'}
-                        </strong>
+                        </span>
                         , dengan perbaikan sebagai berikut:
                       </span>
                     </p>
